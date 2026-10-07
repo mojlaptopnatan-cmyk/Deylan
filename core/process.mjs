@@ -8,7 +8,7 @@ export function commandSpec(command, args, platform = process.platform) {
   const executable = command.toLowerCase().replace(/\.cmd$/, '') + '.cmd';
   return { command: 'cmd.exe', args: ['/d', '/s', '/c', `"${executable} ${args.map(a => '"' + a + '"').join(' ')}"`] };
 }
-export function runProcess(command, args, { cwd, signal, timeout = 45000, maxBytes = 1000000, env = process.env, input } = {}) {
+export function runProcess(command, args, { cwd, signal, timeout = 45000, maxBytes = 1000000, env = process.env, input, onStdout } = {}) {
   signal?.throwIfAborted();
   const spec = commandSpec(command, args);
   return new Promise((resolve, reject) => {
@@ -27,7 +27,7 @@ export function runProcess(command, args, { cwd, signal, timeout = 45000, maxByt
     const collect = (chunk, stream) => {
       bytes += chunk.length;
       if (bytes > maxBytes) { stop(); finish(new Error('Command output exceeded the limit.')); return; }
-      if (stream === 'stdout') stdout += chunk.toString(); else stderr += chunk.toString();
+      if (stream === 'stdout') { const text = chunk.toString(); stdout += text; onStdout?.(text); } else stderr += chunk.toString();
     };
     child.stdout.on('data', c => collect(c, 'stdout')); child.stderr.on('data', c => collect(c, 'stderr'));
     child.on('error', e => finish(new Error(`Cannot launch ${command}: ${e.message}`)));

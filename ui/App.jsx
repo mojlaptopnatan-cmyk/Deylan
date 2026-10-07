@@ -17,6 +17,9 @@ import { NewProjectDialog } from './dialogs/NewProjectDialog.jsx';
 import { ApprovalDialog } from './dialogs/ApprovalDialog.jsx';
 import { applyThemeStyles, clearThemeLayers, windowChromeColors, setMode, knownAssets } from './theme/engine.js';
 import { dc, trackRootClasses } from './theme/discord.js';
+import { live } from './lib/live.js';
+import { setLinkHandler } from './lib/markdown.jsx';
+setLinkHandler(url => api.call('openURL', { url }).catch(() => {}));
 
 function Workspace() {
   const { toast } = useToast();
@@ -56,6 +59,9 @@ function Workspace() {
     return api.onEvent(event => {
       if (event.type === 'chat-updated') setState(s => s && ({ ...s, chats: s.chats.some(c => c.id === event.chat.id) ? s.chats.map(c => c.id === event.chat.id ? event.chat : c) : [event.chat, ...s.chats] }));
       if (event.type === 'run-start') { setState(s => s && ({ ...s, running: [...new Set([...s.running, event.chatId])] })); setActivity(a => ({ ...a, [event.chatId]: `${event.reason} · ${event.model}` })); }
+      if (event.type === 'stream') live.set(event.chatId, { text: event.text, usage: event.usage, actor: event.actor });
+      if (event.type === 'chat-updated') { const current = live.get(event.chat.id); if (current?.text) live.set(event.chat.id, { text: '' }); }
+      if (event.type === 'run-end') { live.clear(event.chatId); }
       if (event.type === 'run-end') { setState(s => s && ({ ...s, running: s.running.filter(id => id !== event.chatId) })); setActivity(a => ({ ...a, [event.chatId]: '' })); }
       if (event.type === 'activity') setActivity(a => ({ ...a, [event.chatId]: event.text }));
       if (event.type === 'permission') setApprovals(a => [...a.filter(x => x.id !== event.id), event]);

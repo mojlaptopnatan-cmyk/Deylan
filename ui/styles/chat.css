@@ -40,9 +40,40 @@
 .deylan-message.assistant .author { color: var(--brand-experiment); }
 .deylan-message .message-header .deylan-badge { align-self: center; height: 16px; font-size: 10px; }
 .deylan-message .message-header time { color: var(--text-muted); font-size: 12px; font-weight: 500; }
-.deylan-markup { color: var(--text-default); font-size: 15px; line-height: 1.375; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.deylan-markup .markup-text + .markup-text, .deylan-markup .deylan-code + .markup-text { margin-top: 4px; }
+.deylan-markup { color: var(--text-default); font-size: 15px; line-height: 1.375; overflow-wrap: anywhere; user-select: text; }
+.deylan-markup > * + *, .deylan-markup li > * + * { margin-top: 6px; }
+.deylan-markup p { margin: 0; }
+.deylan-markup strong { font-weight: 700; color: var(--text-strong); }
+.deylan-markup a { color: var(--text-link); text-decoration: none; cursor: pointer; }
+.deylan-markup a:hover { text-decoration: underline; }
+.deylan-markup code.inline { padding: 0 .2em; margin: -.2em 0; border-radius: 4px; background: var(--background-base-lowest); font-size: 85%; line-height: 1.125rem; white-space: pre-wrap; }
+.deylan-markup .markup-heading { margin: 12px 0 4px; color: var(--text-strong); font-weight: 700; line-height: 1.375; }
+.deylan-markup .markup-heading:first-child { margin-top: 0; }
+.deylan-markup .markup-heading.level-1 { font-size: 24px; }
+.deylan-markup .markup-heading.level-2 { font-size: 20px; }
+.deylan-markup .markup-heading.level-3 { font-size: 16px; }
+.deylan-markup .markup-heading.level-4, .deylan-markup .markup-heading.level-5, .deylan-markup .markup-heading.level-6 { font-size: 15px; }
+.deylan-markup .markup-list { margin: 0; padding-left: 24px; }
+.deylan-markup .markup-list li { margin: 2px 0; }
+.deylan-markup .markup-list li.task { list-style: none; margin-left: -20px; }
+.deylan-markup .markup-list li.task > input { margin: 0 6px 0 0; vertical-align: -1px; accent-color: var(--brand-experiment); }
+.deylan-markup .markup-quote { margin: 0; padding: 0 8px 0 12px; border-left: 4px solid var(--interactive-muted); border-radius: 4px; }
+.deylan-markup hr { height: 1px; margin: 12px 0; border: 0; background: var(--border-subtle); }
+.deylan-markup .markup-table { max-width: 100%; overflow-x: auto; }
+.deylan-markup table { border-collapse: collapse; font-size: 14px; }
+.deylan-markup th, .deylan-markup td { padding: 6px 10px; border: 1px solid var(--border-subtle); text-align: left; }
+.deylan-markup th { background: var(--background-base-lower); color: var(--text-strong); font-weight: 600; }
 .deylan-markup .deylan-code { white-space: normal; }
+/* Code colors (Discord's highlight.js class names, so themes can restyle them) */
+.hljs-keyword, .hljs-selector-tag { color: #ff7b72; }
+.hljs-string, .hljs-attr { color: #a5d6ff; }
+.hljs-attr { color: #79c0ff; }
+.hljs-number, .hljs-literal { color: #79c0ff; }
+.hljs-comment { color: #8b949e; font-style: italic; }
+.hljs-title { color: #d2a8ff; }
+.hljs-built_in { color: #ffa657; }
+.hljs-attribute, .hljs-tag { color: #7ee787; }
+:root.theme-light .hljs-keyword { color: #cf222e; } :root.theme-light .hljs-string { color: #0a3069; } :root.theme-light .hljs-number, :root.theme-light .hljs-literal, :root.theme-light .hljs-attr { color: #0550ae; } :root.theme-light .hljs-comment { color: #6e7781; } :root.theme-light .hljs-title { color: #8250df; } :root.theme-light .hljs-built_in { color: #953800; } :root.theme-light .hljs-attribute, :root.theme-light .hljs-tag { color: #116329; }
 .message-image { display: block; max-width: min(420px, 100%); max-height: 320px; margin-top: 8px; border-radius: var(--radius-medium); }
 .message-actions { position: absolute; top: -16px; right: 16px; z-index: 1; display: none; padding: 2px; border-radius: var(--radius-small); background: var(--background-base-low); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-floating); }
 .deylan-message:hover .message-actions, .message-actions:focus-within { display: flex; }
@@ -152,3 +183,7 @@
 .page-stats > div { display: flex; flex-direction: column; gap: 2px; }
 .page-stats dt { color: var(--text-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
 .page-stats dd { margin: 0; color: var(--text-strong); font-size: 15px; font-weight: 600; }
+.token-meter { margin-left: auto; flex-shrink: 0; display: inline-flex; gap: 8px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.token-meter .total { color: var(--header-secondary); font-weight: 600; }
+.deylan-message.streaming .deylan-markup > :last-child::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; background: var(--brand-experiment); animation: deylan-caret 1s steps(2) infinite; }
+@keyframes deylan-caret { 50% { opacity: 0; } }

@@ -1,6 +1,7 @@
 import { compactConversation } from './context.mjs';
 import { newId } from './store.mjs';
 import { PROVIDERS } from './vault.mjs';
+import { usageTokens, estimateTokens } from './streaming.mjs';
 import { modelInfo, validateEffort, availableModels, rankModels, chooseEffort, assessPrompt, modelLock, isCreditError } from './models.mjs';
 import { Orchestrator, publicChat, ActionQueue } from './orchestrator.mjs';
 
@@ -14,7 +15,7 @@ export function routeModel(selection, text, settings, accounts) {
   throw new Error('Auto picks a model for each prompt; it is not a manual route.');
 }
 export class Agent {
-  constructor({ store, providers, vault, tools, permissions, index, semantic, emit }) { Object.assign(this, { store, providers, vault, tools, permissions, index, semantic, emit }); this.runs = new Map(); this.actionQueue = new ActionQueue(); }
+  constructor({ store, providers, vault, tools, permissions, index, semantic, emit }) { Object.assign(this, { store, providers, vault, tools, permissions, index, semantic, emit }); this.runs = new Map(); this.runUsage = new Map(); this.actionQueue = new ActionQueue(); }
   async send(chatId, text, images = []) {
     const chat = this.store.chat(chatId);
     if (this.runs.has(chatId)) throw new Error('This chat already has a running task.');
@@ -75,7 +76,7 @@ export class Agent {
       for (const call of pending.values()) chat.messages.push({ id: newId(), role: 'tool', name: call.name, callId: call.id, result: { error: 'Task interrupted. Do not assume this action completed; inspect the target before retrying.' }, at: Date.now() });
       const message = controller.signal.aborted ? 'Stopped. Check any action already sent to an external application before retrying.' : this.vault.redact(error.message);
       chat.messages.push({ id: newId(), role: 'notice', text: message, at: Date.now() }); this.store.save(); this.changed(chat);
-    } finally { this.runs.delete(chatId); this.emit({ type: 'run-end', chatId }); }
+    } finally { this.runs.delete(chatId); this.runUsage.delete(chatId); this.emit({ type: 'run-end', chatId }); }
     return result;
   }
   changed(chat) { this.emit({ type: 'chat-updated', chat: publicChat(chat) }); }
@@ -124,9 +125,22 @@ export class Agent {
     for (let step = 0; step < settings.maxSteps; step++) {
       signal.throwIfAborted(); this.emit({ type: 'activity', chatId: chat.id, text: `Thinking · ${chosen.model} · step ${step + 1}` });
       options.budget?.take();
-      const output = await this.providers.complete({ ...chosen, system, messages, tools: available, maxTokens: settings.maxOutputTokens, signal });
+      // Live reply text and token counts, throttled so long replies stay cheap to show.
+      const totals = this.runUsage.get(chat.id) || { input: 0, output: 0 }; this.runUsage.set(chat.id, totals);
+      // Until the provider reports usage, the input is estimated from the text sent (images excluded).
+      let stepUsage = { input: estimateTokens(system) + messages.reduce((sum, m) => sum + estimateTokens(m.text) + (m.result ? estimateTokens(JSON.stringify(m.result)) : 0), 0), output: 0 }; let text = ''; let timer = null; let last = 0;
+      const publish = () => { timer = null; last = Date.now(); this.emit({ type: 'stream', chatId: chat.id, actor: options.actor || null, text, usage: { input: totals.input + (stepUsage?.input || 0), output: totals.output + Math.max(stepUsage?.output || 0, estimateTokens(text)), live: true } }); };
+      const schedule = () => { if (!timer) timer = setTimeout(publish, Math.max(0, 80 - (Date.now() - last))); };
+      let output;
+      try {
+        output = await this.providers.complete({ ...chosen, system, messages, tools: available, maxTokens: settings.maxOutputTokens, signal,
+          onText: value => { text = this.vault.redact(value); schedule(); }, onUsage: usage => { stepUsage = usageTokens(usage) || stepUsage; schedule(); } });
+      } finally { clearTimeout(timer); }
+      const used = usageTokens(output.usage) || stepUsage || { input: 0, output: estimateTokens(output.text) };
+      totals.input += used.input; totals.output += used.output;
+      this.emit({ type: 'stream', chatId: chat.id, actor: options.actor || null, text: '', usage: { ...totals, live: false } });
       signal.throwIfAborted();
-      const assistant = { id: newId(), role: 'assistant', ...output, text: this.vault.redact(output.text), provider: chosen.provider, model: chosen.model, effort: chosen.effort || 'default', at: Date.now() };
+      const assistant = { id: newId(), role: 'assistant', ...output, text: this.vault.redact(output.text), tokens: used, provider: chosen.provider, model: chosen.model, effort: chosen.effort || 'default', at: Date.now() };
       chat.messages.push(assistant); messages.push(assistant); this.store.save(); changed();
       if (output.truncated) { if (options.budget) throw new Error('The specialist response was truncated; the result needs revision.'); chat.messages.push({ id: newId(), role: 'notice', text: 'The provider reached the response limit. Increase output tokens in Advanced settings if needed.', at: Date.now() }); this.store.save(); changed(); }
       if (!output.calls.length) return assistant;

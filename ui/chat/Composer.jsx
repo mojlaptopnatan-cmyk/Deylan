@@ -9,6 +9,7 @@ import { ModelSelect, EffortSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
 import { api, cleanError, anySignedIn } from '../lib/api.js';
 import { dc } from '../theme/discord.js';
+import { useLive, formatTokens } from '../lib/live.js';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
@@ -102,10 +103,19 @@ export function Composer() {
       </div>
     </div>
     <div className={'composer-footer ' + (state.autoApprove && !status ? 'warning' : '')} aria-live="polite">
-      {status ? <><span className="typing-dots" aria-hidden="true"><i/><i/><i/></span><span><strong>Deylan</strong> is working · {status}</span></>
+      {status ? <><span className="typing-dots" aria-hidden="true"><i/><i/><i/></span><span><strong>Deylan</strong> is working · {status}</span><TokenMeter chatId={nav.chatId}/></>
         : state.autoApprove ? <span>Approve everything is ON · All Deylan action approvals are automatic this session</span>
         : !anySignedIn(state) ? <span>Not signed in · <button type="button" className="deylan-button link" onClick={() => openSettings('Accounts')}>Sign in</button> to start</span>
         : <span>Enter to send · Shift + Enter for a new line · Actions follow your permissions</span>}
     </div>
   </div>;
+}
+
+/** Tokens used by the running task so far: sent to the model (in) and generated (out). */
+function TokenMeter({ chatId }) {
+  const usage = useLive(chatId)?.usage;
+  if (!usage || !(usage.input || usage.output)) return null;
+  return <span className="token-meter" title="Tokens used by this task so far (estimated while a reply streams)">
+    <span aria-label="input tokens">↑ {formatTokens(usage.input)}</span><span aria-label="output tokens">↓ {formatTokens(usage.output)}</span><span className="total">{formatTokens(usage.input + usage.output)} tokens</span>
+  </span>;
 }

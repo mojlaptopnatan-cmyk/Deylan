@@ -29,7 +29,7 @@ test('a Gemini account connects with a key, lists its models and answers through
   await new Promise(resolve => { const check = () => s.state().running.length ? setTimeout(check, 10) : resolve(); check(); });
   const reply = s.store.chat(chat.id).messages.find(m => m.role === 'assistant');
   assert.equal(reply.text, 'Hello from Gemini'); assert.equal(reply.provider, 'gemini');
-  const call = seen.find(r => r.url.includes(':generateContent'));
+  const call = seen.find(r => r.url.includes(':streamGenerateContent?alt=sse'));
   assert.equal(call.key, 'AIza-good-test-key-123'); assert.deepEqual(call.body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
   await s.rpc('disconnectAccount', { provider: 'gemini' });
   assert.equal(s.state().accounts.gemini, false);

@@ -55,6 +55,8 @@ try {
       }
       // Fixed help pages only; the renderer cannot open arbitrary addresses.
       if (method === 'openLink') { const links = { 'gemini-key': 'https://aistudio.google.com/apikey' }; if (!links[params.link]) throw new Error('Unknown link.'); await shell.openExternal(links[params.link]); return { opened: true }; }
+      // Links in messages open in the user's browser; only web addresses are allowed.
+      if (method === 'openURL') { let url; try { url = new URL(String(params.url)); } catch { throw new Error('Invalid link.'); } if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Only web links can be opened.'); await shell.openExternal(url.href); return { opened: true }; }
       if (method === 'copyText') { if (typeof params.text !== 'string' || params.text.length > 2000000) throw new Error('Invalid clipboard text.'); clipboard.writeText(params.text); return { copied: true }; }
       return await service.rpc(method, params);
     } catch (error) { throw new Error(service.vault.redact(error.message)); }

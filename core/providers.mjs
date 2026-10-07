@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { checkProvider, PROVIDERS } from './vault.mjs';
 import { normalizeModel, geminiThinking } from './models.mjs';
+import { readSSE, foldOpenAI, foldAnthropic, foldGemini } from './streaming.mjs';
 
 const ORIGINS = { openai: 'https://api.openai.com', anthropic: 'https://api.anthropic.com', gemini: 'https://generativelanguage.googleapis.com' };
 const textBlock = text => ({ type: 'text', text: String(text || '') });
@@ -8,7 +9,8 @@ export class Providers {
   constructor(vault, { fetchFn = fetch, origins = ORIGINS, subscriptions, accountMethods = () => ({}) } = {}) { this.vault = vault; this.fetch = fetchFn; this.origins = origins; this.subscriptions = subscriptions; this.accountMethods = accountMethods; }
   usesSubscription(provider) { return this.subscriptions && (this.accountMethods()[provider] === 'subscription' || (!this.accountMethods()[provider] && this.subscriptions.accounts[provider]?.connected)); }
   accounts() { const keys = this.vault.status(); return Object.fromEntries(PROVIDERS.map(p => [p, this.usesSubscription(p) ? this.subscriptions.accounts[p].connected : keys[p]])); }
-  async request(provider, route, body, signal) {
+  /** `stream`: { fold, onText, onUsage } reads an event stream into the same shape as the JSON reply. */
+  async request(provider, route, body, signal, stream = null) {
     checkProvider(provider);
     const key = this.vault.get(provider);
     const headers = provider === 'openai' ? { Authorization: `Bearer ${key}` } : provider === 'gemini' ? { 'x-goog-api-key': key } : { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
@@ -18,7 +20,9 @@ export class Providers {
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000),
       redirect: 'error',
     });
+    if (stream && response.ok && /event-stream/i.test(response.headers.get('content-type') || '')) return stream.fold(readSSE(response, signal), stream);
     let data; try { data = await response.json(); } catch { throw new Error(`Provider returned an unreadable response (${response.status}).`); }
+    if (stream && response.ok) { const usage = provider === 'gemini' ? data.usageMetadata && { input_tokens: data.usageMetadata.promptTokenCount || 0, output_tokens: data.usageMetadata.candidatesTokenCount || 0 } : data.usage; if (usage) stream.onUsage?.(usage); }
     if (!response.ok) throw new Error(this.vault.redact(`${provider === 'gemini' ? 'Gemini' : provider} ${response.status}: ${data.error?.message || 'Request failed. Check your API access and billing.'}`));
     return data;
   }
@@ -52,13 +56,14 @@ export class Providers {
     }
     return items;
   }
-  async complete({ provider, model, system, messages, tools = [], maxTokens = 4096, signal, effort = 'default', capabilities }) {
+  async complete({ provider, model, system, messages, tools = [], maxTokens = 4096, signal, effort = 'default', capabilities, onText, onUsage }) {
     if (!model) throw new Error('Select a default model in Settings → Models.');
     capabilities ||= normalizeModel(provider, { id: model }).capabilities;
     if (effort !== 'default' && !capabilities.supportedEfforts.includes(effort)) throw new Error('This model does not support the selected reasoning setting.');
     if (effort === 'thinking' && maxTokens < 1025) throw new Error('Thinking requires an output token limit of at least 1,025.');
-    if (this.usesSubscription(provider)) return this.subscriptions.complete({ provider, model, system, messages, tools, maxTokens, signal, effort });
-    if (provider === 'gemini') return this.geminiComplete({ model, system, messages, tools, maxTokens, signal, effort });
+    if (this.usesSubscription(provider)) return this.subscriptions.complete({ provider, model, system, messages, tools, maxTokens, signal, effort, onText, onUsage });
+    const live = onText || onUsage ? { onText, onUsage } : null;
+    if (provider === 'gemini') return this.geminiComplete({ model, system, messages, tools, maxTokens, signal, effort, live });
     if (provider === 'openai') {
       const input = [];
       for (const m of messages) {
@@ -77,10 +82,10 @@ export class Providers {
         input.push({ role: m.role, content });
       }
       const data = await this.request(provider, '/v1/responses', {
-        model, instructions: system, input, store: false, include: ['reasoning.encrypted_content'], max_output_tokens: maxTokens,
+        model, instructions: system, input, store: false, include: ['reasoning.encrypted_content'], max_output_tokens: maxTokens, ...(live ? { stream: true } : {}),
         ...(effort !== 'default' ? { reasoning: { effort } } : {}),
         ...(tools.length ? { tools: tools.map(t => ({ type: 'function', name: t.name, description: t.description, parameters: t.schema, strict: false })), parallel_tool_calls: false } : {}),
-      }, signal);
+      }, signal, live && { ...live, fold: foldOpenAI });
       const output = data.output || [];
       const result = {
         text: output.filter(x => x.type === 'message').flatMap(x => x.content || []).map(x => x.text || x.refusal || '').join('\n'),
@@ -109,16 +114,16 @@ export class Providers {
       else converted.push({ role, content });
     }
     const data = await this.request('anthropic', '/v1/messages', {
-      model, system, messages: converted, max_tokens: maxTokens,
+      model, system, messages: converted, max_tokens: maxTokens, ...(live ? { stream: true } : {}),
       ...(effort !== 'default' && capabilities.reasoningControl === 'effort' ? { output_config: { effort }, ...(capabilities.thinking === 'adaptive' ? { thinking: { type: 'adaptive' } } : {}) } : {}),
       ...(effort === 'none' && capabilities.reasoningControl === 'budget' ? { thinking: { type: 'disabled' } } : {}),
       ...(effort === 'thinking' && capabilities.reasoningControl === 'budget' ? { thinking: { type: 'enabled', budget_tokens: Math.min(4096, maxTokens - 1) } } : {}),
       ...(tools.length ? { tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.schema })) } : {}),
-    }, signal);
+    }, signal, live && { ...live, fold: foldAnthropic });
     return { text: (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n'), calls: (data.content || []).filter(c => c.type === 'tool_use').map(c => ({ id: c.id, name: c.name, args: c.input })), anthropicContent: data.content, usage: data.usage, truncated: data.stop_reason === 'max_tokens' };
   }
 }
-Providers.prototype.geminiComplete = async function ({ model, system, messages, tools, maxTokens, signal, effort }) {
+Providers.prototype.geminiComplete = async function ({ model, system, messages, tools, maxTokens, signal, effort, live }) {
   const contents = [];
   const push = (role, parts) => { if (!parts.length) return; if (contents.at(-1)?.role === role) contents.at(-1).parts.push(...parts); else contents.push({ role, parts }); };
   for (const m of messages) {
@@ -133,11 +138,11 @@ Providers.prototype.geminiComplete = async function ({ model, system, messages, 
     push('user', parts);
   }
   const thinking = geminiThinking(model, effort);
-  const data = await this.request('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const data = await this.request('gemini', `/v1beta/models/${encodeURIComponent(model)}:${live ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, {
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents,
     ...(tools.length ? { tools: [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }] } : {}),
     generationConfig: { maxOutputTokens: Math.max(maxTokens, thinking?.thinkingBudget ? thinking.thinkingBudget + 1024 : 0), ...(thinking ? { thinkingConfig: thinking } : {}) },
-  }, signal);
+  }, signal, live && { ...live, fold: foldGemini });
   const candidate = data.candidates?.[0];
   if (!candidate) throw new Error(`Gemini returned no answer${data.promptFeedback?.blockReason ? ` (blocked: ${data.promptFeedback.blockReason})` : ''}.`);
   const parts = candidate.content?.parts || [];

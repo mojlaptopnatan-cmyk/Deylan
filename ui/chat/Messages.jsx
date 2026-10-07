@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { parseBlocks, Blocks, HighlightedCode } from '../lib/markdown.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Avatar, Badge, Progress } from '../components/Display.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
@@ -7,21 +8,18 @@ import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence, shortTime, timestamp } from '../lib/format.js';
 import { useApp } from '../AppContext.js';
 import { dc } from '../theme/discord.js';
+import { useLive } from '../lib/live.js';
 
 const GROUP_WINDOW = 7 * 60 * 1000;
 const authorOf = m => m.role === 'user' ? 'user' : m.role === 'assistant' ? `assistant:${m.model || ''}` : m.role;
 
-/** Message body (Discord `markup`): prose and fenced code blocks. */
-function Markup({ text, copy }) {
-  const parts = (text || '').split(/(```[\s\S]*?```)/g).filter(Boolean);
-  const nodes = parts.map((part, i) => {
-    if (!part.startsWith('```')) return part.trim() ? <div className="markup-text" key={i}>{part.replace(/^\n+|\n+$/g, '')}</div> : null;
-    const newline = part.indexOf('\n'); const language = part.slice(3, newline > 0 ? newline : 3).trim();
-    const code = part.slice(newline + 1, -3).replace(/\n$/, '');
-    return <div className={dc('codeContainer') + ' deylan-code'} key={i}><header><span>{language || 'code'}</span><Button variant="ghost" size="sm" icon="copy" onClick={() => copy(code)}>Copy</Button></header><pre><code className={'hljs' + (language ? ` ${language.replace(/[^\w-]/g, '')}` : '')}>{code}</code></pre></div>;
-  }).filter(Boolean);
-  return nodes.length ? <div className={dc('markup') + ' deylan-markup'}>{nodes}</div> : null;
-}
+/** Message body (Discord `markup`): Markdown with highlighted code blocks. */
+export const Markup = memo(function Markup({ text, copy }) {
+  const blocks = useMemo(() => parseBlocks(text), [text]);
+  if (!blocks.length) return null;
+  const CodeBlock = ({ code, language }) => <div className={dc('codeContainer') + ' deylan-code'}><header><span>{language || 'code'}</span><Button variant="ghost" size="sm" icon="copy" onClick={() => copy(code)}>Copy</Button></header><pre><HighlightedCode code={code} language={language}/></pre></div>;
+  return <div className={dc('markup') + ' deylan-markup'}><Blocks blocks={blocks} CodeBlock={CodeBlock}/></div>;
+});
 
 function ToolResult({ message: m }) {
   const failed = Boolean(m.result?.error);
@@ -108,3 +106,25 @@ export function MessageList({ chat }) {
   });
 }
 
+
+/** The reply being written right now, shown as it streams in. */
+export function StreamingReply({ chatId }) {
+  const text = useLive(chatId)?.text; const ref = useRef();
+  // Follow the reply only when the reader is already at the bottom.
+  useEffect(() => {
+    const scroller = ref.current?.closest('.deylan-message-list');
+    if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160) scroller.scrollTop = scroller.scrollHeight;
+  }, [text]);
+  if (!text) return null;
+  return <li ref={ref} className={dc('messageListItem') + ' deylan-message-item'} aria-live="off">
+    <div role="article" aria-busy="true" className={dc('message', 'groupStart') + ' deylan-message assistant group-start streaming'}>
+      <div className={dc('messageContents') + ' message-contents'}>
+        <div className="gutter"><Avatar kind="deylan" name="Deylan" size={0} className={dc('messageAvatar')}/></div>
+        <div className="content">
+          <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('messageHeaderText')}><span className={dc('username') + ' author'}>Deylan</span></span><span className={dc('timestamp')}><time>writing…</time></span></h3>
+          <Markup text={text} copy={() => {}}/>
+        </div>
+      </div>
+    </div>
+  </li>;
+}

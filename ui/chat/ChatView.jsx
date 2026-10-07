@@ -5,7 +5,7 @@ import { Avatar, Presence } from '../components/Display.jsx';
 import { ScrollArea } from '../components/Navigation.jsx';
 import { Tooltip } from '../components/Tooltip.jsx';
 import { useApp } from '../AppContext.js';
-import { MessageList } from './Messages.jsx';
+import { MessageList, StreamingReply } from './Messages.jsx';
 import { Composer } from './Composer.jsx';
 import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence } from '../lib/format.js';
@@ -65,7 +65,7 @@ function AgentList({ chat, forced }) {
           {row({ key: 'deylan', kind: 'deylan', name: 'Deylan', status: running ? 'working' : 'online', detail: `${chat?.model === 'AUTO' || !chat ? 'Auto' : chat.model.split(':').slice(1).join(':')}${chat?.effort && chat.effort !== 'default' ? ` · ${EFFORT_LABELS[chat.effort] || chat.effort}` : ''}` })}
           <p className="sidebar-hint">Turn on Dev Mode in the composer to let a Director plan the work and assign specialist agents.</p>
         </>}
-        {state.running.length > 0 && <>{group(`Working elsewhere — ${state.running.filter(id => id !== chat?.id).length}`)}
+        {state.running.some(id => id !== chat?.id) && <>{group(`Working elsewhere — ${state.running.filter(id => id !== chat?.id).length}`)}
           {state.chats.filter(c => state.running.includes(c.id) && c.id !== chat?.id).map(c => row({ key: c.id, kind: 'deylan', name: c.title, status: 'working', detail: 'Running' }))}</>}
       </ScrollArea>
     </aside>
@@ -110,6 +110,7 @@ export function ChatView() {
             <div className={dc('scrollerContent') + ' scroller-content'}>
               <ol className={dc('scrollerInner') + ' scroller-inner'} aria-label={chat ? `Messages in ${chat.title}` : 'Messages'}>
                 {!chat?.messages.length ? <li className="deylan-list-item"><Welcome/></li> : <><li className={dc('divider') + ' welcome-divider'}>Start of “{chat.title}”</li><MessageList chat={chat}/></>}
+                {chat && <StreamingReply chatId={chat.id}/>}
                 <li ref={bottom} className="scroller-spacer" aria-hidden="true"/>
               </ol>
             </div>

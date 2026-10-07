@@ -11,6 +11,7 @@ import { AgentInstaller } from './agent-install.mjs';
 import { AgentRPC, stopChild, safeAgentError } from './agent-rpc.mjs';
 import { runProcess } from './process.mjs';
 import { normalizeModel } from './models.mjs';
+import { partialJSONText } from './streaming.mjs';
 
 export function agentEnvironment(directory, provider, original = process.env) {
   const env = {};
@@ -160,17 +161,19 @@ export class Subscriptions extends EventEmitter {
     const input = [{ type: 'text', text: agentPrompt(options), text_elements: [] }]; for (const m of options.messages) for (const image of m.images || []) input.push({ type: 'image', url: image.url });
     try {
       return await new Promise((resolve, reject) => {
-        let text = ''; let turnId; let settled = false;
+        let text = ''; let turnId; let settled = false; let streamed = ''; let usage;
         const finish = (error, output) => { if (settled) return; settled = true; clearTimeout(timer); rpc.off('notification', listen); rpc.off('stopped', stopped); options.signal?.removeEventListener('abort', abort); error ? reject(error) : resolve(output); };
         const interrupt = () => { if (turnId && !rpc.closed) rpc.request('turn/interrupt', { threadId, turnId }).catch(() => {}); };
         const abort = () => { interrupt(); finish(new Error('Task cancelled.')); };
         const stopped = () => finish(new Error('Codex disconnected. Click Check connection in Accounts.'));
         const listen = m => {
           if (m.params?.threadId !== threadId) return;
+          if (m.method === 'item/agentMessage/delta') { streamed += m.params.delta || ''; const visible = partialJSONText(streamed); if (visible) options.onText?.(visible); }
+          if (m.method === 'thread/tokenUsage/updated') { const u = m.params.tokenUsage?.total || m.params.tokenUsage; if (u) { usage = { input_tokens: u.inputTokens || 0, output_tokens: (u.outputTokens || 0) + (u.reasoningOutputTokens || 0) }; options.onUsage?.(usage); } }
           if (m.method === 'item/completed' && m.params.item?.type === 'agentMessage') text = m.params.item.text || text;
           if (m.method === 'turn/completed') {
             if (m.params.turn?.status !== 'completed') finish(new Error(safeAgentError(m.params.turn?.error?.message || 'Codex could not finish the response.')));
-            else { try { const final = (m.params.turn.items || []).filter(i => i.type === 'agentMessage').at(-1)?.text || text; finish(null, parseAgentOutput(final, options.tools || [])); } catch (e) { finish(e); } }
+            else { try { const final = (m.params.turn.items || []).filter(i => i.type === 'agentMessage').at(-1)?.text || text; const output = parseAgentOutput(final, options.tools || []); if (usage) output.usage = usage; finish(null, output); } catch (e) { finish(e); } }
           }
         };
         const timer = setTimeout(() => { interrupt(); finish(new Error('Codex took too long to reply. Try again.')); }, 300000);
@@ -190,8 +193,25 @@ export class Subscriptions extends EventEmitter {
       const input = JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n';
       const thinking = ['none', 'thinking'].includes(options.effort) ? { alwaysThinkingEnabled: options.effort === 'thinking' } : {};
       if (options.effort === 'thinking') env.MAX_THINKING_TOKENS = '4096';
-      const args = ['-p', '--disable-slash-commands', '--settings', JSON.stringify({ disableAllHooks: true, enabledPlugins: {}, autoMemoryEnabled: false, ultracode: false, ...thinking }), '--model', options.model, ...(!['default', 'none', 'thinking', undefined].includes(options.effort) ? ['--effort', options.effort] : []), '--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--setting-sources', '', '--no-chrome', '--no-session-persistence', '--permission-prompts', 'none', '--system-prompt-file', system, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(ACTION_SCHEMA), '--max-turns', '3'];
-      const r = await this.run(this.installer.binary('anthropic'), args, { cwd: folder, env, signal, input, timeout: 300000, maxBytes: 2000000 });
+      const args = ['-p', '--disable-slash-commands', '--settings', JSON.stringify({ disableAllHooks: true, enabledPlugins: {}, autoMemoryEnabled: false, ultracode: false, ...thinking }), '--model', options.model, ...(!['default', 'none', 'thinking', undefined].includes(options.effort) ? ['--effort', options.effort] : []), '--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--setting-sources', '', '--no-chrome', '--no-session-persistence', '--permission-prompts', 'none', '--system-prompt-file', system, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--json-schema', JSON.stringify(ACTION_SCHEMA), '--max-turns', '3'];
+      // Partial messages stream the reply: text deltas, or the structured answer's JSON as it is written.
+      let pending = ''; let partial = ''; let shown = '';
+      const onStdout = chunk => {
+        pending += chunk; let end;
+        while ((end = pending.indexOf('\n')) >= 0) {
+          const line = pending.slice(0, end); pending = pending.slice(end + 1);
+          let item; try { item = JSON.parse(line); } catch { continue; }
+          const event = item.type === 'stream_event' && item.event; if (!event) continue;
+          if (event.type === 'message_start') partial = '';
+          if (event.type === 'content_block_delta') {
+            if (event.delta?.type === 'input_json_delta') partial += event.delta.partial_json || '';
+            else if (event.delta?.type === 'text_delta') partial += event.delta.text || '';
+            const visible = partialJSONText(partial); if (visible && visible !== shown) { shown = visible; options.onText?.(visible); }
+          }
+          const usage = event.usage || event.message?.usage; if (usage) options.onUsage?.(usage);
+        }
+      };
+      const r = await this.run(this.installer.binary('anthropic'), args, { cwd: folder, env, signal, input, timeout: 300000, maxBytes: 8000000, onStdout });
       let data; try { data = r.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(item => item.type === 'result').at(-1); if (!data) throw new Error(); } catch { throw new Error('Claude did not return a readable response. Check your account connection.'); }
       if (r.exitCode !== 0 || data.is_error) throw new Error(safeAgentError(data.result || data.errors?.join('\n') || 'Claude could not complete the request. Check your plan limits and connection.'));
       const result = parseAgentOutput(data.structured_output || data.result, options.tools || []); result.usage = data.usage; return result;
