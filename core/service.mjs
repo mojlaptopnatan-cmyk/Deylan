@@ -192,10 +192,11 @@ export class AppService extends EventEmitter {
       case 'startMCP': return this.connections.start(p.id);
       case 'stopMCP': await this.connections.stop(p.id); return {stopped:true};
       case 'removeMCP': await this.connections.remove(p.id); return {removed:true};
-      case 'themeStyles': return this.themes.styles();
+      case 'themeStyles': return this.themes.styles({ known: Array.isArray(p.known) ? p.known.filter(k => typeof k === 'string').slice(0, 500) : [] });
       case 'confirmTheme': return this.themes.confirm();
       case 'reportThemeFailure': return this.themes.reportFailure({ themeId: typeof p.themeId === 'string' ? p.themeId : null, custom: p.custom === true, message: typeof p.message === 'string' ? p.message : '' });
       case 'setTheme': return this.themes.setActive(p.id);
+      case 'setThemeMode': return this.themes.setMode(p.mode);
       case 'importTheme': return this.themes.importFile({ fileName: p.fileName, content: p.content });
       case 'importThemeURL': if (typeof p.url !== 'string' || p.url.length > 2000) throw new Error('Enter a theme link.'); return this.themes.importURL(p.url);
       case 'reloadTheme': return this.themes.reload(p.id);

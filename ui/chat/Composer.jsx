@@ -8,6 +8,7 @@ import { useMenu } from '../components/Menu.jsx';
 import { ModelSelect, EffortSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
 import { api, cleanError } from '../lib/api.js';
+import { dc } from '../theme/discord.js';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
@@ -67,20 +68,26 @@ export function Composer() {
   const connected = ['roblox', 'blender'].filter(kind => state.connections[kind].status === 'connected').length + Object.values(state.mcpStatus).filter(s => s.status === 'connected').length;
   const placeholder = chat ? `Message ${chat.title === 'New chat' ? 'Deylan' : `“${chat.title}”`}` : project ? `Message Deylan about ${project.name}…` : 'Message Deylan…';
   const status = activity[nav.chatId];
-  return <div className="deylan-composer-area" data-deylan-region="composer-area"
+  return <div className={dc('form') + ' deylan-composer-area'} data-deylan-region="composer-area"
     onDragOver={e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) { e.preventDefault(); setDragging(true); } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
     onDrop={e => { e.preventDefault(); setDragging(false); attach([...e.dataTransfer.files]).catch(err => toast(err.message, { tone: 'danger' })); }}>
-    <div className="deylan-composer" data-deylan-region="composer">
+    <div className={dc('channelTextArea') + ' deylan-composer'} data-deylan-region="composer">
       {dragging && <div className="drop-overlay">Drop images to attach</div>}
       {images.length > 0 && <div className="attachments">{images.map((image, i) => <div className="attachment" key={i}><img src={image.url} alt={image.name}/><small>{image.name}</small><IconButton icon="trash" size="sm" label="Remove image" onClick={() => setImages(current => current.filter((_, n) => n !== i))}/></div>)}</div>}
-      <div className="composer-input-row">
-        <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={e => { attach([...e.target.files]).catch(err => toast(err.message, { tone: 'danger' })); e.target.value = ''; }}/>
-        <Tooltip text="Attach images or tools"><button ref={attachButton} type="button" className="deylan-icon-button composer-attach" aria-label="Attach image" aria-haspopup="menu" onClick={openAttachMenu}><Icon name="plus" size={20}/></button></Tooltip>
-        <textarea ref={composer} rows={1} aria-label="Message" placeholder={placeholder} value={draft} disabled={busy} onChange={e => setDraft(e.target.value)}
-          onPaste={e => { const files = [...e.clipboardData.files].filter(f => IMAGE_TYPES.includes(f.type)); if (files.length) { e.preventDefault(); attach(files).catch(() => {}); } }}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape' && running) safely(action('stop', { chatId: chat.id })); }}/>
-        {running ? <Tooltip text="Stop" detail="Esc"><button type="button" className="send-button stop" aria-label="Stop task" onClick={() => safely(action('stop', { chatId: chat.id }))}><Icon name="stop" size={16}/></button></Tooltip>
-          : <Tooltip text="Send" detail="Enter"><button type="button" className="send-button" aria-label="Send message" disabled={!draft.trim() || busy} onClick={send}><Icon name="send" size={18}/></button></Tooltip>}
+      <div className={dc('scrollableContainer') + ' composer-scrollable'}>
+        <div className={dc('textAreaInner') + ' composer-input-row'}>
+          <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={e => { attach([...e.target.files]).catch(err => toast(err.message, { tone: 'danger' })); e.target.value = ''; }}/>
+          <Tooltip text="Attach images or tools" className={dc('attachWrapper')}><button ref={attachButton} type="button" className={dc('attachButton') + ' deylan-icon-button composer-attach'} aria-label="Attach image" aria-haspopup="menu" onClick={openAttachMenu}><Icon name="plus" size={20}/></button></Tooltip>
+          <div className={dc('textArea') + ' composer-text'}>
+            <textarea ref={composer} rows={1} aria-label="Message" placeholder={placeholder} value={draft} disabled={busy} onChange={e => setDraft(e.target.value)}
+              onPaste={e => { const files = [...e.clipboardData.files].filter(f => IMAGE_TYPES.includes(f.type)); if (files.length) { e.preventDefault(); attach(files).catch(() => {}); } }}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape' && running) safely(action('stop', { chatId: chat.id })); }}/>
+          </div>
+          <div className={dc('textAreaButtons') + ' composer-buttons'}>
+            {running ? <Tooltip text="Stop" detail="Esc"><button type="button" className="send-button stop" aria-label="Stop task" onClick={() => safely(action('stop', { chatId: chat.id }))}><Icon name="stop" size={16}/></button></Tooltip>
+              : <Tooltip text="Send" detail="Enter"><button type="button" className="send-button" aria-label="Send message" disabled={!draft.trim() || busy} onClick={send}><Icon name="send" size={18}/></button></Tooltip>}
+          </div>
+        </div>
       </div>
       <div className="composer-controls" role="toolbar" aria-label="Message options">
         <ModelSelect state={state} value={selection} disabled={locked} placement="above" compact onChange={setModel}/>

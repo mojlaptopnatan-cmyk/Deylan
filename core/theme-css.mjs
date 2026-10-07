@@ -179,7 +179,11 @@ export async function replaceURLs(text, replace) {
   const matches = [...text.matchAll(URL_PATTERN)];
   if (!matches.length) return text;
   const replacements = [];
-  for (const match of matches) replacements.push(await replace((match[1] ?? match[2] ?? match[3] ?? '').replace(/\\(.)/g, '$1').trim()));
+  for (const match of matches) {
+    const raw = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+    // Windows paths keep their backslashes, which CSS would otherwise read as escapes.
+    replacements.push(await replace(/^[a-zA-Z]:\\/.test(raw) ? raw : raw.replace(/\\(.)/g, '$1'), raw));
+  }
   let index = 0;
   return text.replace(URL_PATTERN, () => replacements[index++]);
 }

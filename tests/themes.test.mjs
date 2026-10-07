@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { ThemeManager, isPublicAddress, normalizeThemeURL, DEFAULT_THEME } from '../core/themes.mjs';
 import { validateCSS, parseMetadata } from '../core/theme-css.mjs';
-import { translateSelectorList } from '../core/theme-compat.mjs';
+import { upgradeSelectorText, cycleBreakers, rootVariables } from '../core/theme-compat.mjs';
+import { parseCSS } from '../core/theme-css.mjs';
 
 // Small inline fixtures written for these tests. They mimic the structure of
 // real BetterDiscord themes (metadata, @import, :root knobs, Discord classes)
@@ -80,19 +81,63 @@ test('native Deylan themes install, keep their rules and need no adapter', async
   assert.match(styles.theme, /--background-primary: ?#101820/); assert.match(styles.theme, /\.deylan-composer/); assert.equal(styles.adapter, '');
 });
 
-test('variable-heavy BetterDiscord themes map onto Deylan tokens and translate regions', async t => {
+test('BetterDiscord themes apply verbatim, with outdated Discord class names upgraded', async t => {
   const { themes } = await manager(t);
   const theme = await themes.importFile({ fileName: 'neon.theme.css', content: BD_VARIABLES });
   assert.equal(theme.format, 'betterdiscord'); assert.equal(theme.compatibility, 'compatible');
   assert.equal(theme.author, 'Somebody'); assert.equal(theme.version, '2.1');
-  assert.ok(theme.report.tokens.length >= 6); assert.ok(theme.report.ignored >= 1);
+  assert.equal(theme.report.rules, 5); assert.equal(theme.report.upgraded, 3);
+  assert.equal(theme.report.matched, 3); assert.equal(theme.report.unmatched, 1);
+  assert.deepEqual(theme.report.unmatchedExamples, ['someDiscordOnlyThing_123abc']);
   themes.setActive(theme.id);
   const { theme: css, adapter } = themes.styles();
-  assert.match(css, /:root/); assert.match(css, /\.deylan-chat/); assert.match(css, /\.deylan-sidebar/); assert.match(css, /\.deylan-app-rail/);
-  assert.doesNotMatch(css, /someDiscordOnlyThing/);
-  assert.match(adapter, /--deylan-base-/); assert.match(adapter, /--brand-experiment/);
-  assert.equal(translateSelectorList('.theme-dark .members_cbd271 .member_a31c43').selector, '.deylan-member-list .deylan-member');
-  assert.equal(translateSelectorList('.someDiscordOnlyThing_123abc').selector, null);
+  // Root scopes, variables and Discord-only rules are kept exactly as written.
+  assert.match(css, /\.theme-dark, \.visual-refresh \{/); assert.match(css, /--brand-experiment: #ff2bd6/);
+  assert.match(css, /\.someDiscordOnlyThing_123abc \{ display: none; \}/);
+  // 2024 class names now target the current Discord classes Deylan renders.
+  assert.match(css, /\.chat_f75fb0 \{/); assert.match(css, /\.sidebar__5e434 \{/); assert.match(css, /\.guilds__5e434 \{/);
+  assert.doesNotMatch(css, /deylan-/); assert.equal(adapter, '');
+});
+
+test('class upgrades cover every selector form themes use and leave everything else alone', () => {
+  const up = text => upgradeSelectorText(text);
+  assert.equal(up('#app-mount .sidebar-1tnWFu > .panels-3wFtMD'), '#app-mount .sidebar__5e434 > .panels__5e434');
+  assert.equal(up('.theme-dark .members_cbd271 .member_a31c43:hover'), '.theme-dark .members_c8ffbb .member__5d473:hover');
+  assert.equal(up('[class*="sidebar-"] [class^=chat-]'), '[class*="sidebar_"] [class^="chat_"]');
+  assert.equal(up('[class*="sidebar_a4d4d9"]'), '[class*="sidebar__5e434"]');
+  assert.equal(up('[class*="notADiscordBase-"], [data-list-id="x"], .unknown_abc123'), '[class*="notADiscordBase-"], [data-list-id="x"], .unknown_abc123');
+  assert.equal(up('.chat_a7d72e { & .form_a7d72e { opacity: .5; background: url("a.chat_a7d72e.png"); } }'), '.chat_f75fb0 { & .form_f75fb0 { opacity: .5; background: url("a.chat_a7d72e.png"); } }');
+  assert.equal(up('.sidebar__5e434:not(.guilds_a4d4d9)'), '.sidebar__5e434:not(.guilds__5e434)');
+});
+
+test('a theme pointing legacy variables at refresh variables does not create a cycle', () => {
+  const vars = rootVariables(parseCSS(':root { --background-primary: var(--background-base-low); --text-normal: #fff; }\n.theme-dark { --background-secondary: var(--background-base-lower); --background-base-lower: #222; }').nodes);
+  const css = cycleBreakers(vars);
+  assert.match(css, /--background-base-low: #313338/);
+  assert.doesNotMatch(css, /--background-base-lower:/); assert.doesNotMatch(css, /--text-default/);
+});
+
+test('native Deylan themes using 0.4 token names are renamed to the Discord variables', async t => {
+  const { themes } = await manager(t);
+  const theme = await themes.importFile({ fileName: 'old-native.theme.css', content: '/**\n * @name Old Native\n * @deylan-theme true\n */\n:root { --accent-primary: #ff0000; --surface-hover: #111; }\n.deylan-chat { color: var(--text-primary); }' });
+  themes.setActive(theme.id);
+  const { theme: css } = themes.styles();
+  assert.match(css, /--brand-experiment: #ff0000/); assert.match(css, /--background-modifier-hover: #111/); assert.match(css, /var\(--text-normal\)/);
+});
+
+test('themes compiled by an older Deylan are rebuilt from their saved source on start', async t => {
+  const { root, themes } = await manager(t);
+  const theme = await themes.importFile({ fileName: 'neon.theme.css', content: BD_VARIABLES });
+  themes.setActive(theme.id);
+  const index = JSON.parse(await fs.readFile(path.join(root, 'themes', 'index.json'), 'utf8'));
+  index.themes[0].compiler = 1;
+  await fs.writeFile(path.join(root, 'themes', 'index.json'), JSON.stringify(index));
+  await fs.writeFile(path.join(root, 'themes', `${theme.id}.compiled.json`), JSON.stringify({ css: '.deylan-chat { color: red; }', adapter: '' }));
+  const { themes: reopened } = await manager(t, { root });
+  await reopened.upgrading;
+  assert.match(reopened.styles().theme, /\.chat_f75fb0/);
+  assert.equal(reopened.publicState().themes.find(x => x.id === theme.id).compiler, 3);
+  assert.equal(reopened.publicState().activeId, theme.id);
 });
 
 test('BetterDiscord @import themes are resolved over https and assets are inlined', async t => {
@@ -104,7 +149,7 @@ test('BetterDiscord @import themes are resolved over https and assets are inline
   themes.setActive(theme.id);
   const { theme: css } = themes.styles();
   assert.doesNotMatch(css, /@import/); assert.doesNotMatch(css, /https:\/\//);
-  assert.match(css, /data:image\/png;base64,/); assert.match(css, /--background-secondary: ?#222/); assert.match(css, /\.deylan-app/);
+  assert.match(css, /deylan-asset:[0-9a-f]{64}\.png/); assert.match(css, /--background-secondary: ?#222/); assert.match(css, /#app-mount \{/);
   assert.ok(log.every(href => href.startsWith('https://themes.example.com/')));
 });
 
@@ -185,7 +230,7 @@ test('the active imported theme and Custom CSS persist across restarts', async t
   const { themes: reopened } = await manager(t, { root });
   assert.equal(reopened.publicState().activeId, theme.id); assert.equal(reopened.safeMode, null);
   const styles = reopened.styles();
-  assert.equal(styles.themeId, theme.id); assert.match(styles.theme, /\.deylan-chat/); assert.match(styles.custom, /\.deylan-titlebar/);
+  assert.equal(styles.themeId, theme.id); assert.match(styles.theme, /\.chat_f75fb0/); assert.match(styles.custom, /\.deylan-titlebar/);
 });
 
 test('removing the active theme reverts to Deylan Default; built-ins cannot be removed', async t => {
@@ -250,19 +295,76 @@ test('metadata is read only from the leading doc comment, as BetterDiscord does'
   assert.deepEqual(parseMetadata('.a {}\n/** @name Late */'), {});
 });
 
-test('dark appearance wins over a theme\'s light block and Discord layout properties are not carried over', async t => {
+test('dark and light blocks are kept as written; a light-only theme shows in light mode', async t => {
   const { themes } = await manager(t);
   const theme = await themes.importFile({ fileName: 'both.theme.css', content: `/** @name Both */
 .visual-refresh.theme-dark { --background-base-low: #111111; --text-default: #eeeeee; }
 .visual-refresh.theme-light { --background-base-low: #fafafa; --text-default: #111111; }
-.theme-light .sidebar_a4d4d9 { background: white; }
-.sidebar_a4d4d9 { width: 400px; padding: 40px; display: none; position: absolute; background: #222222; color: #dddddd; }
-::-webkit-scrollbar { width: 6px; }` });
+.sidebar_a4d4d9 { width: 400px; background: #222222; }` });
   themes.setActive(theme.id);
-  const { theme: css } = themes.styles();
-  assert.match(css, /#111111/); assert.doesNotMatch(css, /#fafafa|background: ?white/);
-  assert.match(css, /\.deylan-sidebar \{[^}]*background: ?#222222/); assert.doesNotMatch(css, /width: ?400px|padding: ?40px|display: ?none|position: ?absolute/);
-  assert.match(css, /::-webkit-scrollbar \{[^}]*width: ?6px/);
+  const both = themes.styles();
+  // <html> carries one appearance class, so only the matching block applies, as in Discord.
+  assert.match(both.theme, /\.visual-refresh\.theme-dark \{/); assert.match(both.theme, /\.visual-refresh\.theme-light \{/);
+  assert.match(both.theme, /\.sidebar__5e434 \{ width: 400px; background: #222222; \}/);
+  assert.equal(both.mode, 'dark');
   const light = await themes.importFile({ fileName: 'light.theme.css', content: '/** @name Light only */\n.theme-light { --background-base-low: #fafafa; }' });
-  themes.setActive(light.id); assert.match(themes.styles().theme, /#fafafa/);
+  themes.setActive(light.id); assert.equal(themes.styles().mode, 'light');
+});
+
+test('Discord appearance mode is saved and handed to the renderer', async t => {
+  const { root, themes } = await manager(t);
+  assert.equal(themes.styles().mode, 'dark');
+  themes.setMode('light');
+  assert.throws(() => themes.setMode('sepia'), /dark or light/);
+  const { themes: reopened } = await manager(t, { root });
+  assert.equal(reopened.publicState().mode, 'light'); assert.equal(reopened.styles().mode, 'light');
+});
+
+test('background images: large wallpapers, generic content types, image pages and local files are embedded', async t => {
+  const png = size => { const b = Buffer.alloc(size, 7); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); return b; };
+  const big = png(6_000_000);
+  const remote = {
+    'https://cdn.example.com/anime.png': { type: 'application/octet-stream', body: big },
+    'https://imgur.example.com/AbCd': { type: 'text/html', body: '<html><head><meta property="og:image" content="https://cdn.example.com/anime.png"></head></html>' },
+    'https://cdn.example.com/page.html': { type: 'text/html', body: '<html><body>no image</body></html>' },
+  };
+  const fetchImpl = async href => { const e = remote[href]; return e ? new Response(e.body, { headers: { 'content-type': e.type } }) : new Response('', { status: 404 }); };
+  const { root, themes } = await manager(t, { fetchImpl });
+  const local = path.join(root, 'wallpaper.png'); await fs.writeFile(local, png(2000));
+  const source = `/** @name Anime */
+.theme-dark { --background-primary: transparent; }
+#app-mount .app__160d8::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("https://cdn.example.com/anime.png") center / cover; }
+.bg__960e4 { background-image: url("https://imgur.example.com/AbCd"); }
+.sidebar__5e434 { background-image: url("${local.replace(/\\/g, '/')}"); }
+.chat_f75fb0 { background-image: url("https://cdn.example.com/page.html"); }`;
+  const theme = await themes.importFile({ fileName: 'anime.theme.css', content: source });
+  assert.equal(theme.report.assets, 2); // the wallpaper (cached for the page link) and the local file
+  assert.equal(theme.report.assetsBlocked.length, 1); assert.match(theme.report.assetsBlocked[0].reason, /web page, not an image/);
+  themes.setActive(theme.id);
+  const { theme: css, assets } = themes.styles();
+  // Images are referenced by short ids (blob: URLs in the window), so they also work through CSS variables.
+  assert.match(css, /\.app__160d8::before \{ content: ""; position: absolute; inset: 0; z-index: -1; background: url\("deylan-asset:[0-9a-f]{64}\.png"\)/);
+  assert.equal((css.match(/deylan-asset:/g) || []).length, 3); assert.equal(Object.keys(assets).length, 2);
+  assert.equal(Buffer.from(Object.values(assets).find(a => a.data.length > 1_000_000).data, 'base64').length, 6_000_000);
+  assert.deepEqual(themes.styles({ known: Object.keys(assets) }).assets, {});
+  // A theme installed from a link cannot read this computer's files.
+  remote['https://cdn.example.com/linked.theme.css'] = { type: 'text/css', body: `/** @name Linked */\n.bg__960e4 { background: url("file://${local.replace(/\\/g, '/')}"); }` };
+  const linked = await themes.importURL('https://cdn.example.com/linked.theme.css');
+  assert.equal(linked.report.assets, 0); assert.match(linked.report.assetsBlocked[0].reason, /from a link cannot use images from this computer/);
+  // Custom CSS may use local images and reports what failed.
+  const saved = await themes.setCustomCSS({ source: `.bg__960e4 { background: url("${local.replace(/\\/g, '/')}"); } .x { background: url("http://cdn.example.com/a.png"); }`, enabled: true });
+  assert.match(themes.styles().custom, /deylan-asset:/); assert.match(saved.problems[0].reason, /https/);
+  // Removing the theme keeps assets Custom CSS still uses and deletes the rest.
+  themes.remove(theme.id);
+  assert.deepEqual(await fs.readdir(path.join(root, 'themes', 'assets')), [themes.styles().custom.match(/deylan-asset:([^"]+)/)[1]]);
+});
+
+test('local image paths are recognized in the forms people write them', async () => {
+  const { localPath, sniffAsset } = await import('../core/themes.mjs');
+  assert.equal(localPath('C:\\Users\\me\\anime.png'), 'C:\\Users\\me\\anime.png');
+  assert.equal(localPath('C:/Users/me/anime.png'), 'C:/Users/me/anime.png');
+  assert.equal(localPath('https://x.example/a.png'), null); assert.equal(localPath('images/a.png'), null);
+  assert.equal(sniffAsset(Buffer.from('GIF89a......')), 'image/gif');
+  assert.equal(sniffAsset(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), 'image/jpeg');
+  assert.equal(sniffAsset(Buffer.from('<!doctype html><html>')), null);
 });

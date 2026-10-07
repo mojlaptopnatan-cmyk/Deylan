@@ -12,6 +12,7 @@ import { ConnectionsSection } from './ConnectionsSection.jsx';
 import { AppearanceSection } from './AppearanceSection.jsx';
 import { ThemesSection } from './ThemesSection.jsx';
 import { AdvancedSection } from './AdvancedSection.jsx';
+import { dc } from '../theme/discord.js';
 
 const GROUPS = [
   ['User settings', [['Accounts', AccountsSection]]],
@@ -31,23 +32,37 @@ export function SettingsLayer({ initial, close }) {
   }, [close]);
   const Section = SECTIONS[section];
   const signedIn = state.accounts.openai || state.accounts.anthropic;
-  return <div ref={ref} className="deylan-settings" data-deylan-region="settings" role="dialog" aria-modal="true" aria-label="Settings">
-    <ScrollArea className="deylan-settings-nav" data-deylan-region="settings-nav">
-      <nav aria-label="Settings sections">
-        {GROUPS.map(([heading, items], i) => <div key={heading}>
-          {i > 0 && <div className="nav-separator"/>}
-          <div className="nav-heading">{heading}</div>
-          {items.map(([name]) => <button key={name} type="button" className={'nav-item ' + (section === name ? 'selected' : '')} aria-current={section === name ? 'page' : undefined} onClick={() => setSection(name)}>
-            {name}{name === 'Accounts' && !signedIn && <Badge tone="danger">!</Badge>}{name === 'Themes' && state.themes.activeId !== 'deylan-default' && <Badge tone="accent">On</Badge>}
-          </button>)}
-        </div>)}
-        <div className="nav-separator"/>
-        <div className="nav-footer">Deylan · local projects, your control.<br/>Themes: <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>⌫</kbd> turns them off.</div>
-      </nav>
-    </ScrollArea>
-    <ScrollArea variant="auto" className="deylan-settings-content" data-deylan-region="settings-content">
-      <div className="page" key={section}><h2>{section}</h2><Section close={close} go={setSection}/></div>
-      <div className="settings-close"><button type="button" aria-label="Close settings" onClick={close}><Icon name="close" size={18}/></button><span aria-hidden="true">ESC</span></div>
-    </ScrollArea>
+  // A Discord layer above the base layer: standardSidebarView › sidebar region
+  // (tab bar) and content region (page column and close tools).
+  return <div ref={ref} className={dc('layer') + ' deylan-settings'} data-deylan-region="settings" role="dialog" aria-modal="true" aria-label="Settings">
+    <div className={dc('settingsView') + ' deylan-settings-view'}>
+      <div className={dc('settingsSidebarRegion') + ' deylan-settings-sidebar-region'}>
+        <ScrollArea discord="settingsSidebarScroller" className="deylan-settings-nav" data-deylan-region="settings-nav">
+          <nav className={dc('settingsSidebar')} aria-label="Settings sections">
+            <div className={dc('settingsSide') + ' settings-side'}>
+              {GROUPS.map(([heading, items], i) => <div key={heading} className="nav-group">
+                {i > 0 && <div className={dc('settingsSeparator') + ' nav-separator'}/>}
+                <div className={dc('settingsHeader') + ' nav-heading'}>{heading}</div>
+                {items.map(([name]) => <button key={name} type="button" className={dc('settingsItem', section === name && 'settingsItemSelected') + ' nav-item ' + (section === name ? 'selected' : '')} aria-current={section === name ? 'page' : undefined} onClick={() => setSection(name)}>
+                  {name}{name === 'Accounts' && !signedIn && <Badge tone="danger">!</Badge>}{name === 'Themes' && state.themes.activeId !== 'deylan-default' && <Badge tone="accent">On</Badge>}
+                </button>)}
+              </div>)}
+              <div className={dc('settingsSeparator') + ' nav-separator'}/>
+              <div className="nav-footer">Deylan · local projects, your control.<br/>Themes: <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>⌫</kbd> turns them off.</div>
+            </div>
+          </nav>
+        </ScrollArea>
+      </div>
+      <div className={dc('settingsContentRegion') + ' deylan-settings-content-region'}>
+        <div className={dc('settingsTransitionWrap') + ' deylan-settings-transition'}>
+          <ScrollArea variant="auto" discord="settingsContentScroller" className="deylan-settings-content" data-deylan-region="settings-content">
+            <div className={dc('settingsContentColumn') + ' page'} key={section}><h2>{section}</h2><Section close={close} go={setSection}/></div>
+            <div className={dc('settingsToolsContainer') + ' settings-tools'}>
+              <div className={dc('settingsTools') + ' settings-close'}><button type="button" className={dc('settingsCloseButton')} aria-label="Close settings" onClick={close}><Icon name="close" size={18}/></button><span className={dc('settingsKeybind')} aria-hidden="true">ESC</span></div>
+            </div>
+          </ScrollArea>
+        </div>
+      </div>
+    </div>
   </div>;
 }

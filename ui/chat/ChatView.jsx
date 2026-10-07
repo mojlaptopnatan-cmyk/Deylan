@@ -9,6 +9,7 @@ import { MessageList } from './Messages.jsx';
 import { Composer } from './Composer.jsx';
 import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence } from '../lib/format.js';
+import { dc } from '../theme/discord.js';
 
 const SUGGESTIONS = [
   ['code', 'Build in Roblox', 'Inspect systems, then change scripts', 'Help me improve my Roblox game. First inspect the existing systems before suggesting changes.'],
@@ -30,30 +31,44 @@ function Welcome() {
   </div>;
 }
 
-/** Right-hand member list, adapted to show the agents in this conversation. */
+/** Right-hand member list (Discord `membersWrap`), adapted to show the agents in this conversation. */
 function AgentList({ chat, forced }) {
   const { state, running, navigate } = useApp();
   const run = chat?.orchestration;
   const director = run?.agents.find(a => a.id === 'director'); const specialists = run?.agents.filter(a => a.id !== 'director') || [];
-  const member = (node, isDirector) => <button key={node.id} type="button" className={'deylan-member ' + (isDirector ? 'director' : '')} onClick={() => navigate({ area: 'agents', runChatId: chat.id })}>
-    <Avatar kind={isDirector ? 'director' : 'agent'} name={node.role} size={32} icon={isDirector ? 'crown' : undefined} status={agentPresence(node.status)}/>
-    <span className="member-text"><strong><em>{node.role}</em></strong><small>{node.status} · {node.model}</small></span>
-  </button>;
-  return <ScrollArea className={'deylan-member-list ' + (forced ? 'forced' : '')} data-deylan-region="member-list" aria-label="Agents in this chat">
-    {run ? <>
-      <div className="sidebar-category"><span>Director — 1</span></div>
-      {director && member(director, true)}
-      <div className="sidebar-category"><span>Specialists — {specialists.length}</span></div>
-      {specialists.map(node => member(node, false))}
-      {!specialists.length && <p className="sidebar-hint">The Director is planning which specialists to assign.</p>}
-    </> : <>
-      <div className="sidebar-category"><span>Assistant — 1</span></div>
-      <div className="deylan-member"><Avatar kind="deylan" size={32} status={running ? 'working' : 'online'}/><span className="member-text"><strong><em>Deylan</em></strong><small>{chat?.model === 'AUTO' || !chat ? 'Auto' : chat.model.split(':').slice(1).join(':')}{chat?.effort && chat.effort !== 'default' ? ` · ${EFFORT_LABELS[chat.effort] || chat.effort}` : ''}</small></span></div>
-      <p className="sidebar-hint">Turn on Dev Mode in the composer to let a Director plan the work and assign specialist agents.</p>
-    </>}
-    {state.running.length > 0 && <><div className="sidebar-category"><span>Working elsewhere — {state.running.filter(id => id !== chat?.id).length}</span></div>
-      {state.chats.filter(c => state.running.includes(c.id) && c.id !== chat?.id).map(c => <div key={c.id} className="deylan-member"><Avatar kind="deylan" size={32} status="working"/><span className="member-text"><strong><em>{c.title}</em></strong><small>Running</small></span></div>)}</>}
-  </ScrollArea>;
+  const group = label => <h3 className={dc('membersGroup') + ' sidebar-category'}><span>{label}</span></h3>;
+  const row = ({ key, kind, name, status, detail, director: isDirector, icon, onClick }) => {
+    const Tag = onClick ? 'button' : 'div';
+    return <Tag key={key} type={onClick ? 'button' : undefined} className={dc('member') + ' deylan-member ' + (isDirector ? 'director' : '')} onClick={onClick}>
+      <span className={dc('memberLayout') + ' member-layout'}>
+        <span className={dc('memberAvatar') + ' member-avatar'}><Avatar kind={kind} name={name} size={32} icon={icon} status={status}/></span>
+        <span className={dc('memberContent') + ' member-text'}>
+          <strong className={dc('memberNameAndDecorators')}><span className={dc('memberName')}><em className={dc('memberUsername')}>{name}</em></span></strong>
+          <small className={dc('memberSubText')}><span className={dc('memberActivity')}>{detail}</span></small>
+        </span>
+      </span>
+    </Tag>;
+  };
+  const member = (node, isDirector) => row({ key: node.id, kind: isDirector ? 'director' : 'agent', name: node.role, status: agentPresence(node.status), detail: `${node.status} · ${node.model}`, director: isDirector, icon: isDirector ? 'crown' : undefined, onClick: () => navigate({ area: 'agents', runChatId: chat.id }) });
+  return <div className={dc('membersContainer') + ' deylan-member-list ' + (forced ? 'forced' : '')} data-deylan-region="member-list">
+    <aside className={dc('membersWrap') + ' deylan-members-wrap'} aria-label="Agents in this chat">
+      <ScrollArea discord="members" className="deylan-members">
+        {run ? <>
+          {group('Director — 1')}
+          {director && member(director, true)}
+          {group(`Specialists — ${specialists.length}`)}
+          {specialists.map(node => member(node, false))}
+          {!specialists.length && <p className="sidebar-hint">The Director is planning which specialists to assign.</p>}
+        </> : <>
+          {group('Assistant — 1')}
+          {row({ key: 'deylan', kind: 'deylan', name: 'Deylan', status: running ? 'working' : 'online', detail: `${chat?.model === 'AUTO' || !chat ? 'Auto' : chat.model.split(':').slice(1).join(':')}${chat?.effort && chat.effort !== 'default' ? ` · ${EFFORT_LABELS[chat.effort] || chat.effort}` : ''}` })}
+          <p className="sidebar-hint">Turn on Dev Mode in the composer to let a Director plan the work and assign specialist agents.</p>
+        </>}
+        {state.running.length > 0 && <>{group(`Working elsewhere — ${state.running.filter(id => id !== chat?.id).length}`)}
+          {state.chats.filter(c => state.running.includes(c.id) && c.id !== chat?.id).map(c => row({ key: c.id, kind: 'deylan', name: c.title, status: 'working', detail: 'Running' }))}</>}
+      </ScrollArea>
+    </aside>
+  </div>;
 }
 
 function readPanelPreference() { try { return localStorage.getItem('deylan.agentList') !== 'hidden'; } catch { return true; } }
@@ -68,27 +83,37 @@ export function ChatView() {
     if (narrow) { setForced(f => !f); return; }
     setShowAgents(value => { try { localStorage.setItem('deylan.agentList', value ? 'hidden' : 'shown'); } catch {} return !value; });
   };
-  return <section className="deylan-chat-view" aria-label="Conversation">
-    <header className="deylan-chat-header" data-deylan-region="header">
-      <Icon name={chat?.orchestration ? 'bot' : 'chat'} size={22}/>
-      <h1>{chat?.title || (project ? project.name : 'New conversation')}</h1>
-      <span className="divider" aria-hidden="true"/>
-      <span className="topic">{project ? project.folder : 'Personal workspace · chat, create, and get things done'}</span>
-      <div className="deylan-header-toolbar" role="toolbar" aria-label="Conversation tools">
-        {['roblox', 'blender'].map(kind => { const c = state.connections[kind]; return <Tooltip key={kind} text={`${c.name} · ${c.status === 'connected' ? 'connected' : 'not connected'}`} side="bottom"><button type="button" className="chip" onClick={() => navigate({ area: 'connections', connection: kind })}><Presence status={c.status === 'connected' ? 'online' : c.status === 'error' ? 'failed' : 'offline'}/><span>{kind === 'roblox' ? 'Roblox Studio' : 'Blender'}</span></button></Tooltip>; })}
-        <span className="toolbar-divider" aria-hidden="true"/>
-        <IconButton icon="users" label={showAgents || forced ? 'Hide agent list' : 'Show agent list'} side="bottom" aria-pressed={showAgents || forced} onClick={toggleAgents}/>
-        {project && <IconButton icon="settings" label="Project settings" side="bottom" onClick={() => openSettings('Projects')}/>}
+  // Discord's chat: title bar (header), then content › chatContent (messages and
+  // form) beside the member list.
+  return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Conversation">
+    <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header">
+      <div className={dc('upperContainer') + ' header-upper'}>
+        <div className={dc('headerChildren') + ' header-children'}>
+          <div className={dc('headerIconWrapper') + ' header-icon'}><Icon name={chat?.orchestration ? 'bot' : 'chat'} size={22} className={dc('headerIcon')}/></div>
+          <div className={dc('headerTitleWrapper') + ' header-title'}><h1 className={dc('headerTitle')}>{chat?.title || (project ? project.name : 'New conversation')}</h1></div>
+          <span className={dc('headerDivider') + ' divider'} aria-hidden="true"/>
+          <span className={dc('headerTopic') + ' topic'}>{project ? project.folder : 'Personal workspace · chat, create, and get things done'}</span>
+        </div>
+        <div className={dc('headerToolbar') + ' deylan-header-toolbar'} role="toolbar" aria-label="Conversation tools">
+          {['roblox', 'blender'].map(kind => { const c = state.connections[kind]; return <Tooltip key={kind} text={`${c.name} · ${c.status === 'connected' ? 'connected' : 'not connected'}`} side="bottom"><button type="button" className="chip" onClick={() => navigate({ area: 'connections', connection: kind })}><Presence status={c.status === 'connected' ? 'online' : c.status === 'error' ? 'failed' : 'offline'}/><span>{kind === 'roblox' ? 'Roblox Studio' : 'Blender'}</span></button></Tooltip>; })}
+          <span className="toolbar-divider" aria-hidden="true"/>
+          <IconButton icon="users" label={showAgents || forced ? 'Hide agent list' : 'Show agent list'} side="bottom" aria-pressed={showAgents || forced} onClick={toggleAgents}/>
+          {project && <IconButton icon="settings" label="Project settings" side="bottom" onClick={() => openSettings('Projects')}/>}
+        </div>
       </div>
     </header>
-    <div className="deylan-workspace">
-      <div className="deylan-chat" data-deylan-region="chat">
-        <ScrollArea variant="auto" className="deylan-message-list conversation" data-deylan-region="messages">
-          <div className="scroller-inner">
-            {!chat?.messages.length ? <Welcome/> : <><div className="welcome-divider">Start of “{chat.title}”</div><MessageList chat={chat}/></>}
-            <div ref={bottom}/>
-          </div>
-        </ScrollArea>
+    <div className={dc('chatContentWrapper') + ' deylan-workspace'}>
+      <div className={dc('chatContent') + ' deylan-chat'} data-deylan-region="chat">
+        <div className={dc('messagesWrapper') + ' deylan-messages-wrapper'}>
+          <ScrollArea variant="auto" discord="messagesScroller" className="deylan-message-list conversation" data-deylan-region="messages">
+            <div className={dc('scrollerContent') + ' scroller-content'}>
+              <ol className={dc('scrollerInner') + ' scroller-inner'} aria-label={chat ? `Messages in ${chat.title}` : 'Messages'}>
+                {!chat?.messages.length ? <li className="deylan-list-item"><Welcome/></li> : <><li className={dc('divider') + ' welcome-divider'}>Start of “{chat.title}”</li><MessageList chat={chat}/></>}
+                <li ref={bottom} className="scroller-spacer" aria-hidden="true"/>
+              </ol>
+            </div>
+          </ScrollArea>
+        </div>
         <Composer/>
       </div>
       {(showAgents || forced) && <AgentList chat={chat} forced={forced}/>}

@@ -1,5 +1,6 @@
 import { Icon, Mark } from './Icon.jsx';
 import { hue, initials } from '../lib/format.js';
+import { dc } from '../theme/discord.js';
 
 export function Badge({ tone = 'neutral', children, title }) {
   return <span className={'deylan-badge ' + tone} title={title}>{children}</span>;
@@ -28,10 +29,10 @@ export function Presence({ status = 'idle', label }) {
  * Circular avatar. `kind`: deylan (app mark), director, agent, user, project.
  * Generated avatars take a stable hue from `name`.
  */
-export function Avatar({ kind = 'agent', name = '', size = 40, status, icon }) {
-  const style = el => { if (!el) return; el.style.setProperty('--size', `${size}px`); if (kind !== 'deylan') el.style.setProperty('--avatar-bg', kind === 'director' ? 'var(--accent-primary)' : kind === 'user' ? 'var(--status-online)' : `hsl(${hue(name)} 45% 42%)`); };
-  return <span ref={style} className={'deylan-avatar ' + kind} aria-hidden="true">
-    {kind === 'deylan' ? <Mark/> : icon ? <Icon name={icon} size={Math.round(size * 0.5)}/> : initials(name)}
+export function Avatar({ kind = 'agent', name = '', size = 40, status, icon, className = '' }) {
+  const style = el => { if (!el) return; if (size) el.style.setProperty('--size', `${size}px`); if (kind !== 'deylan') el.style.setProperty('--avatar-bg', kind === 'director' ? 'var(--brand-experiment)' : kind === 'user' ? 'var(--status-online)' : `hsl(${hue(name)} 45% 42%)`); };
+  return <span ref={style} className={(className ? className + ' ' : '') + dc('avatar') + ' deylan-avatar ' + kind} aria-hidden="true">
+    {kind === 'deylan' ? <Mark/> : icon ? <Icon name={icon} size={Math.round((size || 40) * 0.5)}/> : initials(name)}
     {status && <Presence status={status}/>}
   </span>;
 }

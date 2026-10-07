@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
+import { layerRoot } from '../theme/discord.js';
 
 /**
  * Listbox select with keyboard navigation, grouped options and viewport-aware
@@ -59,6 +60,6 @@ export function Select({ value, options, onChange, ariaLabel, caption, disabled 
           <span><span className="choice-name">{option.label}</span>{option.description && <small>{option.description}</small>}</span>{option.value === value && <Icon name="check" size={16}/>}
         </button>
       </Fragment>)}</div>
-    </div>, document.body)}
+    </div>, layerRoot())}
   </>;
 }

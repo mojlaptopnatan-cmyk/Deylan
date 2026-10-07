@@ -18,13 +18,16 @@ export const BUILTIN_THEMES = Object.freeze({
   --modal-background: #ffffff;
   --channeltextarea-background: #ebedef;
   --input-background: #e3e5e8;
-  --message-hover: rgb(6 6 7 / 3%);
-  --surface-hover: rgb(116 127 141 / 16%);
-  --surface-active: rgb(116 127 141 / 24%);
-  --surface-selected: rgb(116 127 141 / 30%);
-  --text-primary: #313338;
-  --text-secondary: #4e5058;
+  --background-message-hover: rgb(6 6 7 / 3%);
+  --background-modifier-hover: rgb(116 127 141 / 16%);
+  --background-modifier-active: rgb(116 127 141 / 24%);
+  --background-modifier-selected: rgb(116 127 141 / 30%);
+  --text-normal: #313338;
   --text-muted: #5c5e66;
+  --channels-default: #5c5e66;
+  --channel-icon: #6d6f78;
+  --channel-text-area-placeholder: #6d6f78;
+  --background-accent: #c4c9ce;
   --header-primary: #060607;
   --header-secondary: #4e5058;
   --text-link: #0068e0;
@@ -32,11 +35,12 @@ export const BUILTIN_THEMES = Object.freeze({
   --interactive-hover: #313338;
   --interactive-active: #060607;
   --interactive-muted: #c4c9ce;
-  --border-subtle: rgb(116 127 141 / 24%);
+  --background-modifier-accent: rgb(116 127 141 / 24%);
   --border-strong: rgb(116 127 141 / 40%);
-  --accent-primary: #6347f5;
-  --accent-hover: #5236e0;
-  --scrollbar-thumb: #c4c9ce;
+  --brand-500: #6347f5;
+  --brand-560: #5236e0;
+  --scrollbar-auto-thumb: #c4c9ce;
+  --scrollbar-thin-thumb: #c4c9ce;
   --shadow-floating: 0 8px 16px rgb(0 0 0 / 12%), 0 0 0 1px rgb(6 6 7 / 8%);
 }
 `,
@@ -56,14 +60,15 @@ export const BUILTIN_THEMES = Object.freeze({
   --modal-background: #0b0b0d;
   --channeltextarea-background: #141417;
   --input-background: #000000;
-  --message-hover: rgb(255 255 255 / 3%);
-  --surface-hover: rgb(255 255 255 / 6%);
-  --surface-active: rgb(255 255 255 / 9%);
-  --surface-selected: rgb(255 255 255 / 12%);
-  --border-subtle: rgb(255 255 255 / 8%);
-  --scrollbar-thumb: #202024;
-  --accent-primary: #8f7bff;
-  --accent-hover: #7d67fa;
+  --background-message-hover: rgb(255 255 255 / 3%);
+  --background-modifier-hover: rgb(255 255 255 / 6%);
+  --background-modifier-active: rgb(255 255 255 / 9%);
+  --background-modifier-selected: rgb(255 255 255 / 12%);
+  --background-modifier-accent: rgb(255 255 255 / 8%);
+  --scrollbar-auto-thumb: #202024;
+  --scrollbar-thin-thumb: #202024;
+  --brand-500: #8f7bff;
+  --brand-560: #7d67fa;
 }
 `,
 });

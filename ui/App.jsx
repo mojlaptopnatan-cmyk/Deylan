@@ -15,7 +15,8 @@ import { ConnectionsView } from './views/ConnectionsView.jsx';
 import { SettingsLayer } from './settings/SettingsLayer.jsx';
 import { NewProjectDialog } from './dialogs/NewProjectDialog.jsx';
 import { ApprovalDialog } from './dialogs/ApprovalDialog.jsx';
-import { applyThemeStyles, clearThemeLayers, windowChromeColors } from './theme/engine.js';
+import { applyThemeStyles, clearThemeLayers, windowChromeColors, setMode, knownAssets } from './theme/engine.js';
+import { dc, trackRootClasses } from './theme/discord.js';
 
 function Workspace() {
   const { toast } = useToast();
@@ -36,9 +37,9 @@ function Workspace() {
   const applying = useRef(Promise.resolve());
   const applyThemes = useCallback(() => {
     applying.current = applying.current.then(async () => {
-      const styles = await api.call('themeStyles');
+      const styles = await api.call('themeStyles', { known: knownAssets() });
       const empty = !styles.theme && !styles.adapter && !styles.custom;
-      const result = empty ? (clearThemeLayers(), { ok: true }) : await applyThemeStyles(styles);
+      const result = empty ? (clearThemeLayers(), setMode(styles.mode), { ok: true }) : await applyThemeStyles(styles);
       if (result.ok) await api.call('confirmTheme').catch(() => {});
       else {
         const name = result.culprit === 'custom' ? 'Custom CSS' : `The theme “${styles.name || 'Imported theme'}”`;
@@ -129,30 +130,48 @@ function Workspace() {
     createChat, openProject, openChat, configureChat, openSettings: setSettings, settingsOpen: Boolean(settings), openNewProject: () => setNewProject(true), toast,
   }), [state, nav, chat, project, running, activity, draft, images, settings]);
 
-  if (!state) return <div className="deylan-loading"><Mark/><p>{loadError || 'Opening your workspace…'}</p></div>;
+  if (!state) return <div className={dc('app') + ' deylan-app deylan-loading'}><Mark/><p>{loadError || 'Opening your workspace…'}</p></div>;
   const overlay = Boolean(settings || newProject || approvals.length);
+  // Discord's frame: app → bg + layers → base layer (title bar, server list,
+  // sidebar, page) and a separate layer for settings.
   return <AppContext.Provider value={context}>
-    <div className="deylan-app" data-deylan-region="app">
-      <div className="deylan-shell" inert={overlay || undefined}>
-        <TitleBar/>
-        {/* Hidden behind Settings, as Discord does, so a theme that makes Settings translucent cannot show the workspace through it. */}
-        <div className="deylan-body" data-deylan-concealed={settings ? '' : undefined}>
-          <AppRail/>
-          <Sidebar/>
-          <main className="deylan-main" data-deylan-region="main">
-            {nav.area === 'agents' ? <AgentsView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
-          </main>
+    <div className={dc('app') + ' deylan-app'} data-deylan-region="app">
+      <div className={dc('bg') + ' deylan-bg'} aria-hidden="true"/>
+      <div className={dc('layers') + ' deylan-layers'}>
+        <div className={dc('layer', 'baseLayer') + ' deylan-shell' + (settings ? ' covered' : '')} aria-hidden={settings ? true : undefined} inert={overlay || undefined}>
+          <div className={dc('container') + ' deylan-frame'}>
+            <div className={dc('base') + ' deylan-base'}>
+              <TitleBar/>
+              <div className={dc('content') + ' deylan-body'}>
+                <AppRail/>
+                <Sidebar/>
+                <main className={dc('page') + ' deylan-main'} data-deylan-region="main">
+                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
+                </main>
+              </div>
+            </div>
+          </div>
         </div>
+        {settings && <SettingsLayer key={project?.id || 'none'} initial={settings} close={() => setSettings(null)}/>}
       </div>
-      {settings && <SettingsLayer key={project?.id || 'none'} initial={settings} close={() => setSettings(null)}/>}
     </div>
     {newProject && <NewProjectDialog close={() => setNewProject(false)} created={p => { setNav(n => ({ ...n, area: 'project', projectId: p.id, chatId: null })); setNewProject(false); }}/>}
     {approvals[0] && <ApprovalDialog approval={approvals[0]}/>}
   </AppContext.Provider>;
 }
 
+// #app-mount › appAsidePanelWrapper › notAppAsidePanel › app (the workspace) +
+// layerContainer (portalled menus, tooltips and modals), as in Discord.
 function Root() {
-  return <ToastProvider><ConfirmProvider><MenuProvider><Workspace/></MenuProvider></ConfirmProvider></ToastProvider>;
+  return <div className={dc('asidePanelWrapper') + ' deylan-aside-wrapper'}>
+    <div className={dc('notAsidePanel') + ' deylan-not-aside'}>
+      <div className={dc('appFrame') + ' deylan-app-frame'}>
+        <ToastProvider><ConfirmProvider><MenuProvider><Workspace/></MenuProvider></ConfirmProvider></ToastProvider>
+      </div>
+      <div className={dc('layerContainer') + ' deylan-layer-container'}/>
+    </div>
+  </div>;
 }
 
-createRoot(document.getElementById('root')).render(<Root/>);
+trackRootClasses();
+createRoot(document.getElementById('app-mount')).render(<Root/>);

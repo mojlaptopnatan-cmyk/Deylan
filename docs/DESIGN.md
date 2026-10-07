@@ -32,17 +32,30 @@ ui/
   dialogs/             new project, rename chat, action approval
   components/          reusable primitives (below)
   theme/engine.js      adopts theme layers, self-check, Custom CSS preview
+  theme/discord.js     Discord class names, layer container, <html> state classes
   styles/              tokens, base, components, layout, chat, settings
 ```
 
 ## Tokens
 
-`ui/styles/tokens.css` defines every color, radius, shadow and layout size.
-Components reference semantic tokens only (`--background-primary`,
-`--text-muted`, `--interactive-hover`, `--status-danger`, …); raw values exist
-only as `--deylan-base-*` defaults. Themes override the semantic tokens, so a
-single variable change propagates everywhere. Translucent panels use
-`color-mix()` with `--panel-opacity`, which background-image themes lower.
+`ui/styles/tokens.css` defines every color, radius, shadow and layout size, using
+Discord's variable names (`--background-primary`, `--text-normal`,
+`--interactive-normal`, `--background-modifier-hover`, `--brand-500`, …) so
+BetterDiscord themes restyle Deylan exactly as they restyle Discord. Components
+read the visual-refresh names (`--background-base-low`, `--text-default`,
+`--brand-experiment`, `--interactive-background-hover`, …), which are defined
+from the legacy ones, so a theme can set either. Deylan-only values (radii,
+transitions, `--accent-muted`) are derived from them. All base styles are in the
+`deylan` cascade layer, so theme rules always take precedence.
+
+## Discord DOM
+
+Components put Discord's class names on their elements through `dc()` from
+`ui/theme/discord.js` (the list is `core/discord-classes.mjs`), nest them as
+Discord does, and keep backgrounds on the same elements Discord paints, so a
+theme that makes `.chat_f75fb0` or `.members_c8ffbb` transparent reveals what it
+would in Discord. Portalled overlays go into Discord's `layerContainer` inside
+`#app-mount` via `layerRoot()`. See [THEMES.md](THEMES.md).
 
 ## Components
 

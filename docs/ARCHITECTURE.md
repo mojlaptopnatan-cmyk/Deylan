@@ -11,7 +11,8 @@ Its React bundle loads directly from the executable's packaged resources.
 | `ui/App.jsx` | Workspace state and navigation; see [DESIGN.md](DESIGN.md) for the component layout |
 | `ui/theme/engine.js` | Adopts theme layers as constructable stylesheets, renderer self-check, Custom CSS preview |
 | `core/themes.mjs` | Theme storage, import, compile, download limits, startup recovery |
-| `core/theme-css.mjs`, `core/theme-compat.mjs` | CSS validation/parsing; BetterDiscord selector and variable translation |
+| `core/theme-css.mjs`, `core/theme-compat.mjs` | CSS validation/parsing; Discord class-name upgrades and variable cycle fixes |
+| `core/discord-classes.mjs`, `core/discord-class-history.json`, `core/discord-variables.mjs` | Discord DOM vocabulary rendered by the UI, historical class names, variable relations |
 | `core/service.mjs` | Validated app operations; API keys stay in the main process |
 | `core/store.mjs` | Atomic local project/chat/settings JSON persistence |
 | `core/vault.mjs` | OS encryption and secret redaction; no plaintext fallback |

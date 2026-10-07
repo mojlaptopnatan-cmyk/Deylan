@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
 import { placeFloating } from './floating.js';
+import { dc, layerRoot } from '../theme/discord.js';
 
 /**
  * One floating menu at a time for the whole app (context menus and dropdowns).
@@ -56,14 +57,16 @@ function FloatingMenu({ menu, close }) {
     else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); setFocus((event.key === 'Home' ? actionable[0] : actionable.at(-1))?.index ?? -1); }
     else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(menu.items[focus]); }
   }
-  return createPortal(<div ref={ref} role="menu" aria-label={menu.label} tabIndex={-1} className="deylan-context-menu" data-deylan-region="context-menu" style={style} onKeyDown={onKeyDown} onContextMenu={e => e.preventDefault()}>
-    {menu.items.map((item, index) => item.separator ? <div key={index} className="deylan-menu-separator" role="separator"/>
-      : item.heading ? <div key={index} className="deylan-menu-label">{item.heading}</div>
-      : <button key={index} type="button" role={item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'} aria-checked={item.checked} aria-disabled={Boolean(item.disabled)} tabIndex={-1}
-          className={'deylan-menu-item ' + (item.danger ? 'danger ' : '') + (focus === index ? 'focused' : '')}
-          onMouseEnter={() => setFocus(item.disabled ? -1 : index)} onMouseLeave={() => setFocus(-1)} onClick={() => choose(item)}>
-          <span>{item.label}</span>{item.hint && <span className="hint">{item.hint}</span>}
-          {item.checked !== undefined ? (item.checked && <Icon name="check" size={16}/>) : item.icon && <Icon name={item.icon} size={16}/>}
-        </button>)}
-  </div>, document.body);
+  return createPortal(<div ref={ref} role="menu" aria-label={menu.label} tabIndex={-1} className={dc('menu') + ' deylan-context-menu'} data-deylan-region="context-menu" style={style} onKeyDown={onKeyDown} onContextMenu={e => e.preventDefault()}>
+    <div className={dc('menuScroller') + ' deylan-menu-scroller'}>
+      {menu.items.map((item, index) => item.separator ? <div key={index} className={dc('menuSeparator') + ' deylan-menu-separator'} role="separator"/>
+        : item.heading ? <div key={index} className={dc('menuGroupLabel') + ' deylan-menu-label'}>{item.heading}</div>
+        : <button key={index} type="button" role={item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'} aria-checked={item.checked} aria-disabled={Boolean(item.disabled)} tabIndex={-1}
+            className={dc('menuItem', item.danger ? 'menuColorDanger' : 'menuColorDefault', focus === index && 'menuFocused', item.disabled && 'menuDisabled') + ' deylan-menu-item ' + (item.danger ? 'danger ' : '') + (focus === index ? 'focused' : '')}
+            onMouseEnter={() => setFocus(item.disabled ? -1 : index)} onMouseLeave={() => setFocus(-1)} onClick={() => choose(item)}>
+            <span className={dc('menuLabel') + ' menu-label'}>{item.label}</span>{item.hint && <span className="hint">{item.hint}</span>}
+            {(item.checked !== undefined ? item.checked : item.icon) && <span className={dc('menuIconContainer') + ' menu-icon'}><Icon name={item.checked !== undefined ? 'check' : item.icon} size={16} className={dc('menuIcon')}/></span>}
+          </button>)}
+    </div>
+  </div>, layerRoot());
 }

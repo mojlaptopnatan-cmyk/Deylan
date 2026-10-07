@@ -7,16 +7,58 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { validateCSS, parseMetadata, serializeCSS, replaceURLs, importTarget, parseCSS, byteLength, LIMITS } from './theme-css.mjs';
 import { BUILTIN_THEMES } from './builtin-themes.mjs';
-import { adaptNodes, rootVariables, buildAdapter, previewColors, TOKENS } from './theme-compat.mjs';
+import { upgradeNodes, rootVariables, previewColors, cycleBreakers, renameLegacyTokens } from './theme-compat.mjs';
 
 export const DEFAULT_THEME = 'deylan-default';
-const NETWORK = Object.freeze({ timeout: 12000, redirects: 5, imports: 24, importDepth: 4, cssBytes: 1_500_000, assetBytes: 2_500_000, assetsTotal: 12_000_000, pageBytes: 3_000_000 });
+// Bumped when compiled output changes; installed themes from older compilers are rebuilt.
+export const COMPILER_VERSION = 3;
+// Background images are often large wallpapers or GIFs, so assets get generous limits.
+const NETWORK = Object.freeze({ timeout: 15000, assetTimeout: 90000, redirects: 5, imports: 24, importDepth: 4, cssBytes: 1_500_000, assetBytes: 25_000_000, assetsTotal: 55_000_000, pageBytes: 3_000_000 });
+// Hosts such as image boards refuse requests that do not look like a browser.
+const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Deylan/0.4';
 const CUSTOM_CSS_BYTES = 300_000;
 const ASSET_TYPES = /^(image\/(png|jpe?g|gif|webp|avif|svg\+xml|bmp|x-icon|vnd\.microsoft\.icon)|font\/(woff2?|ttf|otf|sfnt)|application\/(font-woff2?|x-font-(woff|ttf|otf)|vnd\.ms-fontobject|font-sfnt))$/;
 const FONT_EXTENSIONS = { woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
+
+// Downloaded images and fonts are stored once in themes/assets and referenced
+// from compiled CSS as `deylan-asset:<sha256>.<ext>`; the renderer swaps each
+// reference for a local blob: URL. Embedding them as data: URLs instead breaks
+// themes that pass an image through a variable (`--background-image`), because
+// Chromium refuses to substitute multi-megabyte variable values.
+const ASSET_EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif', 'image/svg+xml': 'svg', 'image/bmp': 'bmp', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico', 'font/woff2': 'woff2', 'font/woff': 'woff', 'font/ttf': 'ttf', 'font/otf': 'otf', 'font/sfnt': 'ttf', 'application/font-woff': 'woff', 'application/font-woff2': 'woff2', 'application/x-font-woff': 'woff', 'application/x-font-ttf': 'ttf', 'application/x-font-otf': 'otf', 'application/vnd.ms-fontobject': 'eot', 'application/font-sfnt': 'ttf' };
+const ASSET_TYPES_BY_EXTENSION = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf', eot: 'application/vnd.ms-fontobject' };
+export const ASSET_REFERENCE = /deylan-asset:([0-9a-f]{64}\.[a-z0-9]{2,5})/g;
+
+/** The real type of image or font bytes, whatever the server or file name claims. */
+export function sniffAsset(buffer) {
+  const b = buffer; const ascii = (start, end) => b.subarray(start, end).toString('latin1');
+  if (b.length < 4) return null;
+  if (b[0] === 0x89 && ascii(1, 4) === 'PNG') return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (ascii(0, 4) === 'GIF8') return 'image/gif';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  if (ascii(4, 8) === 'ftyp' && /^avi[fs]/.test(ascii(8, 12))) return 'image/avif';
+  if (ascii(0, 2) === 'BM') return 'image/bmp';
+  if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0) return 'image/x-icon';
+  if (ascii(0, 4) === 'wOF2') return 'font/woff2';
+  if (ascii(0, 4) === 'wOFF') return 'font/woff';
+  if (ascii(0, 4) === 'OTTO') return 'font/otf';
+  if (b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0) return 'font/ttf';
+  if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(ascii(0, 2048))) return 'image/svg+xml';
+  return null;
+}
+
+/** A local image path written in a theme (`C:\\…`, `C:/…`, `file:///…`, `/home/…`), or null. */
+export function localPath(reference) {
+  if (/^file:\/\//i.test(reference)) { try { return fileURLToPath(reference); } catch { return null; } }
+  if (/^[a-zA-Z]:[\\/]/.test(reference)) return reference;
+  if (process.platform !== 'win32' && reference.startsWith('/') && !reference.startsWith('//')) return reference;
+  return null;
+}
 
 export class ThemeError extends Error {
   constructor(message, details = []) { super(message); this.details = details; }
@@ -52,11 +94,12 @@ export function normalizeThemeURL(input) {
 export class ThemeManager {
   constructor({ directory, fetchImpl = globalThis.fetch, lookup = (host) => dns.lookup(host, { all: true, verbatim: true }), builtinThemes = BUILTIN_THEMES, emit = () => {} }) {
     this.directory = path.join(directory, 'themes');
+    this.assetsDirectory = path.join(this.directory, 'assets');
     this.indexFile = path.join(this.directory, 'index.json');
     this.fetchImpl = fetchImpl; this.lookup = lookup; this.builtinThemes = builtinThemes; this.emit = emit;
     this.builtins = []; this.safeMode = null;
-    fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    this.index = { version: 1, activeId: DEFAULT_THEME, themes: [], custom: { enabled: false, source: '', css: '', updatedAt: 0, lastError: null }, pending: null };
+    fs.mkdirSync(this.assetsDirectory, { recursive: true, mode: 0o700 });
+    this.index = { version: 1, activeId: DEFAULT_THEME, mode: 'dark', themes: [], custom: { enabled: false, source: '', css: '', updatedAt: 0, lastError: null }, pending: null };
     if (fs.existsSync(this.indexFile)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(this.indexFile, 'utf8'));
@@ -80,6 +123,20 @@ export class ThemeManager {
     }
     this.index.pending = null; this.save();
     if (!this.find(this.index.activeId)) { this.index.activeId = DEFAULT_THEME; this.save(); }
+    // Themes compiled by an older Deylan are rebuilt in the background; the old
+    // build stays in use until the new one is ready.
+    this.upgrading = Promise.all(this.index.themes.filter(t => t.compiler !== COMPILER_VERSION).map(t => this.rebuild(t.id).catch(() => {})));
+  }
+
+  /** Recompiles an installed theme from its saved source, keeping the old build if imports cannot be fetched now. */
+  async rebuild(id) {
+    const theme = this.index.themes.find(t => t.id === id); if (!theme) return null;
+    const source = fs.readFileSync(path.join(this.directory, `${id}.theme.css`), 'utf8');
+    const baseURL = theme.sourceURL ? new URL(theme.sourceURL) : null;
+    const compiled = await this.compile(source, { baseURL, allowLocal: !theme.sourceURL });
+    if (compiled.report.importsFailed.length > (theme.report?.importsFailed?.length ?? 0)) return null;
+    if (!this.index.themes.some(t => t.id === id)) return null;
+    return this.install(source, { fileName: theme.fileName, sourceURL: theme.sourceURL, existing: theme, compiled });
   }
 
   save() {
@@ -99,7 +156,7 @@ export class ThemeManager {
 
   publicState() {
     return {
-      activeId: this.index.activeId,
+      activeId: this.index.activeId, mode: this.mode(),
       themes: [this.find(DEFAULT_THEME), ...this.builtins, ...this.index.themes].map(t => this.publicTheme(t)),
       custom: { enabled: this.index.custom.enabled, source: this.index.custom.source, lastError: this.index.custom.lastError, updatedAt: this.index.custom.updatedAt },
       safeMode: this.safeMode, recoveryNote: this.recoveryNote || null, folder: this.directory,
@@ -107,14 +164,55 @@ export class ThemeManager {
   }
 
   /** Stylesheets for the renderer, in cascade order. Marks them pending until confirmed. */
-  styles() {
-    if (this.safeMode) return { themeId: DEFAULT_THEME, theme: '', adapter: '', custom: '', safeMode: this.safeMode };
+  styles({ known = [] } = {}) {
+    if (this.safeMode) return { themeId: DEFAULT_THEME, mode: this.mode(), theme: '', adapter: '', custom: '', assets: {}, safeMode: this.safeMode };
     const id = this.index.activeId; const theme = this.find(id) || this.find(DEFAULT_THEME);
     const theme_css = theme.kind === 'builtin' ? theme.css : this.readCompiled(theme)?.css ?? '';
     const adapter = theme.kind === 'builtin' ? '' : this.readCompiled(theme)?.adapter ?? '';
     const custom = this.index.custom.enabled ? this.index.custom.css : '';
     if (id !== DEFAULT_THEME || custom) { this.index.pending = { themeId: id, custom: Boolean(custom), at: Date.now() }; this.save(); }
-    return { themeId: theme.id, name: theme.name, format: theme.format, theme: theme_css, adapter, custom, safeMode: null };
+    return { themeId: theme.id, name: theme.name, format: theme.format, mode: theme.report?.appearance === 'light' ? 'light' : this.mode(), theme: theme_css, adapter, custom, assets: this.readAssets(theme_css + custom, known), safeMode: null };
+  }
+
+  /** Stores an asset once and returns its CSS reference. */
+  storeAsset(buffer, type, context) {
+    const id = `${createHash('sha256').update(buffer).digest('hex')}.${ASSET_EXTENSIONS[type] || 'bin'}`;
+    context.assets.set(id, buffer);
+    return `url("deylan-asset:${id}")`;
+  }
+
+  writeAssets(assets) {
+    for (const [id, buffer] of assets || []) {
+      const file = path.join(this.assetsDirectory, id);
+      if (!fs.existsSync(file)) fs.writeFileSync(file, buffer, { mode: 0o600 });
+    }
+  }
+
+  /** Base64 data and type of the assets `css` references, except those the renderer already has. */
+  readAssets(css, known = []) {
+    const skip = new Set(Array.isArray(known) ? known : []); const assets = {};
+    for (const [, id] of css.matchAll(ASSET_REFERENCE)) {
+      if (assets[id] || skip.has(id)) continue;
+      try { assets[id] = { type: ASSET_TYPES_BY_EXTENSION[id.split('.').pop()] || 'application/octet-stream', data: fs.readFileSync(path.join(this.assetsDirectory, id)).toString('base64') }; } catch { /* Missing asset: the reference resolves to nothing. */ }
+    }
+    return assets;
+  }
+
+  /** Deletes stored assets no installed theme or Custom CSS refers to any more. */
+  collectAssets() {
+    const used = new Set();
+    const note = css => { for (const [, id] of String(css || '').matchAll(ASSET_REFERENCE)) used.add(id); };
+    for (const theme of this.index.themes) note(this.readCompiled(theme)?.css);
+    note(this.index.custom.css);
+    for (const file of fs.readdirSync(this.assetsDirectory)) if (!used.has(file)) fs.rmSync(path.join(this.assetsDirectory, file), { force: true });
+  }
+
+  /** Discord's appearance mode, shown to themes as `.theme-dark` or `.theme-light` on <html>. */
+  mode() { return this.index.mode === 'light' ? 'light' : 'dark'; }
+
+  setMode(mode) {
+    if (mode !== 'dark' && mode !== 'light') throw new ThemeError('Choose dark or light.');
+    this.index.mode = mode; this.save(); this.changed(); return { mode };
   }
 
   confirm() { if (this.index.pending) { this.index.pending = null; this.save(); } return { confirmed: true }; }
@@ -161,20 +259,23 @@ export class ThemeManager {
     return normalizeThemeURL(new URL(link.replace(/&amp;/g, '&'), url).href);
   }
 
-  async install(source, { fileName, sourceURL = null, baseURL = null, existing = null }) {
-    const compiled = await this.compile(source, { baseURL });
+  async install(source, { fileName, sourceURL = null, baseURL = null, existing = null, compiled = null }) {
+    // Images on this computer are allowed for themes the user imported from a file.
+    compiled ??= await this.compile(source, { baseURL, allowLocal: !(sourceURL || existing?.sourceURL) });
     const meta = compiled.meta;
     const id = existing?.id || `${(meta.name || fileName.replace(/\.(theme\.)?css$/i, '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'theme'}-${randomUUID().slice(0, 8)}`;
     fs.writeFileSync(path.join(this.directory, `${id}.theme.css`), source, { mode: 0o600 });
+    this.writeAssets(compiled.assets);
     fs.writeFileSync(path.join(this.directory, `${id}.compiled.json`), JSON.stringify({ css: compiled.css, adapter: compiled.adapter }), { mode: 0o600 });
     const entry = {
       id, kind: 'imported', format: compiled.native ? 'native' : 'betterdiscord', compatibility: compiled.compatibility,
       name: meta.name || fileName.replace(/\.(theme\.)?css$/i, ''), author: meta.author || '', description: meta.description || '', version: meta.version || '',
       website: meta.website || '', source: meta.source || '', fileName, sourceURL: sourceURL || existing?.sourceURL || null,
-      report: compiled.report, preview: compiled.preview, installedAt: existing?.installedAt || Date.now(), updatedAt: Date.now(), lastError: null,
+      report: compiled.report, preview: compiled.preview, compiler: COMPILER_VERSION, installedAt: existing?.installedAt || Date.now(), updatedAt: Date.now(), lastError: null,
     };
     if (existing) this.index.themes = this.index.themes.map(t => t.id === id ? entry : t);
     else this.index.themes.push(entry);
+    this.collectAssets();
     this.save(); this.changed();
     return this.publicTheme(entry);
   }
@@ -197,6 +298,7 @@ export class ThemeManager {
     this.index.themes = this.index.themes.filter(t => t.id !== id);
     if (this.index.activeId === id) this.index.activeId = DEFAULT_THEME;
     for (const suffix of ['.theme.css', '.compiled.json']) fs.rmSync(path.join(this.directory, id + suffix), { force: true });
+    this.collectAssets();
     this.save(); this.changed(); return { removed: true };
   }
 
@@ -204,12 +306,15 @@ export class ThemeManager {
     const custom = this.index.custom;
     if (source !== undefined) {
       if (typeof source !== 'string' || byteLength(source) > CUSTOM_CSS_BYTES) throw new ThemeError(`Custom CSS must be text under ${CUSTOM_CSS_BYTES / 1000} KB.`);
-      const compiled = source.trim() ? await this.compile(source, { custom: true }) : { css: '' };
+      const compiled = source.trim() ? await this.compile(source, { custom: true }) : { css: '', report: { assetsBlocked: [], importsFailed: [] } };
+      this.writeAssets(compiled.assets);
       custom.source = source; custom.css = compiled.css; custom.updatedAt = Date.now(); custom.lastError = null;
+      this.collectAssets();
+      var problems = [...compiled.report.importsFailed, ...compiled.report.assetsBlocked].slice(0, 8);
     }
     if (enabled !== undefined) { if (typeof enabled !== 'boolean') throw new ThemeError('Invalid Custom CSS setting.'); custom.enabled = enabled; if (enabled) { custom.lastError = null; if (this.safeMode?.custom) this.safeMode = null; } }
     this.save(); this.changed();
-    return { enabled: custom.enabled, source: custom.source, updatedAt: custom.updatedAt };
+    return { enabled: custom.enabled, source: custom.source, updatedAt: custom.updatedAt, problems: problems || [] };
   }
 
   readCompiled(theme) {
@@ -222,32 +327,30 @@ export class ThemeManager {
    * Compiles theme source into { css, adapter, meta, native, compatibility, report }.
    * Throws ThemeError with line-numbered details for malformed CSS.
    */
-  async compile(source, { baseURL = null, offline = false, custom = false } = {}) {
+  async compile(source, { baseURL = null, offline = false, custom = false, allowLocal = custom } = {}) {
     const checked = validateCSS(source);
     if (!checked.ok) throw new ThemeError(`This file is not a valid theme: ${checked.errors[0].message}${checked.errors[0].line ? ` (line ${checked.errors[0].line})` : ''}`, checked.errors);
     const meta = Object.fromEntries(Object.entries(parseMetadata(source)).map(([k, v]) => [k, v.replace(/[\u0000-\u001f\u007f]/g, '')]));
     const native = custom || meta['deylan-theme'] === 'true';
     if (!custom && !checked.ruleCount && !Object.keys(meta).length && !checked.nodes.some(n => n.name === 'import')) throw new ThemeError('This file has no CSS rules or theme information.');
-    const report = { imports: [], importsFailed: [], assets: 0, assetsBlocked: [], warnings: checked.warnings.slice(0, 20), rules: 0, kept: 0, translated: 0, ignored: 0, ignoredExamples: [], tokens: [] };
-    const context = { offline, report, imports: 0, assetBytes: 0, cache: new Map() };
+    const report = { imports: [], importsFailed: [], assets: 0, assetsBlocked: [], warnings: checked.warnings.slice(0, 20), rules: 0, upgraded: 0, discordClasses: 0, matched: 0, unmatched: 0, unmatchedExamples: [] };
+    const context = { offline, allowLocal, report, imports: 0, assetBytes: 0, cache: new Map(), assets: new Map() };
     const nodes = await this.resolveSheet(checked.nodes, baseURL ? new URL(baseURL) : null, 0, context);
-    let adapter = ''; let compatibility = 'native';
-    if (!native) {
-      const stats = adaptNodes(nodes);
-      Object.assign(report, { rules: stats.rules, kept: stats.kept, translated: stats.translated, ignored: stats.dropped, ignoredExamples: stats.examples });
-      const vars = rootVariables(nodes);
-      const css = serializeCSS(nodes);
-      const built = buildAdapter(vars, css);
-      adapter = built.css;
-      report.tokens = [...new Set([...built.mapped.map(m => m.token), ...TOKENS.filter(t => vars.has(t))])];
-      report.backdrop = built.backdrop;
-      const applied = stats.kept + stats.translated; const total = applied + stats.dropped;
-      compatibility = report.tokens.length >= 6 && (total === 0 || applied / total >= 0.5) && !report.importsFailed.length ? 'compatible' : 'partial';
-    } else report.rules = checked.ruleCount;
-    const preview = previewColors(rootVariables(nodes));
+    // Deylan renders Discord's classes and variables, so the theme applies verbatim;
+    // only class names from older Discord builds are upgraded to current ones.
+    const stats = upgradeNodes(nodes);
+    Object.assign(report, { rules: stats.rules, upgraded: stats.upgraded, discordClasses: stats.classes, matched: stats.matched, unmatched: stats.unmatched, unmatchedExamples: stats.unmatchedExamples });
+    if (meta['deylan-theme'] === 'true') renameLegacyTokens(nodes);
+    // A theme written only for Discord's light appearance shows in light mode.
+    const css0 = serializeCSS(nodes);
+    report.appearance = /\.theme-light\b/.test(css0) && !/\.theme-(dark|darker|midnight)\b/.test(css0) ? 'light' : null;
+    const compatibility = native ? 'native' : report.importsFailed.length ? 'partial' : 'compatible';
+    const vars = rootVariables(nodes);
+    const adapter = native ? '' : cycleBreakers(vars);
+    const preview = previewColors(vars);
     const css = serializeCSS(nodes);
     if (byteLength(css) + byteLength(adapter) > LIMITS.compiledBytes) throw new ThemeError('The theme and its downloaded assets are too large.');
-    return { css, adapter, meta, native, compatibility, report, preview };
+    return { css, adapter, meta, native, compatibility, report, preview, assets: context.assets };
   }
 
   // Inlines @imports and rewrites url()s. `base` is the sheet's own https URL, if any.
@@ -293,21 +396,69 @@ export class ThemeManager {
       if (ASSET_TYPES.test(type) && reference.length <= NETWORK.assetBytes * 1.4) return `url("${reference.replace(/"/g, '%22')}")`;
       context.report.assetsBlocked.push({ url: reference.slice(0, 60), reason: 'Unsupported embedded data.' }); return 'none';
     }
+    const local = localPath(reference);
+    if (local) return this.inlineLocalImage(local, context);
     const url = this.resolveReference(reference, base);
-    if (!url) { context.report.assetsBlocked.push({ url: reference.slice(0, 300), reason: 'Only https:// assets are allowed.' }); return 'none'; }
+    if (!url) { context.report.assetsBlocked.push({ url: reference.slice(0, 300), reason: /^http:/i.test(reference) ? 'Only https:// images are allowed; change http:// to https://.' : 'Use a full https:// link to the image.' }); return 'none'; }
     if (context.offline) { context.report.assetsBlocked.push({ url: url.href.slice(0, 300), reason: 'Offline.' }); return 'none'; }
     if (context.cache.has(url.href)) return context.cache.get(url.href);
     let value = 'none';
     try {
-      if (context.assetBytes >= NETWORK.assetsTotal) throw new Error('The theme’s assets exceed the total size limit.');
-      const { buffer, contentType } = await this.fetchBytes(url, { maxBytes: Math.min(NETWORK.assetBytes, NETWORK.assetsTotal - context.assetBytes), accept: 'image/*,font/*,*/*;q=0.5' });
-      let type = contentType;
-      if (!ASSET_TYPES.test(type)) type = FONT_EXTENSIONS[/\.(\w+)$/.exec(url.pathname)?.[1]?.toLowerCase()] || type;
-      if (!ASSET_TYPES.test(type)) throw new Error(`Unsupported asset type ${type || 'unknown'}.`);
+      if (context.assetBytes >= NETWORK.assetsTotal) throw new Error('The theme’s images and fonts exceed the total size limit.');
+      const maxBytes = Math.min(NETWORK.assetBytes, NETWORK.assetsTotal - context.assetBytes);
+      let { buffer, contentType, url: finalURL } = await this.fetchBytes(url, { maxBytes, accept: 'image/avif,image/webp,image/apng,image/*,font/*,*/*;q=0.8', timeout: NETWORK.assetTimeout });
+      // A link to an image's page (imgur, Pinterest, Tenor, …) instead of the image: use the page's preview image.
+      if (/^text\/html/.test(contentType) || (!sniffAsset(buffer) && /<html|<meta/i.test(buffer.subarray(0, 4096).toString('latin1')))) {
+        const page = buffer.toString('utf8');
+        const preview = /<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*content=["']([^"']+)["']/i.exec(page)?.[1] || /<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']/i.exec(page)?.[1];
+        const next = preview && this.resolveReference(preview.replace(/&amp;/g, '&'), finalURL);
+        if (!next) throw new Error('This link is a web page, not an image. Use the direct image link (right-click the image → Copy image address).');
+        if (context.cache.has(next.href)) { value = context.cache.get(next.href); context.cache.set(url.href, value); return value; }
+        ({ buffer, contentType } = await this.fetchBytes(next, { maxBytes, accept: 'image/*,*/*;q=0.8', timeout: NETWORK.assetTimeout }));
+        const type = this.assetType(buffer, contentType, next.pathname);
+        context.assetBytes += buffer.length; context.report.assets++;
+        value = this.storeAsset(buffer, type, context);
+        context.cache.set(next.href, value); context.cache.set(url.href, value);
+        return value;
+      }
+      const type = this.assetType(buffer, contentType, url.pathname);
       context.assetBytes += buffer.length; context.report.assets++;
-      value = `url("data:${type};base64,${buffer.toString('base64')}")`;
+      value = this.storeAsset(buffer, type, context);
     } catch (error) { context.report.assetsBlocked.push({ url: url.href.slice(0, 300), reason: String(error.message).slice(0, 200) }); }
     context.cache.set(url.href, value);
+    return value;
+  }
+
+  // The content decides the type: servers often send images as octet-stream or text.
+  assetType(buffer, contentType, pathname = '') {
+    const sniffed = sniffAsset(buffer);
+    if (sniffed) return sniffed;
+    const declared = contentType === 'image/jpg' ? 'image/jpeg' : contentType;
+    const font = FONT_EXTENSIONS[/\.(\w+)$/.exec(pathname)?.[1]?.toLowerCase()];
+    if (font && !/^text\/html/.test(declared)) return font;
+    if (ASSET_TYPES.test(declared) && !/svg/.test(declared)) return declared;
+    throw new Error(`The link did not return an image or font (${declared || 'unknown type'}).`);
+  }
+
+  /**
+   * Embeds an image from this computer. Only for Custom CSS and themes imported
+   * from a file: the user wrote the path themselves. Only real images are read.
+   */
+  async inlineLocalImage(file, context) {
+    if (context.cache.has(file)) return context.cache.get(file);
+    let value = 'none';
+    try {
+      if (!context.allowLocal) throw new Error('Themes installed from a link cannot use images from this computer. Put the image online, or use it in Custom CSS or a theme file.');
+      const stat = fs.statSync(file);
+      if (!stat.isFile()) throw new Error('That path is not a file.');
+      if (stat.size > NETWORK.assetBytes || context.assetBytes + stat.size > NETWORK.assetsTotal) throw new Error('The image is too large (25 MB limit).');
+      const buffer = fs.readFileSync(file);
+      const type = sniffAsset(buffer);
+      if (!type || !type.startsWith('image/')) throw new Error('That file is not an image.');
+      context.assetBytes += buffer.length; context.report.assets++;
+      value = this.storeAsset(buffer, type, context);
+    } catch (error) { context.report.assetsBlocked.push({ url: file.slice(0, 300), reason: error.code === 'ENOENT' ? 'The file was not found.' : String(error.message).slice(0, 200) }); }
+    context.cache.set(file, value);
     return value;
   }
 
@@ -320,18 +471,18 @@ export class ThemeManager {
 
   // Fetches over https from public hosts only, following redirects manually so
   // every hop is checked, with a timeout and a hard byte limit.
-  async fetchBytes(input, { maxBytes, accept }) {
+  async fetchBytes(input, { maxBytes, accept, timeout = NETWORK.timeout }) {
     if (typeof this.fetchImpl !== 'function') throw new ThemeError('Downloading themes is not available.');
     let url = new URL(input);
     for (let hop = 0; hop <= NETWORK.redirects; hop++) {
       await this.checkHost(url);
-      const response = await this.fetchImpl(url.href, { redirect: 'manual', headers: { accept, 'user-agent': 'Deylan-Theme-Importer' }, signal: AbortSignal.timeout(NETWORK.timeout) });
+      const response = await this.fetchImpl(url.href, { redirect: 'manual', headers: { accept, 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(timeout) });
       if (response.status >= 300 && response.status < 400 && response.headers.get('location')) {
         const next = new URL(response.headers.get('location'), url);
         if (next.protocol !== 'https:') throw new ThemeError('The download redirected to an insecure address.');
         url = next; continue;
       }
-      if (!response.ok) throw new ThemeError(`The server answered ${response.status}.`);
+      if (!response.ok) throw new ThemeError(response.status === 404 || response.status === 403 ? `The server answered ${response.status}: the link is wrong, private or expired (Discord attachment links expire).` : `The server answered ${response.status}.`);
       const declared = Number(response.headers.get('content-length') || 0);
       if (declared > maxBytes) throw new ThemeError('The download is too large.');
       const chunks = []; let size = 0;

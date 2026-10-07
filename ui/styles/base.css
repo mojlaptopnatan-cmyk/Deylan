@@ -1,10 +1,23 @@
 /* Reset, typography, scrollbars and focus. */
+/* Discord's bundled fonts, mapped to the system UI font, so themes that name
+   them ("gg sans", "Whitney", "gg mono") render text instead of a serif fallback. */
+@font-face { font-family: "gg sans"; font-weight: 100 450; src: local("Segoe UI Variable Text"), local("Segoe UI"), local("SegoeUI"), local("Inter"), local("Noto Sans"), local("Helvetica Neue"), local("Arial"), local("DejaVu Sans"), local("Liberation Sans"); }
+@font-face { font-family: "gg sans"; font-weight: 451 650; src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), local("Inter SemiBold"), local("Noto Sans SemiBold"), local("Helvetica Neue Medium"), local("Arial Bold"), local("DejaVu Sans Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "gg sans"; font-weight: 651 1000; src: local("Segoe UI Bold"), local("SegoeUI-Bold"), local("Inter Bold"), local("Noto Sans Bold"), local("Helvetica Neue Bold"), local("Arial Bold"), local("DejaVu Sans Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "Whitney"; font-weight: 100 450; src: local("Segoe UI Variable Text"), local("Segoe UI"), local("SegoeUI"), local("Inter"), local("Noto Sans"), local("Helvetica Neue"), local("Arial"), local("DejaVu Sans"), local("Liberation Sans"); }
+@font-face { font-family: "Whitney"; font-weight: 451 650; src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), local("Inter SemiBold"), local("Noto Sans SemiBold"), local("Helvetica Neue Medium"), local("Arial Bold"), local("DejaVu Sans Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "Whitney"; font-weight: 651 1000; src: local("Segoe UI Bold"), local("SegoeUI-Bold"), local("Inter Bold"), local("Noto Sans Bold"), local("Helvetica Neue Bold"), local("Arial Bold"), local("DejaVu Sans Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "Ginto"; font-weight: 100 450; src: local("Segoe UI Variable Text"), local("Segoe UI"), local("SegoeUI"), local("Inter"), local("Noto Sans"), local("Helvetica Neue"), local("Arial"), local("DejaVu Sans"), local("Liberation Sans"); }
+@font-face { font-family: "Ginto"; font-weight: 451 650; src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"), local("Inter SemiBold"), local("Noto Sans SemiBold"), local("Helvetica Neue Medium"), local("Arial Bold"), local("DejaVu Sans Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "Ginto"; font-weight: 651 1000; src: local("Segoe UI Bold"), local("SegoeUI-Bold"), local("Inter Bold"), local("Noto Sans Bold"), local("Helvetica Neue Bold"), local("Arial Bold"), local("DejaVu Sans Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "gg mono"; src: local("Cascadia Code"), local("Cascadia Mono"), local("Consolas"), local("Menlo"), local("DejaVu Sans Mono"), local("Liberation Mono"); }
+
 *, *::before, *::after { box-sizing: border-box; }
-html, body, #root { height: 100%; }
+html, body, #app-mount { height: 100%; }
 body {
   margin: 0; overflow: hidden;
   font-family: var(--font-primary); font-size: 14px; line-height: 1.375;
-  color: var(--text-primary); background: var(--background-tertiary);
+  color: var(--text-default); background: var(--background-base-lowest);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -14,29 +27,31 @@ h1, h2, h3, h4, p { margin: 0; }
 a { color: var(--text-link); }
 img, svg { flex-shrink: 0; }
 code, pre, kbd { font-family: var(--font-code); }
-::selection { background: color-mix(in srgb, var(--accent-primary) 40%, transparent); }
+::selection { background: color-mix(in srgb, var(--brand-experiment) 40%, transparent); }
 
-:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; border-radius: var(--radius-small); }
+:focus-visible { outline: 2px solid var(--brand-experiment); outline-offset: 2px; border-radius: var(--radius-small); }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
 
-/* Scrollbars: thin in navigation, auto (Discord-style) in content. */
+/* Scrollbars: thin in navigation, auto in content, as in Discord. Only the
+   ::-webkit-scrollbar pseudo-elements are used (no scrollbar-width/-color), so
+   theme scrollbar rules apply the same way they do in Discord. */
 .deylan-scroll { overflow-y: auto; overflow-x: hidden; min-height: 0; }
-.deylan-scroll.thin { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
-.deylan-scroll.thin::-webkit-scrollbar { width: 8px; }
-.deylan-scroll.thin::-webkit-scrollbar-thumb { background: transparent; border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; }
-.deylan-scroll.thin:hover::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb); }
-.deylan-scroll.auto::-webkit-scrollbar { width: 16px; }
-.deylan-scroll.auto::-webkit-scrollbar-track { background: var(--scrollbar-track); }
-.deylan-scroll.auto::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border: 4px solid transparent; border-radius: 8px; background-clip: padding-box; min-height: 40px; }
+.deylan-scroll.thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.deylan-scroll.thin::-webkit-scrollbar-track { background: var(--scrollbar-thin-track); }
+.deylan-scroll.thin::-webkit-scrollbar-thumb { background-color: transparent; border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; min-height: 40px; }
+.deylan-scroll.thin:hover::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thin-thumb); }
+.deylan-scroll.auto::-webkit-scrollbar { width: 16px; height: 16px; }
+.deylan-scroll.auto::-webkit-scrollbar-track { background: var(--scrollbar-auto-track); }
+.deylan-scroll.auto::-webkit-scrollbar-thumb { background: var(--scrollbar-auto-thumb); border: 4px solid transparent; border-radius: 8px; background-clip: padding-box; min-height: 40px; }
 .deylan-scroll.none { scrollbar-width: none; }
 .deylan-scroll.none::-webkit-scrollbar { display: none; }
 
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--text-muted); }
 .subtext { color: var(--text-muted); font-size: 13px; line-height: 1.45; }
-.danger-text { color: var(--danger); }
+.danger-text { color: var(--status-danger); }
 .mono { font-family: var(--font-code); font-size: 12px; }
-kbd { display: inline-block; padding: 0 5px; min-width: 18px; text-align: center; border-radius: var(--radius-small); background: var(--background-tertiary); color: var(--text-secondary); font-size: 11px; line-height: 18px; box-shadow: var(--keycap-shadow); }
+kbd { display: inline-block; padding: 0 5px; min-width: 18px; text-align: center; border-radius: var(--radius-small); background: var(--background-base-lowest); color: var(--header-secondary); font-size: 11px; line-height: 18px; box-shadow: var(--keycap-shadow); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }

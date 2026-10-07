@@ -178,11 +178,21 @@ try {
   const rootVar = name => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
   const defaultBackground = await rootVar('--background-primary');
   await page.getByRole('button',{name:'Themes',exact:true}).click();
-  await page.locator('.deylan-settings input[type=file]').setInputFiles({ name: 'ui-fixture.theme.css', mimeType: 'text/css', buffer: Buffer.from('/**\n * @name UI Fixture\n * @author Tests\n * @version 1.0\n */\n.theme-dark { --background-primary: #123456; --background-secondary: #234567; --background-tertiary: #010203; --text-normal: #fefefe; --header-primary: #ffffff; --brand-experiment: #ff00aa; }\n.sidebar_a4d4d9 { border-right: 2px solid rgb(255, 0, 170); }\n.onlyDiscord_abc123 { color: red; }') });
+  await page.locator('.deylan-settings input[type=file]').setInputFiles({ name: 'ui-fixture.theme.css', mimeType: 'text/css', buffer: Buffer.from('/**\n * @name UI Fixture\n * @author Tests\n * @version 1.0\n */\n.theme-dark { --background-primary: #123456; --background-secondary: #234567; --background-tertiary: #010203; --text-normal: #fefefe; --header-primary: #ffffff; --brand-experiment: #ff00aa; --custom-guild-list-width: 90px; }\n.sidebar_a4d4d9 { border-right: 2px solid rgb(255, 0, 170); }\n.panels__5e434 { background: rgb(9, 8, 7); }\n#app-mount .guilds__5e434 .listItem__650eb .wrapper__8436d { border-radius: 3px; }\n.onlyDiscord_abc123 { color: red; }') });
   await page.getByRole('switch',{name:'Use UI Fixture',exact:true}).click();
   await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim().toLowerCase() === '#123456');
   assert.equal(await page.locator('.deylan-sidebar').evaluate(el => getComputedStyle(el).borderRightColor), 'rgb(255, 0, 170)');
+  // The theme reaches Deylan through Discord's own classes, ids and variables, and wins over Deylan's styles.
+  assert.equal(await page.locator('.deylan-panels').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(9, 8, 7)');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.deylan-rail-button')).borderTopLeftRadius === '3px');
+  assert.equal(await page.locator('.deylan-app-rail').evaluate(el => el.offsetWidth), 90);
+  assert.equal(await page.locator('.chat_f75fb0').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(18, 52, 86)');
+  assert.equal(await page.evaluate(() => Boolean(document.querySelector('#app-mount .layerContainer__59d0d') && document.documentElement.classList.contains('theme-dark'))), true);
   assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length > 0), true);
+  await page.getByLabel('Discord appearance').selectOption('light');
+  await page.waitForFunction(() => document.documentElement.classList.contains('theme-light') && !document.documentElement.classList.contains('theme-dark'));
+  await page.getByLabel('Discord appearance').selectOption('dark');
+  await page.waitForFunction(() => document.documentElement.classList.contains('theme-dark'));
   await page.getByRole('switch',{name:'Use Midnight',exact:true}).click();
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim().toLowerCase() !== '#123456', null);
   await page.getByRole('tab',{name:'Custom CSS',exact:true}).click();
@@ -201,5 +211,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; theme import, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

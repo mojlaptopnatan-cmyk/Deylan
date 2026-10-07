@@ -6,19 +6,21 @@ import { useContextMenu } from '../components/Menu.jsx';
 import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence, shortTime, timestamp } from '../lib/format.js';
 import { useApp } from '../AppContext.js';
+import { dc } from '../theme/discord.js';
 
 const GROUP_WINDOW = 7 * 60 * 1000;
 const authorOf = m => m.role === 'user' ? 'user' : m.role === 'assistant' ? `assistant:${m.model || ''}` : m.role;
 
-/** Splits text into prose and fenced code blocks. */
+/** Message body (Discord `markup`): prose and fenced code blocks. */
 function Markup({ text, copy }) {
   const parts = (text || '').split(/(```[\s\S]*?```)/g).filter(Boolean);
-  return parts.map((part, i) => {
-    if (!part.startsWith('```')) return part.trim() ? <div className="deylan-markup" key={i}>{part.replace(/^\n+|\n+$/g, '')}</div> : null;
+  const nodes = parts.map((part, i) => {
+    if (!part.startsWith('```')) return part.trim() ? <div className="markup-text" key={i}>{part.replace(/^\n+|\n+$/g, '')}</div> : null;
     const newline = part.indexOf('\n'); const language = part.slice(3, newline > 0 ? newline : 3).trim();
     const code = part.slice(newline + 1, -3).replace(/\n$/, '');
-    return <div className="deylan-code" key={i}><header><span>{language || 'code'}</span><Button variant="ghost" size="sm" icon="copy" onClick={() => copy(code)}>Copy</Button></header><pre><code>{code}</code></pre></div>;
-  });
+    return <div className={dc('codeContainer') + ' deylan-code'} key={i}><header><span>{language || 'code'}</span><Button variant="ghost" size="sm" icon="copy" onClick={() => copy(code)}>Copy</Button></header><pre><code className={'hljs' + (language ? ` ${language.replace(/[^\w-]/g, '')}` : '')}>{code}</code></pre></div>;
+  }).filter(Boolean);
+  return nodes.length ? <div className={dc('markup') + ' deylan-markup'}>{nodes}</div> : null;
 }
 
 function ToolResult({ message: m }) {
@@ -36,16 +38,20 @@ function ChatMessage({ message: m, start, copy }) {
     m.text && { label: 'Copy text', icon: 'copy', onSelect: () => copy(m.text) },
     m.model && { label: `Model: ${m.model}`, icon: 'brain', disabled: true },
   ].filter(Boolean), 'Message');
-  return <article className={'deylan-message ' + m.role + (start ? ' group-start' : '')} data-deylan-message-role={m.role} onContextMenu={menu.onContextMenu}>
-    <div className="gutter">{start ? <Avatar kind={user ? 'user' : 'deylan'} name={name} icon={user && m.toolCapture ? 'image' : undefined}/> : <time dateTime={new Date(m.at || 0).toISOString()}>{shortTime(m.at)}</time>}</div>
-    <div className="content">
-      {start && <div className="message-header"><span className="author">{name}</span>{!user && m.model && <Badge tone="subtle">{m.model}{m.effort && m.effort !== 'default' ? ` · ${EFFORT_LABELS[m.effort] || m.effort}` : ''}</Badge>}<time>{timestamp(m.at)}</time></div>}
-      <Markup text={m.text} copy={copy}/>
-      {m.images?.map((image, i) => <img className="message-image" key={i} src={image.url} alt={image.name || 'Attached image'}/>)}
-      {m.calls?.length > 0 && <div>{m.calls.map(call => <span className="tool-intent" key={call.id}><Icon name="wrench" size={13}/>Requested {call.name.replaceAll('_', ' ')}</span>)}</div>}
+  return <li className={dc('messageListItem') + ' deylan-message-item'}>
+    <div role="article" className={dc('message', start && 'groupStart') + ' deylan-message ' + m.role + (start ? ' group-start' : '')} data-deylan-message-role={m.role} onContextMenu={menu.onContextMenu}>
+      <div className={dc('messageContents') + ' message-contents'}>
+        <div className="gutter">{start ? <Avatar kind={user ? 'user' : 'deylan'} name={name} size={0} icon={user && m.toolCapture ? 'image' : undefined} className={dc('messageAvatar')}/> : <time dateTime={new Date(m.at || 0).toISOString()}>{shortTime(m.at)}</time>}</div>
+        <div className="content">
+          {start && <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('messageHeaderText')}><span className={dc('username') + ' author'}>{name}</span></span>{!user && m.model && <Badge tone="subtle">{m.model}{m.effort && m.effort !== 'default' ? ` · ${EFFORT_LABELS[m.effort] || m.effort}` : ''}</Badge>}<span className={dc('timestamp')}><time>{timestamp(m.at)}</time></span></h3>}
+          <Markup text={m.text} copy={copy}/>
+          {m.images?.map((image, i) => <img className="message-image" key={i} src={image.url} alt={image.name || 'Attached image'}/>)}
+          {m.calls?.length > 0 && <div>{m.calls.map(call => <span className="tool-intent" key={call.id}><Icon name="wrench" size={13}/>Requested {call.name.replaceAll('_', ' ')}</span>)}</div>}
+        </div>
+      </div>
+      {m.text && <div className={dc('messageButtons') + ' message-actions'}><IconButton icon="copy" size="sm" label="Copy message" onClick={() => copy(m.text)}/></div>}
     </div>
-    {m.text && <div className="message-actions"><IconButton icon="copy" size="sm" label="Copy message" onClick={() => copy(m.text)}/></div>}
-  </article>;
+  </li>;
 }
 
 /** Inline Dev Mode run: Director first, then specialists, compact and expandable. */
@@ -90,15 +96,15 @@ export function MessageList({ chat }) {
   let previous = null;
   return chat.messages.map(m => {
     let node;
-    if (m.role === 'tool') { node = <ToolResult message={m}/>; previous = null; }
-    else if (m.role === 'notice') { node = <div className="deylan-system-message" role="note"><Icon name="info" size={18}/><span>{m.text}</span></div>; previous = null; }
+    if (m.role === 'tool') { node = <li className="deylan-list-item"><ToolResult message={m}/></li>; previous = null; }
+    else if (m.role === 'notice') { node = <li className={dc('messageListItem') + ' deylan-list-item'}><div className={dc('systemMessage') + ' deylan-system-message'} role="note"><Icon name="info" size={18}/><span>{m.text}</span></div></li>; previous = null; }
     else {
       const start = !previous || authorOf(previous) !== authorOf(m) || (m.at || 0) - (previous.at || 0) > GROUP_WINDOW || Boolean(m.toolCapture);
       node = <ChatMessage message={m} start={start} copy={copy}/>; previous = m;
     }
     const run = chat.orchestration?.userMessageId === m.id ? chat.orchestration : null;
     if (run) previous = null;
-    return <Fragment key={m.id}>{node}{run && <TeamRun key={run.id} run={run}/>}</Fragment>;
+    return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><TeamRun key={run.id} run={run}/></li>}</Fragment>;
   });
 }
 

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton } from './Button.jsx';
+import { dc, layerRoot } from '../theme/discord.js';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -32,13 +33,13 @@ export function Modal({ title, onClose, children, footer, size, centered, label,
     const escape = event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onClose?.(); } };
     window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);
   }, [onClose, dismissible]);
-  return createPortal(<div className="deylan-backdrop" onPointerDown={e => { if (dismissible && e.target === e.currentTarget) onClose?.(); }}>
-    <section ref={ref} className={'deylan-modal ' + (size ? `size-${size} ` : '') + className} data-deylan-region="modal" role="dialog" aria-modal="true" aria-label={label || title} tabIndex={-1}>
-      <header className={'deylan-modal-header ' + (centered ? 'centered' : '')}>{icon}<h2>{title}</h2>{dismissible && <IconButton className="modal-close" icon="close" label="Close dialog" tooltip={false} onClick={onClose}/>}</header>
-      <div className="deylan-modal-body">{children}</div>
-      {footer && <footer className="deylan-modal-footer">{footer}</footer>}
+  return createPortal(<div className={dc('backdrop') + ' deylan-backdrop'} onPointerDown={e => { if (dismissible && e.target === e.currentTarget) onClose?.(); }}>
+    <section ref={ref} className={dc('modal', size === 'lg' ? 'modalMedium' : 'modalSmall') + ' deylan-modal ' + (size ? `size-${size} ` : '') + className} data-deylan-region="modal" role="dialog" aria-modal="true" aria-label={label || title} tabIndex={-1}>
+      <header className={dc('modalHeader') + ' deylan-modal-header ' + (centered ? 'centered' : '')}>{icon}<h2>{title}</h2>{dismissible && <IconButton className={dc('modalClose') + ' modal-close'} icon="close" label="Close dialog" tooltip={false} onClick={onClose}/>}</header>
+      <div className={dc('modalContent') + ' deylan-modal-body'}>{children}</div>
+      {footer && <footer className={dc('modalFooter') + ' deylan-modal-footer'}>{footer}</footer>}
     </section>
-  </div>, document.body);
+  </div>, layerRoot());
 }
 
 const ConfirmContext = createContext(null);

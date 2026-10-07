@@ -215,3 +215,28 @@ fixture assertions. Two regressions cover alias boundaries and delayed shutdown.
 The Windows workflow is rerun against this patch; its result must be inspected
 before treating the Windows build as passing. App launch and real signed-in
 inference remain separate from build/test validation.
+
+## Deylan 0.4.1: BetterDiscord themes as in Discord
+
+Deylan now renders Discord's DOM vocabulary (217 current class names, Discord's
+nesting, `#app-mount`, `.theme-dark`/`.theme-light`, Discord's CSS variables and
+layout variables) with its base styles in a cascade layer, and applies
+BetterDiscord themes verbatim, upgrading 883 historical class names.
+
+Node tests cover verbatim output, class upgrades in every selector form
+(classes, `[class*=]`/`[class^=]` prefixes, nesting, `:not()`), variable-cycle
+fixes, native token renames, rebuilding themes compiled by the previous
+translator, appearance mode persistence, that every listed Discord class is
+rendered by the interface, and that `tokens.css` matches the variable table. The
+React/AppService UI harness imports a fixture theme and checks a 2024 class name,
+an `#app-mount` descendant selector, a single-class rule overriding Deylan's own
+styles, `--custom-guild-list-width`, variable propagation to `.chat_f75fb0`,
+the layer container inside `#app-mount`, and the Light/Dark switch.
+
+The published SoftX, Frosted Glass, ClearVision v7, Catppuccin Mocha and
+Midnight themes were also rendered in the real interface (Chromium) with their
+imports served from their GitHub sources; all applied without errors or safety
+reverts, including Frosted Glass's translucent settings layer and menus and
+Midnight's floating-panel layout. Remote images blocked in this workspace were
+replaced by a local test image. Windows rendering remains to be checked on the
+Windows build.

@@ -1,161 +1,245 @@
 /*
  * Deylan design tokens.
  *
- * Every component reads semantic tokens only. Defaults live in --deylan-base-*
- * so themes can override a token while the BetterDiscord adapter can still fall
- * back to the original value. Token names deliberately follow widely used
- * Discord theme variables (--background-primary, --interactive-normal, …).
+ * Deylan's styles read Discord's CSS variables, so BetterDiscord themes restyle
+ * Deylan exactly as they restyle Discord. Legacy Discord variables hold the
+ * values; the newer visual-refresh variables are defined from them (see
+ * core/discord-variables.mjs), and Deylan's styles read the refresh names, so a
+ * theme may set either. Everything here is in the `deylan` cascade layer
+ * (see scripts/build-ui.mjs): any theme rule overrides it.
  */
 :root {
   color-scheme: dark;
 
-  /* Base palette (defaults) */
-  --deylan-base-background-primary: #313338;
-  --deylan-base-background-secondary: #2b2d31;
-  --deylan-base-background-secondary-alt: #232428;
-  --deylan-base-background-tertiary: #1e1f22;
-  --deylan-base-background-floating: #111214;
-  --deylan-base-modal-background: #313338;
-  --deylan-base-channeltextarea-background: #383a40;
-  --deylan-base-input-background: #1e1f22;
-  --deylan-base-message-hover: rgb(4 4 5 / 7%);
-  --deylan-base-surface-hover: rgb(78 80 88 / 30%);
-  --deylan-base-surface-active: rgb(78 80 88 / 48%);
-  --deylan-base-surface-selected: rgb(78 80 88 / 60%);
-  --deylan-base-text-primary: #dbdee1;
-  --deylan-base-text-secondary: #b5bac1;
-  --deylan-base-text-muted: #949ba4;
-  --deylan-base-header-primary: #f2f3f5;
-  --deylan-base-header-secondary: #b5bac1;
-  --deylan-base-text-link: #4fb3ff;
-  --deylan-base-interactive-normal: #b5bac1;
-  --deylan-base-interactive-hover: #dbdee1;
-  --deylan-base-interactive-active: #ffffff;
-  --deylan-base-interactive-muted: #4e5058;
-  --deylan-base-border-subtle: rgb(78 80 88 / 48%);
-  --deylan-base-border-strong: rgb(128 132 142 / 40%);
-  --deylan-base-accent-primary: #7b61ff;
-  --deylan-base-accent-hover: #6a4ff0;
-  --deylan-base-danger: #e5484d;
-  --deylan-base-success: #2fb36b;
-  --deylan-base-warning: #f0b232;
-  --deylan-base-status-online: #2fb36b;
-  --deylan-base-status-idle: #f0b232;
-  --deylan-base-status-dnd: #e5484d;
-  --deylan-base-status-offline: #80848e;
-  --deylan-base-scrollbar-thumb: #1a1b1e;
-  --deylan-base-scrollbar-track: transparent;
-  --deylan-base-font-primary: "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, sans-serif;
-  --deylan-base-font-code: "Cascadia Code", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
-  --deylan-base-backdrop-image: none;
-  --deylan-base-backdrop-blur: 0px;
+  /* Discord palette primitives */
+  --white-500: #ffffff;
+  --black-500: #000000;
+  --primary-100: #f8f9f9; --primary-130: #f2f3f5; --primary-160: #ebedef; --primary-200: #e3e5e8;
+  --primary-230: #dbdee1; --primary-260: #d2d5d9; --primary-300: #b5bac1; --primary-330: #a1a6ae;
+  --primary-345: #9aa0a8; --primary-360: #949ba4; --primary-400: #80848e; --primary-430: #6d6f78;
+  --primary-460: #5c5e66; --primary-500: #4e5058; --primary-530: #41434a; --primary-560: #383a40;
+  --primary-600: #313338; --primary-630: #2b2d31; --primary-645: #282a2e; --primary-660: #232428;
+  --primary-700: #1e1f22; --primary-730: #1a1b1e; --primary-760: #161719; --primary-800: #111214;
+  --primary-830: #0c0c0e; --primary-860: #060607; --primary-900: #030304;
+  --brand-100: #f0edff; --brand-130: #e6e0ff; --brand-160: #dbd3ff; --brand-200: #cbbfff;
+  --brand-230: #bcadff; --brand-260: #ae9cff; --brand-300: #a08bff; --brand-330: #957eff;
+  --brand-345: #8f76ff; --brand-360: #8a70ff; --brand-400: #8268ff; --brand-430: #7f64ff;
+  --brand-460: #7d62ff; --brand-500: #7b61ff; --brand-530: #7257f8; --brand-560: #6a4ff0;
+  --brand-600: #5d43d9; --brand-630: #5139c0; --brand-660: #4530a6; --brand-700: #3a288c;
+  --brand-730: #2f2072; --brand-760: #251959; --brand-800: #1b1240; --brand-830: #120c2b; --brand-860: #0b0719; --brand-900: #05030b;
+  --red-400: #e5484d; --red-430: #d83c42; --red-460: #c9353a; --red-500: #ba2f34; --red-560: #a1282d;
+  --green-360: #2fb36b; --green-400: #279c5d; --green-430: #238a52;
+  --yellow-300: #f0b232; --yellow-360: #e1a12a;
+  --blue-345: #4fb3ff; --blue-400: #2e9ae8;
+  --brand-experiment-100: var(--brand-100); --brand-experiment-200: var(--brand-200); --brand-experiment-300: var(--brand-300);
+  --brand-experiment-360: var(--brand-360); --brand-experiment-400: var(--brand-400); --brand-experiment-430: var(--brand-430);
+  --brand-experiment-500: var(--brand-500); --brand-experiment-530: var(--brand-530); --brand-experiment-600: var(--brand-600);
+  --brand-experiment-700: var(--brand-700); --brand-experiment-800: var(--brand-800); --brand-experiment-900: var(--brand-900);
 
-  /* Semantic tokens */
-  --background-primary: var(--deylan-base-background-primary);
-  --background-secondary: var(--deylan-base-background-secondary);
-  --background-secondary-alt: var(--deylan-base-background-secondary-alt);
-  --background-tertiary: var(--deylan-base-background-tertiary);
-  --background-floating: var(--deylan-base-background-floating);
-  --modal-background: var(--deylan-base-modal-background);
-  --channeltextarea-background: var(--deylan-base-channeltextarea-background);
-  --input-background: var(--deylan-base-input-background);
-  --message-hover: var(--deylan-base-message-hover);
-  --surface-hover: var(--deylan-base-surface-hover);
-  --surface-active: var(--deylan-base-surface-active);
-  --surface-selected: var(--deylan-base-surface-selected);
-  --text-primary: var(--deylan-base-text-primary);
-  --text-secondary: var(--deylan-base-text-secondary);
-  --text-muted: var(--deylan-base-text-muted);
-  --header-primary: var(--deylan-base-header-primary);
-  --header-secondary: var(--deylan-base-header-secondary);
-  --text-link: var(--deylan-base-text-link);
-  --text-on-accent: #ffffff;
+  /* Discord semantic variables (dark) */
+  --background-primary: #313338;
+  --background-secondary: #2b2d31;
+  --background-secondary-alt: #232428;
+  --background-tertiary: #1e1f22;
+  --background-accent: #4e5058;
+  --background-floating: #111214;
+  --background-nested-floating: #2b2d31;
+  --background-mobile-primary: #313338;
+  --background-mobile-secondary: #2b2d31;
+  --background-modifier-hover: rgb(78 80 88 / 30%);
+  --background-modifier-active: rgb(78 80 88 / 48%);
+  --background-modifier-selected: rgb(78 80 88 / 60%);
+  --background-modifier-accent: rgb(78 80 88 / 48%);
+  --background-message-hover: rgb(4 4 5 / 7%);
+  --background-mentioned: rgb(240 178 50 / 8%);
+  --background-mentioned-hover: rgb(240 178 50 / 6%);
+  --channeltextarea-background: #383a40;
+  --input-background: #1e1f22;
+  --deprecated-text-input-bg: #1e1f22;
+  --deprecated-text-input-border: rgb(0 0 0 / 30%);
+  --deprecated-card-bg: rgb(43 45 49 / 60%);
+  --modal-background: #313338;
+  --modal-footer-background: #2b2d31;
+  --home-background: #313338;
+  --chat-background: #313338;
+  --activity-card-background: #232428;
+  --text-normal: #dbdee1;
+  --text-muted: #949ba4;
+  --text-link: #4fb3ff;
+  --text-brand: var(--brand-360);
+  --text-positive: var(--green-360);
+  --text-warning: var(--yellow-300);
+  --text-danger: #fa777c;
+  --text-low-contrast: #6d6f78;
+  --header-primary: #f2f3f5;
+  --header-secondary: #b5bac1;
+  --interactive-normal: #b5bac1;
+  --interactive-hover: #dbdee1;
+  --interactive-active: #ffffff;
+  --interactive-muted: #4e5058;
+  --channels-default: #949ba4;
+  --channel-icon: #80848e;
+  --channel-text-area-placeholder: #949ba4;
+  --info-positive-foreground: var(--green-360);
+  --info-warning-foreground: var(--yellow-300);
+  --info-danger-foreground: #fa777c;
+  --status-positive: var(--green-360);
+  --status-warning: var(--yellow-300);
+  --status-danger: var(--red-400);
+  --status-online: var(--green-360);
+  --status-idle: var(--yellow-300);
+  --status-dnd: var(--red-400);
+  --status-offline: #80848e;
+  --button-danger-background: var(--red-400);
+  --button-positive-background: var(--green-400);
+  --button-secondary-background: #4e5058;
+  --button-secondary-background-hover: #6d6f78;
+  --button-filled-brand-background: var(--brand-500);
+  --button-filled-brand-background-hover: var(--brand-560);
+  --button-filled-brand-text: #ffffff;
+  --control-brand-foreground: var(--brand-360);
+  --control-brand-foreground-new: var(--brand-360);
+  --mention-foreground: #c9cdfb;
+  --mention-background: color-mix(in srgb, var(--brand-500) 30%, transparent);
+  --focus-primary: var(--brand-500);
+  --logo-primary: #ffffff;
+  --scrollbar-thin-thumb: #1a1b1e;
+  --scrollbar-thin-track: transparent;
+  --scrollbar-auto-thumb: #1a1b1e;
+  --scrollbar-auto-track: transparent;
+  --scrollbar-auto-scrollbar-color-thumb: #1a1b1e;
+  --scrollbar-auto-scrollbar-color-track: transparent;
+  --border-normal: rgb(128 132 142 / 24%);
+  --border-strong: rgb(128 132 142 / 40%);
+  --border-faint: rgb(78 80 88 / 30%);
+  --elevation-stroke: 0 0 0 1px rgb(4 4 5 / 15%);
+  --elevation-low: 0 1px 0 rgb(4 4 5 / 20%), 0 1.5px 0 rgb(6 6 7 / 5%), 0 2px 0 rgb(4 4 5 / 5%);
+  --elevation-medium: 0 4px 4px rgb(0 0 0 / 16%);
+  --elevation-high: 0 8px 16px rgb(0 0 0 / 24%);
+  --font-primary: "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, sans-serif;
+  --font-display: var(--font-primary);
+  --font-headline: var(--font-primary);
+  --font-code: "Cascadia Code", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+
+  /* Visual-refresh variables, defined from the legacy ones (core/discord-variables.mjs) */
+  --background-base-low: var(--background-primary);
+  --background-base-lower: var(--background-secondary);
+  --background-base-lowest: var(--background-tertiary);
+  --background-surface-high: var(--channeltextarea-background);
+  --background-surface-higher: var(--background-floating);
+  --background-surface-highest: var(--background-floating);
+  --bg-base-primary: var(--background-base-low);
+  --bg-base-secondary: var(--background-base-lower);
+  --bg-base-tertiary: var(--background-base-lowest);
+  --text-default: var(--text-normal);
+  --text-strong: var(--header-primary);
+  --text-subtle: var(--header-secondary);
+  --icon-default: var(--interactive-normal);
+  --brand-experiment: var(--brand-500);
+  --brand-experiment-560: var(--brand-560);
+  --message-background-hover: var(--background-message-hover);
+  --interactive-background-hover: var(--background-modifier-hover);
+  --interactive-background-active: var(--background-modifier-active);
+  --interactive-background-selected: var(--background-modifier-selected);
+  --border-subtle: var(--background-modifier-accent);
+  --bg-surface-raised: var(--modal-background);
+  --bg-surface-overlay: var(--background-floating);
+  --bg-mod-faint: var(--background-modifier-hover);
+  --bg-mod-subtle: var(--background-modifier-hover);
+  --bg-mod-normal: var(--background-modifier-active);
+  --bg-mod-strong: var(--background-modifier-selected);
+  --bg-brand: var(--brand-experiment);
+  --icon-strong: var(--interactive-active);
+  --icon-muted: var(--interactive-muted);
+  --icon-subtle: var(--text-muted);
+  --chat-background-default: var(--background-base-low);
+  --card-background-default: var(--background-secondary-alt);
+  --radius-xs: 4px; --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-round: 999px;
+  --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 24px;
+
+  /* Deylan-only tokens */
+  --accent-muted: color-mix(in srgb, var(--brand-experiment) 18%, transparent);
+  --danger-muted: color-mix(in srgb, var(--status-danger) 16%, transparent);
+  --success-muted: color-mix(in srgb, var(--status-positive) 16%, transparent);
+  --warning-muted: color-mix(in srgb, var(--status-warning) 16%, transparent);
   --control-knob: #ffffff;
   --control-knob-shadow: 0 2px 4px rgb(0 0 0 / 30%);
   --control-knob-border: rgb(0 0 0 / 20%);
   --keycap-shadow: inset 0 -1px 0 rgb(0 0 0 / 30%);
   --overlay-backdrop: rgb(0 0 0 / 70%);
   --brand-mark-background: #000000;
-  --interactive-normal: var(--deylan-base-interactive-normal);
-  --interactive-hover: var(--deylan-base-interactive-hover);
-  --interactive-active: var(--deylan-base-interactive-active);
-  --interactive-muted: var(--deylan-base-interactive-muted);
-  --border-subtle: var(--deylan-base-border-subtle);
-  --border-strong: var(--deylan-base-border-strong);
-  --accent-primary: var(--deylan-base-accent-primary);
-  --accent-hover: var(--deylan-base-accent-hover);
-  --accent-muted: color-mix(in srgb, var(--accent-primary) 18%, transparent);
-  --danger: var(--deylan-base-danger);
-  --danger-muted: color-mix(in srgb, var(--danger) 16%, transparent);
-  --success: var(--deylan-base-success);
-  --success-muted: color-mix(in srgb, var(--success) 16%, transparent);
-  --warning: var(--deylan-base-warning);
-  --warning-muted: color-mix(in srgb, var(--warning) 16%, transparent);
-  --status-online: var(--deylan-base-status-online);
-  --status-idle: var(--deylan-base-status-idle);
-  --status-dnd: var(--deylan-base-status-dnd);
-  --status-offline: var(--deylan-base-status-offline);
-  --scrollbar-thumb: var(--deylan-base-scrollbar-thumb);
-  --scrollbar-track: var(--deylan-base-scrollbar-track);
-  --font-primary: var(--deylan-base-font-primary);
-  --font-display: var(--font-primary);
-  --font-code: var(--deylan-base-font-code);
-
-  /* Backdrop (used by image themes such as Frosted Glass or ClearVision) */
-  --backdrop-image: var(--deylan-base-backdrop-image);
-  --backdrop-blur: var(--deylan-base-backdrop-blur);
-  --panel-opacity: 100%;
+  --backdrop-image: none;
 
   /* Shape, depth and motion */
   --radius-small: 4px;
   --radius-medium: 8px;
   --radius-large: 12px;
-  --radius-round: 999px;
-  --shadow-low: 0 1px 0 rgb(4 4 5 / 20%), 0 1.5px 0 rgb(6 6 7 / 5%), 0 2px 0 rgb(4 4 5 / 5%);
-  --shadow-floating: 0 8px 16px rgb(0 0 0 / 24%), 0 0 0 1px rgb(0 0 0 / 15%);
+  --shadow-low: var(--elevation-low);
+  --shadow-floating: var(--elevation-high), var(--elevation-stroke);
   --shadow-high: 0 12px 32px rgb(0 0 0 / 40%);
   --transition-fast: 100ms ease;
   --transition-normal: 170ms cubic-bezier(.2, .8, .2, 1);
 
-  /* Layout */
+  /* Layout. Discord's own layout variables (--custom-*) drive the matching
+     Deylan sizes, so themes that resize Discord resize Deylan. */
+  --custom-guild-list-width: 72px;
+  --custom-member-list-width: 248px;
+  --custom-message-avatar-size: 40px;
+  --custom-message-margin-horizontal: 16px;
+  --space-xxs: 2px; --space-xxl: 24px;
   --titlebar-height: 32px;
-  --rail-width: 72px;
+  --rail-width: var(--custom-guild-list-width);
   --sidebar-width: 240px;
-  --member-list-width: 248px;
+  --member-list-width: var(--custom-member-list-width);
   --header-height: 48px;
+}
 
-  /* Panel surfaces honour --panel-opacity so a backdrop image can show through. */
-  --panel-primary: color-mix(in srgb, var(--background-primary) var(--panel-opacity), transparent);
-  --panel-secondary: color-mix(in srgb, var(--background-secondary) var(--panel-opacity), transparent);
-  --panel-secondary-alt: color-mix(in srgb, var(--background-secondary-alt) var(--panel-opacity), transparent);
-  --panel-tertiary: color-mix(in srgb, var(--background-tertiary) var(--panel-opacity), transparent);
-
-  /*
-   * Discord-compatible aliases. Theme CSS written for Discord can read these
-   * names and receive Deylan's values. Themes that *define* them are mapped back
-   * onto Deylan tokens by the compatibility adapter instead.
-   */
-  --text-normal: var(--text-primary);
-  --text-default: var(--text-primary);
-  --text-strong: var(--header-primary);
-  --text-subtle: var(--text-muted);
-  --channels-default: var(--text-muted);
-  --brand-experiment: var(--accent-primary);
-  --brand-500: var(--accent-primary);
-  --brand-experiment-560: var(--accent-hover);
-  --background-modifier-hover: var(--surface-hover);
-  --background-modifier-active: var(--surface-active);
-  --background-modifier-selected: var(--surface-selected);
-  --background-modifier-accent: var(--border-subtle);
-  --background-base-lowest: var(--background-tertiary);
-  --background-base-lower: var(--background-secondary);
-  --background-base-low: var(--background-primary);
-  --background-surface-high: var(--channeltextarea-background);
-  --background-surface-highest: var(--background-floating);
-  --status-danger: var(--danger);
-  --status-positive: var(--success);
-  --status-warning: var(--warning);
-  --scrollbar-thin-thumb: var(--scrollbar-thumb);
-  --scrollbar-auto-thumb: var(--scrollbar-thumb);
-  --scrollbar-auto-track: var(--scrollbar-track);
+/* Discord's light appearance (Settings → Themes → Discord appearance → Light). */
+:root.theme-light {
+  color-scheme: light;
+  --background-primary: #ffffff;
+  --background-secondary: #f2f3f5;
+  --background-secondary-alt: #ebedef;
+  --background-tertiary: #e3e5e8;
+  --background-accent: #c4c9ce;
+  --background-floating: #ffffff;
+  --background-nested-floating: #ffffff;
+  --background-mobile-primary: #ffffff;
+  --background-mobile-secondary: #f2f3f5;
+  --background-modifier-hover: rgb(116 127 141 / 16%);
+  --background-modifier-active: rgb(116 127 141 / 24%);
+  --background-modifier-selected: rgb(116 127 141 / 30%);
+  --background-modifier-accent: rgb(6 6 7 / 8%);
+  --background-message-hover: rgb(6 6 7 / 2%);
+  --channeltextarea-background: #ebedef;
+  --input-background: #e3e5e8;
+  --deprecated-text-input-bg: #e3e5e8;
+  --deprecated-card-bg: rgb(246 246 247 / 60%);
+  --modal-background: #ffffff;
+  --modal-footer-background: #f2f3f5;
+  --home-background: #ffffff;
+  --chat-background: #ffffff;
+  --activity-card-background: #f2f3f5;
+  --text-normal: #313338;
+  --text-muted: #5c5e66;
+  --text-link: #006ce7;
+  --text-low-contrast: #80848e;
+  --header-primary: #060607;
+  --header-secondary: #4e5058;
+  --interactive-normal: #4e5058;
+  --interactive-hover: #313338;
+  --interactive-active: #060607;
+  --interactive-muted: #c4c9ce;
+  --channels-default: #5c5e66;
+  --channel-icon: #6d6f78;
+  --channel-text-area-placeholder: #6d6f78;
+  --scrollbar-thin-thumb: #c4c9ce;
+  --scrollbar-auto-thumb: #c4c9ce;
+  --scrollbar-auto-track: #f2f3f5;
+  --border-normal: rgb(116 127 141 / 24%);
+  --border-strong: rgb(116 127 141 / 40%);
+  --border-faint: rgb(116 127 141 / 16%);
+  --elevation-high: 0 8px 16px rgb(0 0 0 / 12%);
+  --elevation-stroke: 0 0 0 1px rgb(6 6 7 / 8%);
+  --overlay-backdrop: rgb(0 0 0 / 50%);
 }
