@@ -20,7 +20,7 @@
 /* App rail (server bar) */
 .deylan-app-rail { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; width: var(--rail-width); padding: 8px 0 12px; background: var(--panel-tertiary); }
 .deylan-app-rail .rail-scroll { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding-top: 4px; }
-.deylan-app-rail .rail-bottom { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 8px; }
+.deylan-app-rail .rail-bottom { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 8px; }
 .rail-separator { width: 32px; height: 2px; flex-shrink: 0; border-radius: 1px; background: var(--border-subtle); }
 .deylan-rail-item { position: relative; display: flex; justify-content: center; width: 100%; }
 .deylan-rail-item > .pill { position: absolute; left: 0; top: 50%; width: 8px; height: 0; margin-left: -4px; border-radius: 0 4px 4px 0; background: var(--header-primary); transform: translateY(-50%); transition: height var(--transition-normal), opacity var(--transition-normal); opacity: 0; }
