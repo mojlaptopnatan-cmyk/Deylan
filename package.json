@@ -22,16 +22,14 @@
     "dist:portable": "npm run build:ui && npm run build:main && npm test && npm run check && electron-builder --win portable --x64 --publish never",
     "build:main": "node scripts/build-main.mjs"
   },
-  "dependencies": {
+  "devDependencies": {
     "@modelcontextprotocol/sdk": "1.29.0",
+    "electron": "44.5.1",
+    "electron-builder": "26.15.3",
+    "esbuild": "0.28.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "smol-toml": "1.6.0"
-  },
-  "devDependencies": {
-    "electron": "44.5.1",
-    "electron-builder": "26.15.3",
-    "esbuild": "0.28.2"
   },
   "build": {
     "appId": "local.myai.desktop.v2",
@@ -44,12 +42,15 @@
       "output": "release"
     },
     "files": [
-      "app/**",
-      "core/**",
+      "app/bootstrap.cjs",
+      "app/main.cjs",
+      "app/preload.cjs",
       "dist/**",
       "integrations/**",
       "package.json",
-      "assets/**"
+      "assets/icon.png",
+      "assets/icon.ico",
+      "!**/node_modules/**"
     ],
     "win": {
       "target": [
@@ -74,6 +75,9 @@
     },
     "portable": {
       "artifactName": "Deylan-${version}.${ext}"
-    }
+    },
+    "electronLanguages": [
+      "en-US"
+    ]
   }
 }

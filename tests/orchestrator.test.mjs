@@ -101,7 +101,7 @@ test('manual selection sends the exact model and effort, persists preferences, a
   let called = 0; s.providers.complete = async o => { called++; assert.equal(o.model, 'coder'); assert.equal(o.effort, 'high'); assert.doesNotMatch(o.system, /MYAI_DIRECTOR/); return { text: 'Manual reply', calls: [] }; };
   await s.agent.send(chat.id, 'Explain this'); assert.equal(called, 1); assert.equal(chat.messages.at(-1).effort, 'high');
   await s.rpc('updateSettings', { modelEfforts: { 'openai:coder': 'low' } }); await s.rpc('updateProject', { id: chat.projectId, defaultModel: 'openai:coder', defaultEffort: 'high' });
-  assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'workspace.json'), 'utf8')).settings.modelEfforts['openai:coder'], 'low'); assert.equal((await s.rpc('createChat', { projectId: chat.projectId })).effort, 'high');
+  s.store.flush(); assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'workspace.json'), 'utf8')).settings.modelEfforts['openai:coder'], 'low'); assert.equal((await s.rpc('createChat', { projectId: chat.projectId })).effort, 'high');
 });
 test('director falls back to another connected model after an unavailable model without changing account methods', async t => {
   const { s, chat } = await setup(t); let first = true; const models = [];

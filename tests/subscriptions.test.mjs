@@ -103,7 +103,7 @@ test('account sign-in RPC updates routing/models and does not expose or store pr
     while (!service.store.data.settings.models.openai) await new Promise(r => setTimeout(r, 5));
     assert.equal(service.state().accounts.openai, true); assert.equal(service.state().settings.accountMethods.openai, 'subscription');
     const chat = await service.rpc('createChat'); await service.rpc('updateChat', { id: chat.id, model: 'openai:fixture-gpt' }); await service.agent.send(chat.id, 'Hello subscription'); assert.equal(chat.messages.at(-1).text, 'Fixture subscription reply');
-    await assert.rejects(service.rpc('signInAccount', { provider: 'evil' }), /Unknown/); assert.equal((await fs.readFile(path.join(dir, 'workspace.json'), 'utf8')).includes('access_token'), false);
+    await assert.rejects(service.rpc('signInAccount', { provider: 'evil' }), /Unknown/); service.store.flush(); assert.equal((await fs.readFile(path.join(dir, 'workspace.json'), 'utf8')).includes('access_token'), false);
   } finally { await service.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 test('process stdin passes a long prompt without command-line quoting or a shell', async () => {

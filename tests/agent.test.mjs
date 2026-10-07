@@ -39,7 +39,7 @@ test('the unified assistant answers without tool calls and can perform an approv
 });
 test('existing chats retain history and settings when their old Chat/Agent distinction is removed', async t => {
   const { service, directory, chat } = await serviceFixture(t);
-  chat.mode = 'CHAT'; chat.messages.push({ id: 'old-user', role: 'user', text: 'Keep this history.' }); chat.effort = 'default'; service.store.save();
+  chat.mode = 'CHAT'; chat.messages.push({ id: 'old-user', role: 'user', text: 'Keep this history.' }); chat.effort = 'default'; service.store.flush();
   const { Store } = await import('../core/store.mjs'); const migrated = new Store(directory);
   assert.equal(Object.hasOwn(migrated.chat(chat.id), 'mode'), false); assert.equal(migrated.chat(chat.id).messages[0].text, 'Keep this history.'); assert.equal(migrated.chat(chat.id).model, chat.model); assert.equal(migrated.chat(chat.id).effort, 'default');
   assert.equal(Object.hasOwn(JSON.parse(await fs.readFile(path.join(directory, 'workspace.json'), 'utf8')).chats[0], 'mode'), false);

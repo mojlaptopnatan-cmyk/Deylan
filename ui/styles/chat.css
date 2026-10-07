@@ -230,3 +230,6 @@
 .composer-voice.recording { color: var(--status-danger, #f23f43); background: color-mix(in srgb, var(--status-danger, #f23f43) 14%, transparent); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .composer-voice .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; animation: deylan-pulse 1s ease-in-out infinite; }
 @keyframes deylan-pulse { 50% { opacity: .35; } }
+
+/* Long chats: messages outside the view skip layout and paint until scrolled to. */
+.deylan-message-item, .deylan-list-item { content-visibility: auto; contain-intrinsic-size: auto 72px; }

@@ -13,7 +13,7 @@ import { routeModel } from '../core/agent.mjs';
 
 test('projects and chat history persist without a Git repository', async t => {
   const { directory, store, project } = await fixture(t); const chat = store.addChat(project.id);
-  chat.messages.push({ role: 'user', text: 'Fix equipping' }); project.instructions = 'Use Luau'; store.save();
+  chat.messages.push({ role: 'user', text: 'Fix equipping' }); project.instructions = 'Use Luau'; store.save(); store.flush();
   const reopened = new Store(directory); assert.equal(reopened.project(project.id).instructions, 'Use Luau'); assert.equal(reopened.chat(chat.id).messages[0].text, 'Fix equipping');
 });
 test('API keys are encrypted on disk, removable, and unavailable without OS protection', async t => {
@@ -115,4 +115,15 @@ test('chat categories group chats per sidebar, move chats, reorder, and release 
   await assert.rejects(s.rpc('createCategory', { name: ' ' }), /name/);
   await s.rpc('removeProject', { id: project.id });
   assert.deepEqual(s.state().chatCategories.map(c => c.name), ['Notes']);
+});
+
+test('bursts of saves become one compact write, and flush writes immediately', async t => {
+  const { directory, store } = await fixture(t); const file = path.join(directory, 'workspace.json');
+  const before = (await fs.stat(file)).mtimeMs; const chat = store.addChat(null);
+  for (let i = 0; i < 200; i++) { chat.messages.push({ role: 'user', text: `m${i}` }); store.save(); }
+  assert.equal((await fs.stat(file)).mtimeMs, before, 'nothing is written while changes keep coming');
+  await new Promise(r => setTimeout(r, 400));
+  const written = await fs.readFile(file, 'utf8');
+  assert.equal(JSON.parse(written).chats[0].messages.length, 200); assert.ok(!written.includes('\n  '), 'compact JSON');
+  chat.title = 'Now'; store.save(); store.flush(); assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).chats[0].title, 'Now');
 });

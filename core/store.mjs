@@ -3,6 +3,10 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export const newId = () => randomUUID();
+const SAVE_DELAY = 150;
+// Stores with unwritten changes are written before the process exits.
+const OPEN = new Set();
+process.once('exit', () => { for (const store of OPEN) { try { store.flush(); } catch { /* Exiting anyway. */ } } });
 export const defaultSettings = () => ({
   models: { openai: '', anthropic: '', gemini: '', ollama: '' }, modelCatalog: { openai: [], anthropic: [], gemini: [], ollama: [] },
   ollama: { enabled: false, url: 'http://127.0.0.1:11434', auto: true },
@@ -28,11 +32,19 @@ export class Store {
     this.data.settings.modelCatalog = { ...defaultSettings().modelCatalog, ...this.data.settings.modelCatalog };
     const legacyModes = this.data.chats.some(chat => Object.hasOwn(chat, 'mode'));
     for (const chat of this.data.chats) delete chat.mode;
-    if (legacyModes) this.save();
+    if (legacyModes) this.flush();
   }
+  /** Schedules a write; bursts of changes (streaming, tool steps) become one write. */
   save() {
+    if (this.timer) return;
+    this.timer = setTimeout(() => { try { this.flush(); } catch (error) { this.lastSaveError = error; } }, SAVE_DELAY);
+    OPEN.add(this);
+  }
+  /** Writes pending changes now (atomically: temporary file, then rename). */
+  flush() {
+    clearTimeout(this.timer); this.timer = null; OPEN.delete(this);
     const temporary = this.file + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    fs.writeFileSync(temporary, JSON.stringify(this.data), { mode: 0o600 });
     fs.renameSync(temporary, this.file);
   }
   project(id) {

@@ -12,7 +12,13 @@ const runtimeDirectory = process.env.MYAI_TEST_DATA_DIR && !app.isPackaged
   ? directory : path.join(directory, 'desktop-runtime-v2');
 fs.mkdirSync(runtimeDirectory, { recursive: true });
 app.setPath('userData', runtimeDirectory);
-app.disableHardwareAcceleration();
+// GPU rendering keeps blur, transparency and animations in themes smooth. If the
+// GPU process ever fails, Deylan remembers it and uses software rendering.
+const softwareMarker = path.join(runtimeDirectory, 'software-rendering');
+if (fs.existsSync(softwareMarker) || process.env.DEYLAN_SOFTWARE_RENDERING === '1') app.disableHardwareAcceleration();
+app.on('child-process-gone', (_event, details) => {
+  if (details.type === 'GPU' && ['crashed', 'launch-failed', 'integrity-failure', 'abnormal-exit'].includes(details.reason)) { try { fs.writeFileSync(softwareMarker, `${new Date().toISOString()} ${details.reason}\n`); } catch { /* Next start tries the GPU again. */ } }
+});
 const logFile = path.join(directory, 'startup.log');
 function log(message) {
   try {
