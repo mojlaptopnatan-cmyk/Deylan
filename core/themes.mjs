@@ -8,12 +8,11 @@ import path from 'node:path';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { validateCSS, parseMetadata, serializeCSS, replaceURLs, importTarget, parseCSS, byteLength, LIMITS } from './theme-css.mjs';
+import { BUILTIN_THEMES } from './builtin-themes.mjs';
 import { adaptNodes, rootVariables, buildAdapter, previewColors, TOKENS } from './theme-compat.mjs';
 
 export const DEFAULT_THEME = 'deylan-default';
-const BUILTIN_DIRECTORY = path.join(path.dirname(fileURLToPath(import.meta.url)), 'builtin-themes');
 const NETWORK = Object.freeze({ timeout: 12000, redirects: 5, imports: 24, importDepth: 4, cssBytes: 1_500_000, assetBytes: 2_500_000, assetsTotal: 12_000_000, pageBytes: 3_000_000 });
 const CUSTOM_CSS_BYTES = 300_000;
 const ASSET_TYPES = /^(image\/(png|jpe?g|gif|webp|avif|svg\+xml|bmp|x-icon|vnd\.microsoft\.icon)|font\/(woff2?|ttf|otf|sfnt)|application\/(font-woff2?|x-font-(woff|ttf|otf)|vnd\.ms-fontobject|font-sfnt))$/;
@@ -51,10 +50,10 @@ export function normalizeThemeURL(input) {
 }
 
 export class ThemeManager {
-  constructor({ directory, fetchImpl = globalThis.fetch, lookup = (host) => dns.lookup(host, { all: true, verbatim: true }), builtinDirectory = BUILTIN_DIRECTORY, emit = () => {} }) {
+  constructor({ directory, fetchImpl = globalThis.fetch, lookup = (host) => dns.lookup(host, { all: true, verbatim: true }), builtinThemes = BUILTIN_THEMES, emit = () => {} }) {
     this.directory = path.join(directory, 'themes');
     this.indexFile = path.join(this.directory, 'index.json');
-    this.fetchImpl = fetchImpl; this.lookup = lookup; this.builtinDirectory = builtinDirectory; this.emit = emit;
+    this.fetchImpl = fetchImpl; this.lookup = lookup; this.builtinThemes = builtinThemes; this.emit = emit;
     this.builtins = []; this.safeMode = null;
     fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     this.index = { version: 1, activeId: DEFAULT_THEME, themes: [], custom: { enabled: false, source: '', css: '', updatedAt: 0, lastError: null }, pending: null };
@@ -67,11 +66,10 @@ export class ThemeManager {
   }
 
   async start() {
-    for (const file of fs.existsSync(this.builtinDirectory) ? fs.readdirSync(this.builtinDirectory).filter(f => f.endsWith('.theme.css')).sort() : []) {
-      const source = fs.readFileSync(path.join(this.builtinDirectory, file), 'utf8');
+    for (const [key, source] of Object.entries(this.builtinThemes).sort(([a], [b]) => a.localeCompare(b))) {
       const compiled = await this.compile(source, { offline: true });
       const meta = compiled.meta;
-      this.builtins.push({ id: `builtin:${file.replace(/\.theme\.css$/, '')}`, kind: 'builtin', format: 'native', compatibility: 'native', name: meta.name || file, author: meta.author || 'Deylan', description: meta.description || '', version: meta.version || '', preview: compiled.preview, css: compiled.css, adapter: '' });
+      this.builtins.push({ id: `builtin:${key}`, kind: 'builtin', format: 'native', compatibility: 'native', name: meta.name || key, author: meta.author || 'Deylan', description: meta.description || '', version: meta.version || '', preview: compiled.preview, css: compiled.css, adapter: '' });
     }
     // A theme handed to the renderer last time that never confirmed it rendered:
     // start once with themes and Custom CSS off, and tell the user which one.
