@@ -7,7 +7,7 @@ import { fakeVault } from './helpers.mjs';
 async function endpoint(t, handler) {
   const server = http.createServer(async (req, res) => { let raw = ''; for await (const chunk of req) raw += chunk; res.setHeader('Content-Type', 'application/json'); handler(req, raw ? JSON.parse(raw) : undefined, res); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => new Promise(resolve => server.close(resolve)));
-  const origin = `http://127.0.0.1:${server.address().port}`; return new Providers(fakeVault, { origins: { openai: origin, anthropic: origin } });
+  const origin = `http://127.0.0.1:${server.address().port}`; return new Providers(fakeVault, { origins: { openai: origin, anthropic: origin, gemini: origin } });
 }
 test('OpenAI Responses protocol preserves function calls, outputs, and reasoning items', async t => {
   const providers = await endpoint(t, (req, body, res) => {
@@ -50,4 +50,56 @@ test('effort selections reach OpenAI reasoning and Claude output_config/adaptive
   await assert.rejects(p.complete({ ...base, provider: 'openai', model: 'gpt-6.1-sol', effort: 'none' }), /not support/);
   await assert.rejects(p.complete({ ...base, provider: 'anthropic', model: 'claude-sonnet-4-6', effort: 'xhigh' }), /not support/);
   await assert.rejects(p.complete({ ...base, provider: 'anthropic', model: 'claude-haiku-4-5', effort: 'thinking', maxTokens: 512 }), /1,025/); assert.equal(seen.length, 3);
+});
+
+test('Gemini lists chat models only and maps their reasoning levels', async t => {
+  const providers = await endpoint(t, (req, body, res) => {
+    assert.equal(req.headers['x-goog-api-key'], 'test-private-api-key'); assert.match(req.url, /^\/v1beta\/models\?pageSize=1000/);
+    res.end(JSON.stringify({ models: [
+      { name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', supportedGenerationMethods: ['generateContent'], inputTokenLimit: 1048576, thinking: true },
+      { name: 'models/gemini-3-flash-preview', displayName: 'Gemini 3 Flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+      { name: 'models/gemini-2.5-flash-image', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/imagen-4.0', supportedGenerationMethods: ['predict'] },
+    ] }));
+  });
+  const models = await providers.models('gemini');
+  assert.deepEqual(models.map(m => m.id), ['gemini-2.5-pro', 'gemini-3-flash-preview']);
+  assert.equal(models[0].label, 'Gemini 2.5 Pro'); assert.equal(models[0].capabilities.contextWindow, 1048576);
+  assert.deepEqual(models[0].capabilities.supportedEfforts, ['low', 'medium', 'high']);
+  assert.deepEqual(models[1].capabilities.supportedEfforts, ['minimal', 'low', 'medium', 'high']);
+  assert.equal(models[1].capabilities.vision, true); assert.ok(models[1].capabilities.coding > 0);
+});
+
+test('Gemini protocol sends tools, images and thinking, and returns calls with their content for the next turn', async t => {
+  const requests = [];
+  const providers = await endpoint(t, (req, body, res) => {
+    requests.push({ url: req.url, body });
+    if (requests.length === 1) return res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: 'thinking…', thought: true }, { text: 'Reading it.' }, { functionCall: { id: 'fc1', name: 'read_file', args: { path: 'a.lua' } }, thoughtSignature: 'sig' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 3 } }));
+    res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: 'Done' }] }, finishReason: 'STOP' }] }));
+  });
+  const tools = [{ name: 'read_file', description: 'Read', schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false } }];
+  const first = await providers.complete({ provider: 'gemini', model: 'gemini-3-pro-preview', system: 'Be Deylan', effort: 'high', tools, messages: [{ role: 'user', text: 'Look', images: [{ url: 'data:image/png;base64,AAAA' }] }] });
+  const sent = requests[0];
+  assert.equal(sent.url, '/v1beta/models/gemini-3-pro-preview:generateContent');
+  assert.deepEqual(sent.body.systemInstruction, { parts: [{ text: 'Be Deylan' }] });
+  assert.deepEqual(sent.body.contents[0].parts[1], { inlineData: { mimeType: 'image/png', data: 'AAAA' } });
+  assert.deepEqual(sent.body.tools[0].functionDeclarations[0].parametersJsonSchema, tools[0].schema);
+  assert.deepEqual(sent.body.generationConfig.thinkingConfig, { thinkingLevel: 'high' });
+  assert.equal(first.text, 'Reading it.'); assert.deepEqual(first.calls.map(c => [c.id, c.name, c.args.path]), [['fc1', 'read_file', 'a.lua']]);
+  assert.deepEqual(first.usage, { input_tokens: 10, output_tokens: 8 });
+  // Next turn: the model's own parts (with the thought signature) and the function response.
+  await providers.complete({ provider: 'gemini', model: 'gemini-3-pro-preview', system: 'Be Deylan', tools, messages: [{ role: 'user', text: 'Look' }, { role: 'assistant', ...first }, { role: 'tool', name: 'read_file', callId: 'fc1', geminiCallId: 'fc1', result: { content: 'x = 1' } }] });
+  const second = requests[1].body.contents;
+  assert.equal(second[1].role, 'model'); assert.equal(second[1].parts.at(-1).thoughtSignature, 'sig');
+  assert.deepEqual(second[2], { role: 'user', parts: [{ functionResponse: { name: 'read_file', id: 'fc1', response: { result: { content: 'x = 1' } } } }] });
+  assert.equal(requests[1].body.generationConfig.thinkingConfig, undefined);
+  await assert.rejects(providers.complete({ provider: 'gemini', model: 'gemini-3-pro-preview', messages: [{ role: 'user', text: 'x' }], effort: 'medium' }), /does not support/);
+});
+
+test('Gemini 2.5 effort maps to a thinking budget', async () => {
+  const { geminiThinking } = await import('../core/models.mjs');
+  assert.deepEqual(geminiThinking('gemini-2.5-flash', 'none'), { thinkingBudget: 0 });
+  assert.deepEqual(geminiThinking('gemini-2.5-pro', 'low'), { thinkingBudget: 1024 });
+  assert.equal(geminiThinking('gemini-2.5-pro', 'default'), null);
 });

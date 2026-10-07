@@ -18,6 +18,7 @@ let nextCall = 0;
 const provider = http.createServer(async (req, res) => {
   let raw = ''; for await (const chunk of req) raw += chunk;
   res.setHeader('Content-Type', 'application/json');
+  if (req.url.startsWith('/v1beta/models?')) { res.end(JSON.stringify({ models: [{ name: 'models/gemini-ui-test', displayName: 'Gemini UI Test', supportedGenerationMethods: ['generateContent'] }] })); return; }
   if (req.url.startsWith('/v1/models')) { res.end(JSON.stringify({ data: [{ id: req.headers['x-api-key'] ? 'claude-ui-test' : 'gpt-ui-test', supportedReasoningEfforts: ['low', 'high'], capabilities: { coding: 8, reasoning: 8, design: 8, tools: true, vision: true } }] })); return; }
   const body = JSON.parse(raw); const end = body.input?.at(-1) || body.messages?.at(-1);
   let output;
@@ -43,7 +44,7 @@ await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${provider.address().port}`;
 let claudeSignedIn = false;
 const subscriptionFixtures = { installer: { ensure: async () => 'fixture', exists: async () => false, binary: () => 'fixture' }, openExternal: async () => {}, spawnFn: (_binary, args, options) => { const isCodex = args[0] === 'app-server'; const child = spawn(process.execPath, [path.resolve(isCodex ? 'tests/agent-fixture.cjs' : 'tests/claude-login-fixture.cjs')], options); if (!isCodex) child.on('close', code => { if (code === 0) claudeSignedIn = true; }); return child; }, run: async (_binary, args) => { if (args[1] === 'logout') claudeSignedIn = false; return { exitCode: claudeSignedIn || args[1] === 'logout' ? 0 : 1, stdout: JSON.stringify({ loggedIn: claudeSignedIn, authMethod: claudeSignedIn ? 'claude.ai' : 'none', email: 'claude-fixture@example.test' }) }; } };
-const service = new AppService({ subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin } }, integrationsDirectory: path.resolve('integrations') });
+const service = new AppService({ subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin, gemini: origin } }, integrationsDirectory: path.resolve('integrations') });
 await service.start();
 const runtime = path.dirname(process.env.MYAI_BROWSER_EXE || '');
 const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { executablePath: process.env.MYAI_BROWSER_EXE } : {}), headless: true,
@@ -54,7 +55,7 @@ const errors = []; page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|violates.*policy/i.test(m.text())) errors.push(m.text()); });
 await page.exposeFunction('nativeCall', async (method, params) => {
   if (method === 'chooseFolder') return folder;
-  if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome'].includes(method)) return { ok: true };
+  if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome', 'openLink'].includes(method)) return { ok: true };
 
   return service.rpc(method, params);
 });
@@ -89,7 +90,14 @@ try {
   await page.getByText('API account connected.', { exact: true }).waitFor(); assert.equal(await page.getByLabel('OpenAI API key').inputValue(), '');
   await page.locator('summary').filter({ hasText: 'Optional API key' }).last().click();
   await page.getByLabel('Anthropic API key').fill('test-ui-private-anthropic-key'); await page.getByRole('button', { name: 'Connect account', exact: true }).last().click(); await page.getByText('API account connected.', { exact: true }).waitFor();
+  // Gemini connects with a Google AI Studio key.
+  await page.getByRole('button', { name: 'Get a Gemini API key', exact: true }).waitFor();
+  await page.getByLabel('Gemini API key').fill('test-ui-private-gemini-key'); await page.getByRole('button', { name: 'Connect Gemini', exact: true }).click();
+  await page.getByText('Gemini connected.', { exact: true }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Gemini connected.' }).getByLabel('Dismiss notification').click();
+  assert.equal((await service.rpc('state')).accounts.gemini, true); assert.equal(await page.getByLabel('Gemini API key').inputValue(), '');
   await page.getByRole('button', { name: 'Models', exact: true }).click();
+  await page.getByRole('region', { name: 'Gemini models' }).waitFor();
   await page.getByRole('button', { name: 'ChatGPT default model', exact: true }).click();
   await page.getByRole('listbox', { name: 'ChatGPT default model choices' }).getByRole('option', { name: 'gpt-ui-test', exact: true }).click();
   await page.getByRole('button', { name: 'ChatGPT default reasoning', exact: true }).click();
@@ -100,6 +108,8 @@ try {
   await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   assert.equal(await page.locator('.composer-controls').getByRole('button', { name: 'AI model', exact: true }).count(), 1);
   assert.equal(await page.locator('.topbar').getByRole('button', { name: 'AI model', exact: true }).count(), 0);
+  // Auto chooses the reasoning level itself: no separate effort control or "Auto effort" chip.
+  assert.equal(await page.locator('.composer-controls').getByText('Auto effort').count(), 0);
   const modelButton = page.getByRole('button', { name: 'AI model', exact: true });
   await modelButton.click();
   await page.getByRole('listbox', { name: 'AI model choices' }).waitFor();
@@ -121,7 +131,8 @@ try {
   const menuRect = await list.boundingBox(); const buttonRect = await modelButton.boundingBox();
   assert.ok(menuRect.x >= 0 && menuRect.y >= 0 && menuRect.x + menuRect.width <= 900 && menuRect.y + menuRect.height < buttonRect.y, 'The composer menu must open above its button without leaving the window');
   assert.equal(await list.locator('.choice-options').evaluate(e => e.scrollHeight > e.clientHeight), true);
-  await list.press('End'); await list.press('ArrowUp'); await list.press('Enter');
+  // Last options: ChatGPT overflow, Claude, then Gemini.
+  await list.press('End'); await list.press('ArrowUp'); await list.press('ArrowUp'); await list.press('Enter');
   assert.equal((await service.rpc('state')).projects[0].defaultModel, 'openai:gpt-overflow-23');
   await modelButton.click(); await page.getByRole('option', { name: /^Auto/ }).click();
   service.store.data.settings.modelCatalog.openai = originalCatalog; service.emitEvent({ type: 'accounts-updated' });

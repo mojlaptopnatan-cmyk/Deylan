@@ -3,7 +3,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { checkProvider, PROVIDERS } from './vault.mjs';
+import { SUBSCRIPTION_PROVIDERS as PROVIDERS } from './vault.mjs';
+
+// Browser sign-in exists for ChatGPT (Codex) and Claude (Claude Code) only.
+function checkProvider(provider) { if (!PROVIDERS.includes(provider)) throw new Error(provider === 'gemini' ? 'Gemini connects with an API key in Settings → Accounts.' : 'Unknown provider.'); }
 import { AgentInstaller } from './agent-install.mjs';
 import { AgentRPC, stopChild, safeAgentError } from './agent-rpc.mjs';
 import { runProcess } from './process.mjs';

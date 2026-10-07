@@ -19,16 +19,26 @@ No provider cookies or credentials enter model context. Optional API keys are
 available separately and encrypted with Windows DPAPI; subscription disconnect
 never silently falls back to paid API billing. Plan access and usage limits apply.
 
-One assistant answers questions and performs requested work in the same chat.
-Model and supported reasoning effort choices are in the prompt bar, with provider
-and project defaults. Unknown effort support stays at Default. Manual model
-selection sends the exact chosen model and effort.
+**Gemini** connects with a Gemini API key from your Google account: choose
+**Get a Gemini API key** (Google AI Studio, free tier with Google's rate limits),
+paste it and choose **Connect Gemini**. The key is checked, encrypted with
+Windows DPAPI and never enters model context. Gemini models then appear in the
+model menu and are used by Auto and Dev Mode like the others, with tools,
+images and Gemini's thinking levels.
 
-Auto uses a director to plan tasks and dependencies, choose models and effort,
-assign specialists, review evidence, request revisions/switches/splits, and check
-the integrated result. Auto Team shows roles, assignments, effort, progress and
-revisions. Bounds for calls, team size and revisions are under Advanced. Model
-quality judgments cannot independently guarantee that a real game works.
+One assistant answers questions and performs requested work in the same chat.
+The model menu in the prompt bar starts with **Auto**, which reads each message
+and picks both the model and the reasoning level: quick replies get a fast
+model with little or no reasoning, long coding, debugging or planning requests
+get the strongest available model with high reasoning, and images or project
+tools restrict the choice to models that support them. Choosing a specific model
+shows its reasoning levels next to it and sends exactly that model and level.
+
+Dev Mode uses a director to plan tasks and dependencies, choose models and
+effort, assign specialists, review evidence, request revisions/switches/splits,
+and check the integrated result. Bounds for calls, team size and revisions are
+in Settings. Model quality judgments cannot independently guarantee that a real
+game works.
 
 ## Approve everything
 

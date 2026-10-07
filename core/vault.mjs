@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const PROVIDERS = ['openai', 'anthropic'];
+export const PROVIDERS = ['openai', 'anthropic', 'gemini'];
+/** Providers with browser sign-in through an official agent; Gemini connects with an API key. */
+export const SUBSCRIPTION_PROVIDERS = ['openai', 'anthropic'];
+export const PROVIDER_NAMES = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' };
 export function checkProvider(provider) {
   if (!PROVIDERS.includes(provider)) throw new Error('Unknown provider.');
 }
@@ -25,7 +28,7 @@ export class Vault {
   get(provider) {
     checkProvider(provider);
     const encrypted = this.records()[provider];
-    if (!encrypted) throw new Error(`Connect ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} in Settings first.`);
+    if (!encrypted) throw new Error(`Connect ${PROVIDER_NAMES[provider]} in Settings first.`);
     if (!this.available()) throw new Error('The secure operating-system key store is unavailable.');
     return this.crypto.decryptString(Buffer.from(encrypted, 'base64'));
   }

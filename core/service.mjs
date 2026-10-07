@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { Store, newId } from './store.mjs';
-import { Vault, checkProvider } from './vault.mjs';
+import { Vault, checkProvider, PROVIDERS } from './vault.mjs';
 import { Providers } from './providers.mjs';
 import { Permissions, CATEGORIES, ALWAYS_ASK } from './permissions.mjs';
 import { Connections } from './connections.mjs';
@@ -19,7 +19,7 @@ export class AppService extends EventEmitter {
     super(); this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
     this.store = new Store(directory); this.vault = new Vault(directory, crypto);
     let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
-    for (const provider of ['openai', 'anthropic']) this.store.data.settings.modelCatalog[provider] = (this.store.data.settings.modelCatalog[provider] || []).map(m => m.capabilities ? m : normalizeModel(provider, m, this.store.data.settings.accountMethods[provider] === 'subscription' ? 'subscription' : 'api'));
+    for (const provider of PROVIDERS) this.store.data.settings.modelCatalog[provider] = (this.store.data.settings.modelCatalog[provider] || []).map(m => m.capabilities ? m : normalizeModel(provider, m, this.store.data.settings.accountMethods[provider] === 'subscription' ? 'subscription' : 'api'));
     this.emitEvent = event => {
       // Redact all events crossing into the renderer, including third-party logs.
       this.emit('event', this.vault.publicValue(event));
@@ -151,7 +151,7 @@ export class AppService extends EventEmitter {
         if (!models.some(m => m.id === this.store.data.settings.models[p.provider])) this.store.data.settings.models[p.provider] = models[0]?.id || '';
         this.store.save(); return { connected: true, models };
       }
-      case 'disconnectAccount': { checkProvider(p.provider); if (this.providers.usesSubscription(p.provider)) await this.subscriptions.logout(p.provider); else this.vault.remove(p.provider); this.store.data.settings.accountMethods[p.provider] = 'subscription'; this.store.save(); return { disconnected: true }; }
+      case 'disconnectAccount': { checkProvider(p.provider); if (this.providers.usesSubscription(p.provider)) await this.subscriptions.logout(p.provider); else this.vault.remove(p.provider); if (p.provider === 'gemini') delete this.store.data.settings.accountMethods.gemini; else this.store.data.settings.accountMethods[p.provider] = 'subscription'; this.store.save(); return { disconnected: true }; }
       case 'refreshModels': {
         checkProvider(p.provider); const models = await this.providers.models(p.provider); this.store.data.settings.modelCatalog[p.provider] = models; this.store.save(); return models;
       }
@@ -163,7 +163,7 @@ export class AppService extends EventEmitter {
           Object.assign(settings.modelEfforts, p.modelEfforts);
         }
         if (p.models !== undefined) {
-          for (const provider of ['openai', 'anthropic']) if (p.models[provider] !== undefined) { if (typeof p.models[provider] !== 'string' || p.models[provider].length > 200) throw new Error('Invalid model ID.'); settings.models[provider] = p.models[provider]; }
+          for (const provider of PROVIDERS) if (p.models[provider] !== undefined) { if (typeof p.models[provider] !== 'string' || p.models[provider].length > 200) throw new Error('Invalid model ID.'); settings.models[provider] = p.models[provider]; }
         }
         if (p.usageCredits !== undefined) {
           if (!p.usageCredits || typeof p.usageCredits !== 'object' || Array.isArray(p.usageCredits)) throw new Error('Invalid usage credit setting.');
@@ -175,7 +175,7 @@ export class AppService extends EventEmitter {
           }
         }
         if (p.autoFallback !== undefined) { checkProvider(p.autoFallback); settings.autoFallback = p.autoFallback; }
-        if (p.routing !== undefined) { if (!Array.isArray(p.routing) || p.routing.length > 30 || p.routing.some(r => typeof r.keywords !== 'string' || r.keywords.length > 500 || !['openai', 'anthropic'].includes(r.provider))) throw new Error('Invalid routing rules.'); settings.routing = p.routing.map(({ keywords, provider }) => ({ keywords, provider })); }
+        if (p.routing !== undefined) { if (!Array.isArray(p.routing) || p.routing.length > 30 || p.routing.some(r => typeof r.keywords !== 'string' || r.keywords.length > 500 || !PROVIDERS.includes(r.provider))) throw new Error('Invalid routing rules.'); settings.routing = p.routing.map(({ keywords, provider }) => ({ keywords, provider })); }
         for (const [key, min, max] of [['maxSteps', 1, 50], ['maxOutputTokens', 512, 16000], ['contextChars', 10000, 120000], ['teamBudget', 0, 3], ['autoMaxCalls', 6, 120], ['autoMaxAgents', 1, 12], ['autoMaxRevisions', 0, 4], ['autoParallel', 1, 4]]) {
           if (p[key] !== undefined) { if (!Number.isInteger(p[key]) || p[key] < min || p[key] > max) throw new Error(`${key} must be ${min}–${max}.`); settings[key] = p[key]; }
         }

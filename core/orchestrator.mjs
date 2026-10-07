@@ -59,7 +59,7 @@ export class Orchestrator {
     const budget = { take: () => { signal.throwIfAborted(); if (o.calls >= limits.calls) throw new Error(`Auto reached its ${limits.calls}-call limit. Unreviewed work is incomplete.`); o.calls++; update(); } };
     const toolInventory=context.available.map(t=>({name:t.name,description:t.description,access:a.readOnlyTools([t]).length?'read':'work'}));const toolNames=toolInventory.map(t=>t.name);
     const catalog = registry.map(({ selection, description, capabilities }) => ({ selection, description, capabilities }));
-    const directorMessages = context.messages.map(m => ({ ...m, openaiOutput: undefined, anthropicContent: undefined }));
+    const directorMessages = context.messages.map(m => ({ ...m, openaiOutput: undefined, anthropicContent: undefined, geminiContent: undefined }));
     const decide = async (phase, instruction, data) => {
       boss.status = 'Reviewing'; o.status = phase; update(); let feedback = '';
       for (let attempt = 0; attempt < 2; attempt++) {

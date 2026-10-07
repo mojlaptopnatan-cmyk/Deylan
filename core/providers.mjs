@@ -1,16 +1,17 @@
-import { checkProvider } from './vault.mjs';
-import { normalizeModel } from './models.mjs';
+import { randomUUID } from 'node:crypto';
+import { checkProvider, PROVIDERS } from './vault.mjs';
+import { normalizeModel, geminiThinking } from './models.mjs';
 
-const ORIGINS = { openai: 'https://api.openai.com', anthropic: 'https://api.anthropic.com' };
+const ORIGINS = { openai: 'https://api.openai.com', anthropic: 'https://api.anthropic.com', gemini: 'https://generativelanguage.googleapis.com' };
 const textBlock = text => ({ type: 'text', text: String(text || '') });
 export class Providers {
   constructor(vault, { fetchFn = fetch, origins = ORIGINS, subscriptions, accountMethods = () => ({}) } = {}) { this.vault = vault; this.fetch = fetchFn; this.origins = origins; this.subscriptions = subscriptions; this.accountMethods = accountMethods; }
   usesSubscription(provider) { return this.subscriptions && (this.accountMethods()[provider] === 'subscription' || (!this.accountMethods()[provider] && this.subscriptions.accounts[provider]?.connected)); }
-  accounts() { const keys = this.vault.status(); return Object.fromEntries(['openai', 'anthropic'].map(p => [p, this.usesSubscription(p) ? this.subscriptions.accounts[p].connected : keys[p]])); }
+  accounts() { const keys = this.vault.status(); return Object.fromEntries(PROVIDERS.map(p => [p, this.usesSubscription(p) ? this.subscriptions.accounts[p].connected : keys[p]])); }
   async request(provider, route, body, signal) {
     checkProvider(provider);
     const key = this.vault.get(provider);
-    const headers = provider === 'openai' ? { Authorization: `Bearer ${key}` } : { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
+    const headers = provider === 'openai' ? { Authorization: `Bearer ${key}` } : provider === 'gemini' ? { 'x-goog-api-key': key } : { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
     const response = await this.fetch(this.origins[provider] + route, {
       method: body ? 'POST' : 'GET', headers: { ...headers, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
@@ -18,11 +19,26 @@ export class Providers {
       redirect: 'error',
     });
     let data; try { data = await response.json(); } catch { throw new Error(`Provider returned an unreadable response (${response.status}).`); }
-    if (!response.ok) throw new Error(this.vault.redact(`${provider} ${response.status}: ${data.error?.message || 'Request failed. Check your API access and billing.'}`));
+    if (!response.ok) throw new Error(this.vault.redact(`${provider === 'gemini' ? 'Gemini' : provider} ${response.status}: ${data.error?.message || 'Request failed. Check your API access and billing.'}`));
     return data;
   }
   async models(provider, signal) {
     if (this.usesSubscription(provider)) return this.subscriptions.models(provider);
+    if (provider === 'gemini') {
+      const items = []; let token = '';
+      for (let page = 0; page < 20; page++) {
+        const data = await this.request(provider, `/v1beta/models?pageSize=1000${token ? '&pageToken=' + encodeURIComponent(token) : ''}`, null, signal);
+        for (const item of data.models || []) {
+          const id = String(item.name || '').replace(/^models\//, '');
+          // Chat models only: no embedding, image, speech, live or retrieval models.
+          if (!/^gemini-/.test(id) || !(item.supportedGenerationMethods || []).includes('generateContent') || /embed|image|imagen|tts|audio|live|aqa|robotics|computer-use/i.test(id)) continue;
+          items.push(normalizeModel(provider, { ...item, id, display_name: item.displayName, max_input_tokens: item.inputTokenLimit }, 'api'));
+        }
+        if (!data.nextPageToken || data.nextPageToken === token) break;
+        token = data.nextPageToken;
+      }
+      return items;
+    }
     const items = []; let cursor = '';
     for (let page = 0; page < 20; page++) {
       const route = '/v1/models' + (provider === 'anthropic' ? `?limit=100${cursor ? '&after_id=' + encodeURIComponent(cursor) : ''}` : '');
@@ -42,6 +58,7 @@ export class Providers {
     if (effort !== 'default' && !capabilities.supportedEfforts.includes(effort)) throw new Error('This model does not support the selected reasoning setting.');
     if (effort === 'thinking' && maxTokens < 1025) throw new Error('Thinking requires an output token limit of at least 1,025.');
     if (this.usesSubscription(provider)) return this.subscriptions.complete({ provider, model, system, messages, tools, maxTokens, signal, effort });
+    if (provider === 'gemini') return this.geminiComplete({ model, system, messages, tools, maxTokens, signal, effort });
     if (provider === 'openai') {
       const input = [];
       for (const m of messages) {
@@ -101,4 +118,35 @@ export class Providers {
     return { text: (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n'), calls: (data.content || []).filter(c => c.type === 'tool_use').map(c => ({ id: c.id, name: c.name, args: c.input })), anthropicContent: data.content, usage: data.usage, truncated: data.stop_reason === 'max_tokens' };
   }
 }
+Providers.prototype.geminiComplete = async function ({ model, system, messages, tools, maxTokens, signal, effort }) {
+  const contents = [];
+  const push = (role, parts) => { if (!parts.length) return; if (contents.at(-1)?.role === role) contents.at(-1).parts.push(...parts); else contents.push({ role, parts }); };
+  for (const m of messages) {
+    if (m.role === 'tool') { push('user', [{ functionResponse: { name: m.name, ...(m.geminiCallId ? { id: m.geminiCallId } : {}), response: { result: m.result } } }]); continue; }
+    if (m.role === 'assistant') {
+      // Earlier Gemini replies are sent back as returned, keeping their thought signatures.
+      if (m.geminiContent) { push('model', m.geminiContent); continue; }
+      push('model', [...(m.text ? [{ text: m.text }] : []), ...(m.calls || []).map(c => ({ functionCall: { name: c.name, args: c.args } }))]); continue;
+    }
+    const parts = m.text ? [{ text: m.text }] : [];
+    for (const image of m.images || []) { const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/.exec(image.url); if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } }); }
+    push('user', parts);
+  }
+  const thinking = geminiThinking(model, effort);
+  const data = await this.request('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents,
+    ...(tools.length ? { tools: [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }] } : {}),
+    generationConfig: { maxOutputTokens: Math.max(maxTokens, thinking?.thinkingBudget ? thinking.thinkingBudget + 1024 : 0), ...(thinking ? { thinkingConfig: thinking } : {}) },
+  }, signal);
+  const candidate = data.candidates?.[0];
+  if (!candidate) throw new Error(`Gemini returned no answer${data.promptFeedback?.blockReason ? ` (blocked: ${data.promptFeedback.blockReason})` : ''}.`);
+  const parts = candidate.content?.parts || [];
+  const calls = parts.filter(p => p.functionCall).map(p => ({ id: p.functionCall.id || randomUUID(), geminiCallId: p.functionCall.id, name: p.functionCall.name, args: p.functionCall.args && typeof p.functionCall.args === 'object' ? p.functionCall.args : {} }));
+  if (!parts.length && candidate.finishReason && candidate.finishReason !== 'STOP' && candidate.finishReason !== 'MAX_TOKENS') throw new Error(`Gemini stopped without an answer (${candidate.finishReason}).`);
+  return {
+    text: parts.filter(p => typeof p.text === 'string' && !p.thought).map(p => p.text).join(''), calls, geminiContent: parts,
+    usage: data.usageMetadata ? { input_tokens: data.usageMetadata.promptTokenCount || 0, output_tokens: (data.usageMetadata.candidatesTokenCount || 0) + (data.usageMetadata.thoughtsTokenCount || 0) } : undefined,
+    truncated: candidate.finishReason === 'MAX_TOKENS',
+  };
+};
 function parseArgs(value) { try { const result = JSON.parse(value); if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error(); return result; } catch { throw new Error('Provider returned invalid tool arguments. No tool was executed.'); } }

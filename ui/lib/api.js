@@ -2,4 +2,7 @@
 // `call(method, params)` and `onEvent(callback)`.
 export const api = window.myai;
 export const cleanError = error => String(error?.message ?? error ?? '').replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
-export const providerLabel = provider => provider === 'openai' ? 'ChatGPT' : 'Claude';
+export const PROVIDERS = ['openai', 'anthropic', 'gemini'];
+export const providerLabel = provider => ({ openai: 'ChatGPT', anthropic: 'Claude', gemini: 'Gemini' })[provider] || provider;
+/** True when any AI account is connected. */
+export const anySignedIn = state => PROVIDERS.some(p => state.accounts[p]);

@@ -7,7 +7,7 @@ import { Tooltip } from '../components/Tooltip.jsx';
 import { useMenu } from '../components/Menu.jsx';
 import { ModelSelect, EffortSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
-import { api, cleanError } from '../lib/api.js';
+import { api, cleanError, anySignedIn } from '../lib/api.js';
 import { dc } from '../theme/discord.js';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
@@ -91,8 +91,7 @@ export function Composer() {
       </div>
       <div className="composer-controls" role="toolbar" aria-label="Message options">
         <ModelSelect state={state} value={selection} disabled={locked} placement="above" compact onChange={setModel}/>
-        <EffortSelect state={state} selection={selection} value={effort} compact placement="above" disabled={locked} onChange={setEffort}
-          autoHint={<Tooltip text="The Director chooses reasoning effort for each specialist"><ComposerControl static icon="sliders">Auto effort</ComposerControl></Tooltip>}/>
+        {selection !== 'AUTO' && <EffortSelect state={state} selection={selection} value={effort} compact placement="above" disabled={locked} onChange={setEffort}/>}
         <span className="control-divider" aria-hidden="true"/>
         <Tooltip text="Dev Mode" detail="Director plans the work and assigns specialist agents"><ComposerControl icon="spark" pressed={Boolean(chat?.team)} disabled={locked} onClick={() => safely(configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }))}>Dev Mode</ComposerControl></Tooltip>
         <Tooltip text="Automatically approve every Deylan action" detail="This session only. Off when Deylan restarts."><ComposerControl icon={state.autoApprove ? 'shieldCheck' : 'shield'} tone="warning" pressed={Boolean(state.autoApprove)} onClick={() => safely(action('setAutoApprove', { enabled: !state.autoApprove }))}>Auto Approve</ComposerControl></Tooltip>
@@ -105,7 +104,7 @@ export function Composer() {
     <div className={'composer-footer ' + (state.autoApprove && !status ? 'warning' : '')} aria-live="polite">
       {status ? <><span className="typing-dots" aria-hidden="true"><i/><i/><i/></span><span><strong>Deylan</strong> is working · {status}</span></>
         : state.autoApprove ? <span>Approve everything is ON · All Deylan action approvals are automatic this session</span>
-        : !state.accounts.openai && !state.accounts.anthropic ? <span>Not signed in · <button type="button" className="deylan-button link" onClick={() => openSettings('Accounts')}>Sign in</button> to start</span>
+        : !anySignedIn(state) ? <span>Not signed in · <button type="button" className="deylan-button link" onClick={() => openSettings('Accounts')}>Sign in</button> to start</span>
         : <span>Enter to send · Shift + Enter for a new line · Actions follow your permissions</span>}
     </div>
   </div>;

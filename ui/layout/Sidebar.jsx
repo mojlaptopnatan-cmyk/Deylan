@@ -6,7 +6,7 @@ import { Tooltip } from '../components/Tooltip.jsx';
 import { useMenu, useContextMenu } from '../components/Menu.jsx';
 import { useConfirm } from '../components/Modal.jsx';
 import { useApp } from '../AppContext.js';
-import { providerLabel } from '../lib/api.js';
+import { providerLabel, PROVIDERS } from '../lib/api.js';
 import { agentPresence } from '../lib/format.js';
 import { RenameChatDialog } from '../dialogs/RenameChatDialog.jsx';
 import { CategoryDialog } from '../dialogs/CategoryDialog.jsx';
@@ -201,7 +201,7 @@ function ConnectionsSidebar() {
 /** Account area pinned to the bottom of the sidebar. */
 function UserPanel() {
   const { state, action, safely, openSettings } = useApp();
-  const accounts = ['openai', 'anthropic'].filter(p => state.accounts[p]);
+  const accounts = PROVIDERS.filter(p => state.accounts[p]);
   const email = state.subscriptionAccounts?.openai?.email || state.subscriptionAccounts?.anthropic?.email;
   return <section className={dc('panels') + ' deylan-panels'} aria-label="Account">
     <div className={dc('accountContainer') + ' deylan-user-panel'} data-deylan-region="user-panel">

@@ -13,6 +13,7 @@ import { AppearanceSection } from './AppearanceSection.jsx';
 import { ThemesSection } from './ThemesSection.jsx';
 import { AdvancedSection } from './AdvancedSection.jsx';
 import { dc } from '../theme/discord.js';
+import { anySignedIn } from '../lib/api.js';
 
 const GROUPS = [
   ['User settings', [['Accounts', AccountsSection]]],
@@ -31,7 +32,7 @@ export function SettingsLayer({ initial, close }) {
     window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);
   }, [close]);
   const Section = SECTIONS[section];
-  const signedIn = state.accounts.openai || state.accounts.anthropic;
+  const signedIn = anySignedIn(state);
   // A Discord layer above the base layer: standardSidebarView › sidebar region
   // (tab bar) and content region (page column and close tools).
   return <div ref={ref} className={dc('layer') + ' deylan-settings'} data-deylan-region="settings" role="dialog" aria-modal="true" aria-label="Settings">

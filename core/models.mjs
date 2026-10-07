@@ -4,7 +4,27 @@ export const EFFORT_LABELS = { default: 'Default', none: 'Instant', minimal: 'Mi
 const LEVELS = Object.keys(EFFORT_LABELS).filter(x => x !== 'default');
 const rating = value => Number.isFinite(value) ? Math.max(0, Math.min(10, value)) : null;
 const supported = values => [...new Set((values || []).map(x => typeof x === 'string' ? x : x.reasoningEffort || x.effort).filter(x => LEVELS.includes(x)))];
-const profileFor = (provider, id) => profiles[`${provider}:${id}`] || profiles[`${provider}:${id?.replace(/-\d{8}$/, '').replace(/\[[^\]]*\]$/, '')}`] || {};
+const profileFor = (provider, id) => profiles[`${provider}:${id}`] || profiles[`${provider}:${id?.replace(/-\d{8}$/, '').replace(/\[[^\]]*\]$/, '')}`] || (provider === 'gemini' ? geminiProfile(id) : {});
+
+/**
+ * Gemini families: reasoning levels and estimated workload ratings, so Auto can
+ * rank Gemini models next to the others. Gemini 3 uses thinking levels; Gemini
+ * 2.5 uses a thinking token budget (Pro cannot turn thinking off).
+ */
+function geminiProfile(id = '') {
+  const lite = /flash-lite/.test(id); const flash = /flash/.test(id); const v3 = /^gemini-3/.test(id);
+  const apiEfforts = v3 ? (flash ? ['minimal', 'low', 'medium', 'high'] : ['low', 'high']) : /^gemini-2\.5-pro/.test(id) ? ['low', 'medium', 'high'] : /^gemini-2\.5-flash/.test(id) ? ['none', 'low', 'medium', 'high'] : [];
+  const r = lite ? { coding: 5, reasoning: 5, design: 5, speed: 10, relativeCost: 1 } : flash ? { coding: v3 ? 8 : 7, reasoning: v3 ? 8 : 7, design: 6, speed: 8, relativeCost: 3 } : { coding: v3 ? 9 : 8, reasoning: 9, design: v3 ? 8 : 7, speed: 5, relativeCost: v3 ? 7 : 6 };
+  return { ...r, apiEfforts, vision: true, tools: true, description: lite ? 'Fastest, lowest-cost Gemini.' : flash ? 'Fast Gemini for everyday tasks.' : 'Gemini for complex reasoning and code.' };
+}
+const GEMINI_BUDGETS = { none: 0, minimal: 512, low: 1024, medium: 8192, high: 24576 };
+/** Gemini `thinkingConfig` for a reasoning effort, or null for the model's default. */
+export function geminiThinking(model, effort = 'default') {
+  if (!effort || effort === 'default') return null;
+  if (/^gemini-3/.test(model)) return { thinkingLevel: effort === 'none' ? 'minimal' : effort === 'xhigh' || effort === 'max' ? 'high' : effort };
+  if (effort === 'none' && /pro/.test(model)) return { thinkingBudget: 128 };
+  return { thinkingBudget: GEMINI_BUDGETS[effort] ?? -1 };
+}
 export function normalizeModel(provider, raw, transport = 'api') {
   const id = raw.id || raw.model || raw.value;
   const profile = profileFor(provider, raw.resolvedModel || id);
@@ -116,6 +136,6 @@ export function rankModels(models, requirements = {}) {
 export function chooseEffort(model, difficulty = 3, preferred = 'default') {
   const levels = model.capabilities.supportedEfforts;
   if (preferred !== 'default' && levels.includes(preferred)) return preferred;
-  const targets = difficulty >= 5 ? ['xhigh', 'high', 'max', 'medium', 'thinking', 'low'] : difficulty >= 4 ? ['high', 'xhigh', 'medium', 'thinking', 'low'] : difficulty >= 3 ? ['medium', 'high', 'thinking', 'low'] : ['low', 'minimal', 'none', 'medium'];
+  const targets = difficulty >= 5 ? ['xhigh', 'high', 'max', 'medium', 'thinking', 'low'] : difficulty >= 4 ? ['high', 'xhigh', 'medium', 'thinking', 'low'] : difficulty >= 3 ? ['medium', 'high', 'thinking', 'low'] : difficulty >= 2 ? ['low', 'minimal', 'none', 'medium'] : ['none', 'minimal', 'low', 'medium'];
   return targets.find(x => levels.includes(x)) || 'default';
 }

@@ -5,6 +5,7 @@ import { useConfirm } from '../components/Modal.jsx';
 import { useApp } from '../AppContext.js';
 import { initials } from '../lib/format.js';
 import { dc } from '../theme/discord.js';
+import { anySignedIn } from '../lib/api.js';
 
 function ProjectRailItem({ project }) {
   const app = useApp(); const confirm = useConfirm();
@@ -29,7 +30,7 @@ export function AppRail() {
   const { state, nav, navigate, openNewProject, openSettings } = useApp();
   const runs = state.chats.filter(c => c.orchestration && state.running.includes(c.id)).length;
   const connectionIssues = ['roblox', 'blender'].filter(kind => state.connections[kind]?.status === 'error').length + Object.values(state.mcpStatus).filter(s => s.status === 'error').length;
-  const signedIn = state.accounts.openai || state.accounts.anthropic;
+  const signedIn = anySignedIn(state);
   const separator = <div className={dc('listItem') + ' deylan-rail-separator'} aria-hidden="true"><div className={dc('guildSeparator') + ' rail-separator'}/></div>;
   // Discord's server list: nav.guilds › tree › itemsContainer › scroller › listItems.
   return <nav className={dc('guilds', 'guildsWrapper') + ' deylan-app-rail'} data-deylan-region="app-rail" aria-label="Deylan areas">

@@ -53,6 +53,8 @@ try {
         if (!color || !symbolColor) throw new Error('Invalid window colors.');
         if (process.platform !== 'darwin') window.setTitleBarOverlay?.({ color, symbolColor, height: 32 }); window.setBackgroundColor(color); return { applied: true };
       }
+      // Fixed help pages only; the renderer cannot open arbitrary addresses.
+      if (method === 'openLink') { const links = { 'gemini-key': 'https://aistudio.google.com/apikey' }; if (!links[params.link]) throw new Error('Unknown link.'); await shell.openExternal(links[params.link]); return { opened: true }; }
       if (method === 'copyText') { if (typeof params.text !== 'string' || params.text.length > 2000000) throw new Error('Invalid clipboard text.'); clipboard.writeText(params.text); return { copied: true }; }
       return await service.rpc(method, params);
     } catch (error) { throw new Error(service.vault.redact(error.message)); }

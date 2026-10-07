@@ -10,6 +10,7 @@ import { Composer } from './Composer.jsx';
 import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence } from '../lib/format.js';
 import { dc } from '../theme/discord.js';
+import { anySignedIn } from '../lib/api.js';
 
 const SUGGESTIONS = [
   ['code', 'Build in Roblox', 'Inspect systems, then change scripts', 'Help me improve my Roblox game. First inspect the existing systems before suggesting changes.'],
@@ -19,7 +20,7 @@ const SUGGESTIONS = [
 
 function Welcome() {
   const { state, project, setDraft, composer, openSettings } = useApp();
-  const signedIn = state.accounts.openai || state.accounts.anthropic;
+  const signedIn = anySignedIn(state);
   return <div className="deylan-welcome">
     <div className="glyph">{project ? <Icon name="folder" size={34}/> : <Mark/>}</div>
     <h1>What are we working on?</h1>

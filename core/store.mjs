@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 export const newId = () => randomUUID();
 export const defaultSettings = () => ({
-  models: { openai: '', anthropic: '' }, modelCatalog: { openai: [], anthropic: [] },
+  models: { openai: '', anthropic: '', gemini: '' }, modelCatalog: { openai: [], anthropic: [], gemini: [] },
   accountMethods: {}, routing: [], autoFallback: 'openai', maxSteps: 16, maxOutputTokens: 4096,
   modelEfforts: {}, autoMaxCalls: 48, autoMaxAgents: 8, autoMaxRevisions: 2, autoParallel: 3,
   contextChars: 48000, teamBudget: 1, policies: {}, mcp: [], appearance: 'dark', semanticSearch: false, embeddingModel: 'text-embedding-3-small',
@@ -22,6 +22,9 @@ export class Store {
       this.data = { ...parsed, settings: { ...defaultSettings(), ...parsed.settings } };
     }
     if (!Array.isArray(this.data.chatCategories)) this.data.chatCategories = [];
+    // Workspaces from before Gemini was added.
+    this.data.settings.models = { ...defaultSettings().models, ...this.data.settings.models };
+    this.data.settings.modelCatalog = { ...defaultSettings().modelCatalog, ...this.data.settings.modelCatalog };
     const legacyModes = this.data.chats.some(chat => Object.hasOwn(chat, 'mode'));
     for (const chat of this.data.chats) delete chat.mode;
     if (legacyModes) this.save();

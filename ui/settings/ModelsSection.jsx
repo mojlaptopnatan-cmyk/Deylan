@@ -6,18 +6,18 @@ import { SettingsRow } from '../components/Navigation.jsx';
 import { Select } from '../components/Select.jsx';
 import { EffortSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
-import { providerLabel } from '../lib/api.js';
+import { providerLabel, PROVIDERS } from '../lib/api.js';
 
 export function ModelsSection() {
   const { state, action } = useApp();
   return <>
     <p className="lead">Choose provider defaults and supported reasoning levels. Capability ratings are estimates; provider metadata controls which effort settings are available.</p>
-    {['openai', 'anthropic'].map(provider => {
+    {PROVIDERS.map(provider => {
       const model = state.settings.models[provider];
       return <section className="settings-group" key={provider} aria-label={`${providerLabel(provider)} models`}>
-        <div className="group-header"><h3>{providerLabel(provider)}</h3><Badge tone={state.accounts[provider] ? 'success' : 'neutral'}>{state.settings.modelCatalog[provider].length} models</Badge><Button variant="secondary" size="sm" icon="refresh" disabled={!state.accounts[provider]} onClick={() => action('refreshModels', { provider }, 'Model list refreshed').catch(() => {})}>Refresh</Button></div>
+        <div className="group-header"><h3>{providerLabel(provider)}</h3><Badge tone={state.accounts[provider] ? 'success' : 'neutral'}>{state.settings.modelCatalog[provider]?.length || 0} models</Badge><Button variant="secondary" size="sm" icon="refresh" disabled={!state.accounts[provider]} onClick={() => action('refreshModels', { provider }, 'Model list refreshed').catch(() => {})}>Refresh</Button></div>
         <SettingsRow title="Default model" description="Used when a chat picks this provider.">
-          <div className="row-select"><Select ariaLabel={`${providerLabel(provider)} default model`} value={model} options={[{ value: '', label: 'Choose a default model' }, ...state.settings.modelCatalog[provider].map(m => ({ value: m.id, label: m.label, disabled: Boolean(state.modelLocks?.[`${provider}:${m.id}`]), description: state.modelLocks?.[`${provider}:${m.id}`] }))]} onChange={value => action('updateSettings', { models: { [provider]: value } }).catch(() => {})}/></div>
+          <div className="row-select"><Select ariaLabel={`${providerLabel(provider)} default model`} value={model} options={[{ value: '', label: 'Choose a default model' }, ...(state.settings.modelCatalog[provider] || []).map(m => ({ value: m.id, label: m.label, disabled: Boolean(state.modelLocks?.[`${provider}:${m.id}`]), description: state.modelLocks?.[`${provider}:${m.id}`] }))]} onChange={value => action('updateSettings', { models: { [provider]: value } }).catch(() => {})}/></div>
         </SettingsRow>
         {model && <SettingsRow title="Default reasoning" description="If effort support is unknown, Deylan uses the provider default.">
           <div className="row-select"><EffortSelect state={state} selection={`${provider}:${model}`} value={state.settings.modelEfforts?.[`${provider}:${model}`] || 'default'} ariaLabel={`${providerLabel(provider)} default reasoning`} onChange={effort => action('updateSettings', { modelEfforts: { [`${provider}:${model}`]: effort } }).catch(() => {})}/></div>
