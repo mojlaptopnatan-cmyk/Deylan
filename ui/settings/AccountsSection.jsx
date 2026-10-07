@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button } from '../components/Button.jsx';
 import { Avatar, Badge, Notice } from '../components/Display.jsx';
-import { Field, TextInput } from '../components/Controls.jsx';
+import { Field, Switch, TextInput } from '../components/Controls.jsx';
+import { SettingsRow } from '../components/Navigation.jsx';
 import { useApp } from '../AppContext.js';
 import { providerLabel } from '../lib/api.js';
 
@@ -45,6 +46,7 @@ export function AccountsSection() {
       </section>;
     })}
     <GeminiAccount keys={keys} setKeys={setKeys} busy={busy} setBusy={setBusy}/>
+    <OllamaAccount busy={busy} setBusy={setBusy}/>
   </>;
 }
 
@@ -71,6 +73,33 @@ function GeminiAccount({ keys, setKeys, busy, setBusy }) {
         <Button type="submit" busy={busy === 'gemini'} disabled={Boolean(busy) || !keys.gemini.trim() || !state.secureStorage}>{busy === 'gemini' ? 'Checking…' : connected ? 'Replace key' : 'Connect Gemini'}</Button>
       </form>
       {!state.secureStorage && <Notice tone="warning">Secure key storage is not available on this computer, so a key cannot be saved.</Notice>}
+    </div>
+  </section>;
+}
+
+/** Ollama runs models on this computer: no account or key, just its address. */
+function OllamaAccount({ busy, setBusy }) {
+  const { state, action } = useApp();
+  const settings = state.settings.ollama || {}; const connected = state.accounts.ollama;
+  const [url, setURL] = useState(settings.url || 'http://127.0.0.1:11434');
+  const count = state.settings.modelCatalog.ollama?.length || 0;
+  const connect = async event => {
+    event.preventDefault(); setBusy('ollama');
+    try { await action('connectOllama', { url }, connected ? 'Local models refreshed.' : 'Ollama connected.'); } catch {} finally { setBusy(null); }
+  };
+  return <section className="settings-group" aria-label="Ollama">
+    <div className="group-header"><Avatar kind="agent" name="Ollama" size={36} icon="terminal" status={connected ? 'online' : 'offline'}/><h3>Local models (Ollama)</h3><Badge tone={connected ? 'success' : 'neutral'}>{connected ? `${count} model${count === 1 ? '' : 's'}` : 'Not connected'}</Badge></div>
+    <div className="group-body">
+      <p className="subtext">Run models on your own computer with Ollama: free, private and works offline. Install Ollama, pull a model (for example <code>ollama pull qwen3</code>), then connect. Small local models are best for quick replies.</p>
+      <form className="input-row" onSubmit={connect}>
+        <TextInput aria-label="Ollama address" value={url} onChange={e => setURL(e.target.value)} placeholder="http://127.0.0.1:11434" spellCheck={false}/>
+        <Button type="submit" busy={busy === 'ollama'} disabled={Boolean(busy) || !url.trim()}>{busy === 'ollama' ? 'Connecting…' : connected ? 'Refresh models' : 'Connect Ollama'}</Button>
+        {connected && <Button variant="outline-danger" onClick={() => action('disconnectAccount', { provider: 'ollama' }, 'Ollama disconnected.').catch(() => {})}>Disconnect</Button>}
+      </form>
+      {connected && !count && <Notice tone="warning">Ollama has no chat models yet. Pull one with <code>ollama pull</code>, then refresh.</Notice>}
+      {connected && <SettingsRow title="Let Auto use local models" description="Auto prefers a local model for quick replies and keeps cloud models for harder work.">
+        <Switch label="Let Auto use local models" checked={settings.auto !== false} onChange={on => action('updateSettings', { ollamaAuto: on }).catch(() => {})}/>
+      </SettingsRow>}
     </div>
   </section>;
 }

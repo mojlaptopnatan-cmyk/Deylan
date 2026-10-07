@@ -86,7 +86,7 @@ export function listModels(settings, accounts) {
 }
 /** Models Auto, Dev Mode and the Director may choose: connected and not locked. */
 export function availableModels(settings, accounts) {
-  return listModels(settings, accounts).filter(m => !m.locked);
+  return listModels(settings, accounts).filter(m => !m.locked && (m.provider !== 'ollama' || settings.ollama?.auto !== false));
 }
 
 const CREDIT_ERROR = /usage credits?|extra usage|out of credits|credit balance|insufficient[_ ]quota|purchase (more )?credits|requires? (additional |more )?credits|billing (is )?(not active|required)|add (a )?payment|quota exceeded/i;
@@ -130,7 +130,9 @@ export function rankModels(models, requirements = {}) {
     const c = m.capabilities; const r = name => c[name] ?? 5;
     const weights = requirements.skills || { reasoning: 1 };
     const skill = ['coding', 'reasoning', 'design'].reduce((sum, name) => sum + r(name) * Math.max(0, Math.min(3, Number(weights[name]) || 0)), 0);
-    return { ...m, score: skill * (difficulty >= 4 ? 2 : 1) + r('speed') * (6 - difficulty) * .35 - r('relativeCost') * (difficulty <= 2 ? .6 : .1) };
+    // Local models are free and private: preferred for quick replies, rarely for hard work.
+    const local = m.provider === 'ollama' ? (difficulty <= 2 ? 6 : -2 * (difficulty - 2)) : 0;
+    return { ...m, score: skill * (difficulty >= 4 ? 2 : 1) + r('speed') * (6 - difficulty) * .35 - r('relativeCost') * (difficulty <= 2 ? .6 : .1) + local };
   }).sort((a, b) => b.score - a.score || a.selection.localeCompare(b.selection));
 }
 export function chooseEffort(model, difficulty = 3, preferred = 'default') {

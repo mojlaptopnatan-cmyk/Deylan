@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { checkProvider, PROVIDERS } from './vault.mjs';
 import { normalizeModel, geminiThinking } from './models.mjs';
 import { readSSE, foldOpenAI, foldAnthropic, foldGemini } from './streaming.mjs';
+import { ollamaModels, ollamaComplete, ollamaURL } from './ollama.mjs';
 
 const ORIGINS = { openai: 'https://api.openai.com', anthropic: 'https://api.anthropic.com', gemini: 'https://generativelanguage.googleapis.com' };
 const textBlock = text => ({ type: 'text', text: String(text || '') });
 export class Providers {
-  constructor(vault, { fetchFn = fetch, origins = ORIGINS, subscriptions, accountMethods = () => ({}) } = {}) { this.vault = vault; this.fetch = fetchFn; this.origins = origins; this.subscriptions = subscriptions; this.accountMethods = accountMethods; }
+  constructor(vault, { fetchFn = fetch, origins = ORIGINS, subscriptions, accountMethods = () => ({}), local = () => ({}) } = {}) { this.vault = vault; this.fetch = fetchFn; this.origins = origins; this.subscriptions = subscriptions; this.accountMethods = accountMethods; this.local = local; }
   usesSubscription(provider) { return this.subscriptions && (this.accountMethods()[provider] === 'subscription' || (!this.accountMethods()[provider] && this.subscriptions.accounts[provider]?.connected)); }
-  accounts() { const keys = this.vault.status(); return Object.fromEntries(PROVIDERS.map(p => [p, this.usesSubscription(p) ? this.subscriptions.accounts[p].connected : keys[p]])); }
+  accounts() { const keys = this.vault.status(); return Object.fromEntries(PROVIDERS.map(p => [p, p === 'ollama' ? Boolean(this.local().enabled) : this.usesSubscription(p) ? this.subscriptions.accounts[p].connected : keys[p]])); }
+  ollamaBase() { return ollamaURL(this.local().url); }
   /** `stream`: { fold, onText, onUsage } reads an event stream into the same shape as the JSON reply. */
   async request(provider, route, body, signal, stream = null) {
     checkProvider(provider);
@@ -27,6 +29,7 @@ export class Providers {
     return data;
   }
   async models(provider, signal) {
+    if (provider === 'ollama') return ollamaModels(this.fetch, this.ollamaBase(), signal);
     if (this.usesSubscription(provider)) return this.subscriptions.models(provider);
     if (provider === 'gemini') {
       const items = []; let token = '';
@@ -61,6 +64,7 @@ export class Providers {
     capabilities ||= normalizeModel(provider, { id: model }).capabilities;
     if (effort !== 'default' && !capabilities.supportedEfforts.includes(effort)) throw new Error('This model does not support the selected reasoning setting.');
     if (effort === 'thinking' && maxTokens < 1025) throw new Error('Thinking requires an output token limit of at least 1,025.');
+    if (provider === 'ollama') { if (!this.local().enabled) throw new Error('Connect Ollama in Settings → Accounts first.'); return ollamaComplete({ fetchFn: this.fetch, base: this.ollamaBase(), model, system, messages, tools, maxTokens, signal, effort, capabilities, live: onText || onUsage ? { onText, onUsage } : null }); }
     if (this.usesSubscription(provider)) return this.subscriptions.complete({ provider, model, system, messages, tools, maxTokens, signal, effort, onText, onUsage });
     const live = onText || onUsage ? { onText, onUsage } : null;
     if (provider === 'gemini') return this.geminiComplete({ model, system, messages, tools, maxTokens, signal, effort, live });

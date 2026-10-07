@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 
 export const newId = () => randomUUID();
 export const defaultSettings = () => ({
-  models: { openai: '', anthropic: '', gemini: '' }, modelCatalog: { openai: [], anthropic: [], gemini: [] },
+  models: { openai: '', anthropic: '', gemini: '', ollama: '' }, modelCatalog: { openai: [], anthropic: [], gemini: [], ollama: [] },
+  ollama: { enabled: false, url: 'http://127.0.0.1:11434', auto: true },
   accountMethods: {}, routing: [], autoFallback: 'openai', maxSteps: 16, maxOutputTokens: 4096,
   modelEfforts: {}, autoMaxCalls: 48, autoMaxAgents: 8, autoMaxRevisions: 2, autoParallel: 3,
   contextChars: 48000, teamBudget: 1, policies: {}, mcp: [], appearance: 'dark', semanticSearch: false, notifications: true, dailyTokenLimit: 0, embeddingModel: 'text-embedding-3-small',

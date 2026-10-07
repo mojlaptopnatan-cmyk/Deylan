@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { Store, newId } from './store.mjs';
-import { Vault, checkProvider, PROVIDERS } from './vault.mjs';
+import { Vault, checkProvider, PROVIDERS, LOCAL_PROVIDERS } from './vault.mjs';
+import { ollamaURL } from './ollama.mjs';
 import { Providers } from './providers.mjs';
 import { Permissions, CATEGORIES, ALWAYS_ASK } from './permissions.mjs';
 import { Connections } from './connections.mjs';
@@ -37,7 +38,7 @@ export class AppService extends EventEmitter {
       if (this.store.data.settings.accountMethods[provider] !== 'api') activate(provider);
     });
     this.subscriptions.on('connected', activate);
-    this.providers = new Providers(this.vault, { ...providersOptions, subscriptions: this.subscriptions, accountMethods: () => this.store.data.settings.accountMethods }); this.index = new ContextIndex({ privateDirectory: this.store.directory }); this.mcp = new Map();
+    this.providers = new Providers(this.vault, { ...providersOptions, subscriptions: this.subscriptions, accountMethods: () => this.store.data.settings.accountMethods, local: () => this.store.data.settings.ollama || {} }); this.index = new ContextIndex({ privateDirectory: this.store.directory }); this.mcp = new Map();
     this.semantic = new SemanticSearch({ store: this.store, providers: this.providers, permissions: this.permissions, index: this.index });
     this.connections = new Connections({store:this.store,vault:this.vault,mcp:this.mcp,permissions:this.permissions,emit:this.emitEvent,...connectionsOptions}); this.servers = new Servers(this.emitEvent);
     this.tools = new Tools({ store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault });
@@ -160,8 +161,16 @@ export class AppService extends EventEmitter {
         if (account.connected) await this.activateSubscription(p.provider);
         return { connected: account.connected };
       }
+      case 'connectOllama': {
+        const url = ollamaURL(p.url); const settings = this.store.data.settings;
+        const temporary = new Providers(this.vault, { fetchFn: this.providers.fetch, local: () => ({ enabled: true, url }) });
+        const models = await temporary.models('ollama');
+        settings.ollama = { ...settings.ollama, enabled: true, url }; settings.modelCatalog.ollama = models;
+        if (!models.some(m => m.id === settings.models.ollama)) settings.models.ollama = models[0]?.id || '';
+        this.store.save(); this.emitEvent({ type: 'accounts-updated' }); return { connected: true, models };
+      }
       case 'connectAccount': {
-        checkProvider(p.provider);
+        checkProvider(p.provider); if (LOCAL_PROVIDERS.includes(p.provider)) throw new Error('Ollama connects with its address, not a key.');
         // Validate before replacing a working key. The temporary key stays in memory.
         if (typeof p.key !== 'string' || p.key.length < 10 || p.key.length > 4096 || /[\r\n]/.test(p.key)) throw new Error('Enter a valid API key.');
         if (!this.vault.available()) throw new Error('Secure operating-system credential storage is unavailable. No key was saved.');
@@ -172,7 +181,7 @@ export class AppService extends EventEmitter {
         if (!models.some(m => m.id === this.store.data.settings.models[p.provider])) this.store.data.settings.models[p.provider] = models[0]?.id || '';
         this.store.save(); return { connected: true, models };
       }
-      case 'disconnectAccount': { checkProvider(p.provider); if (this.providers.usesSubscription(p.provider)) await this.subscriptions.logout(p.provider); else this.vault.remove(p.provider); if (p.provider === 'gemini') delete this.store.data.settings.accountMethods.gemini; else this.store.data.settings.accountMethods[p.provider] = 'subscription'; this.store.save(); return { disconnected: true }; }
+      case 'disconnectAccount': { checkProvider(p.provider); if (p.provider === 'ollama') { this.store.data.settings.ollama = { ...this.store.data.settings.ollama, enabled: false }; this.store.save(); return { disconnected: true }; } if (this.providers.usesSubscription(p.provider)) await this.subscriptions.logout(p.provider); else this.vault.remove(p.provider); if (p.provider === 'gemini') delete this.store.data.settings.accountMethods.gemini; else this.store.data.settings.accountMethods[p.provider] = 'subscription'; this.store.save(); return { disconnected: true }; }
       case 'refreshModels': {
         checkProvider(p.provider); const models = await this.providers.models(p.provider); this.store.data.settings.modelCatalog[p.provider] = models; this.store.save(); return models;
       }
@@ -203,6 +212,7 @@ export class AppService extends EventEmitter {
         if (p.policies !== undefined) settings.policies = validatePolicies(p.policies);
         if (p.semanticSearch !== undefined) { if (typeof p.semanticSearch !== 'boolean') throw new Error('Invalid semantic search setting.'); if (p.semanticSearch && !this.vault.status().openai) throw new Error('Semantic search needs an optional OpenAI API key; ChatGPT sign-in does not include embeddings.'); settings.semanticSearch = p.semanticSearch; }
         if (p.dailyTokenLimit !== undefined) { if (!Number.isInteger(p.dailyTokenLimit) || p.dailyTokenLimit < 0 || p.dailyTokenLimit > 1e9) throw new Error('Invalid daily token budget.'); settings.dailyTokenLimit = p.dailyTokenLimit; }
+        if (p.ollamaAuto !== undefined) { if (typeof p.ollamaAuto !== 'boolean') throw new Error('Invalid local model setting.'); settings.ollama = { ...settings.ollama, auto: p.ollamaAuto }; }
         if (p.notifications !== undefined) { if (typeof p.notifications !== 'boolean') throw new Error('Invalid notification setting.'); settings.notifications = p.notifications; }
         if (p.embeddingModel !== undefined) { if (typeof p.embeddingModel !== 'string' || !p.embeddingModel.trim() || p.embeddingModel.length > 200) throw new Error('Invalid embedding model.'); settings.embeddingModel = p.embeddingModel; this.semantic.cache.clear(); }
         this.store.save(); return settings;

@@ -1,17 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const PROVIDERS = ['openai', 'anthropic', 'gemini'];
+export const PROVIDERS = ['openai', 'anthropic', 'gemini', 'ollama'];
+/** Providers that run on this computer and need no key. */
+export const LOCAL_PROVIDERS = ['ollama'];
 /** Providers with browser sign-in through an official agent; Gemini connects with an API key. */
 export const SUBSCRIPTION_PROVIDERS = ['openai', 'anthropic'];
-export const PROVIDER_NAMES = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' };
+export const PROVIDER_NAMES = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini', ollama: 'Ollama' };
 export function checkProvider(provider) {
   if (!PROVIDERS.includes(provider)) throw new Error('Unknown provider.');
 }
 export class Vault {
   constructor(directory, crypto) { this.file = path.join(directory, 'credentials.enc.json'); this.crypto = crypto; }
   records() { return fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : {}; }
-  status() { const records = this.records(); return Object.fromEntries(PROVIDERS.map(p => [p, Boolean(records[p])])); }
+  status() { const records = this.records(); return Object.fromEntries(PROVIDERS.filter(p => !LOCAL_PROVIDERS.includes(p)).map(p => [p, Boolean(records[p])])); }
   available() {
     if (!this.crypto.isEncryptionAvailable()) return false;
     return process.platform !== 'linux' || !this.crypto.getSelectedStorageBackend || this.crypto.getSelectedStorageBackend() !== 'basic_text';
@@ -55,6 +57,7 @@ export class Vault {
   redact(value) {
     let text = String(value);
     for (const p of PROVIDERS) {
+      if (LOCAL_PROVIDERS.includes(p)) continue;
       try { const key = this.get(p); text = text.split(key).join('[API key removed]'); } catch { /* No decryptable key for this provider. */ }
     }
     for(const id of Object.keys(this.records()).filter(k=>k.startsWith('mcp:'))) {
