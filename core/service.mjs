@@ -12,9 +12,10 @@ import { Subscriptions } from './subscriptions.mjs';
 import { SemanticSearch } from './semantic.mjs';
 import { validateEffort, normalizeModel } from './models.mjs';
 import { publicChat } from './orchestrator.mjs';
+import { ThemeManager } from './themes.mjs';
 
 export class AppService extends EventEmitter {
-  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions }) {
+  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions }) {
     super(); this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
     this.store = new Store(directory); this.vault = new Vault(directory, crypto);
     let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
@@ -40,8 +41,11 @@ export class AppService extends EventEmitter {
     this.connections = new Connections({store:this.store,vault:this.vault,mcp:this.mcp,permissions:this.permissions,emit:this.emitEvent,...connectionsOptions}); this.servers = new Servers(this.emitEvent);
     this.tools = new Tools({ store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
+    // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
+    this.themes = new ThemeManager({ directory, emit: this.emitEvent, ...themesOptions });
   }
   async start() {
+    await this.themes.start();
     this.restoreTask = this.subscriptions.restore().catch(() => {});
   }
 
@@ -56,7 +60,7 @@ export class AppService extends EventEmitter {
   state() {
     return { ...structuredClone(this.store.data), chats: this.store.data.chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(),
       connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
-      autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform };
+      autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState() };
   }
   async rpc(method, params = {}) {
     if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Invalid request.');
@@ -158,6 +162,15 @@ export class AppService extends EventEmitter {
       case 'startMCP': return this.connections.start(p.id);
       case 'stopMCP': await this.connections.stop(p.id); return {stopped:true};
       case 'removeMCP': await this.connections.remove(p.id); return {removed:true};
+      case 'themeStyles': return this.themes.styles();
+      case 'confirmTheme': return this.themes.confirm();
+      case 'reportThemeFailure': return this.themes.reportFailure({ themeId: typeof p.themeId === 'string' ? p.themeId : null, custom: p.custom === true, message: typeof p.message === 'string' ? p.message : '' });
+      case 'setTheme': return this.themes.setActive(p.id);
+      case 'importTheme': return this.themes.importFile({ fileName: p.fileName, content: p.content });
+      case 'importThemeURL': if (typeof p.url !== 'string' || p.url.length > 2000) throw new Error('Enter a theme link.'); return this.themes.importURL(p.url);
+      case 'reloadTheme': return this.themes.reload(p.id);
+      case 'removeTheme': return this.themes.remove(p.id);
+      case 'setCustomCSS': return this.themes.setCustomCSS({ source: p.source, enabled: p.enabled });
       case 'indexProject': {
         const project = this.store.project(p.id); await this.permissions.request(project.id, 'read_project', { folder: project.folder, purpose: 'Build a local text search index' });
         const result = await this.index.index(project); if (this.store.data.settings.semanticSearch) return { ...result, semantic: await this.semantic.build(project) }; return result;
