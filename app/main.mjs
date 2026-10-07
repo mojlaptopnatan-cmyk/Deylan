@@ -1,9 +1,10 @@
-import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard, Notification } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { AppService } from '../core/service.mjs';
 import { Desktop } from './desktop.mjs';
+import { RunNotifier } from '../core/notify.mjs';
 
 const root = app.getAppPath();
 const applicationId = 'local.myai.desktop.v2';
@@ -40,7 +41,17 @@ try {
   service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) } });
   await service.start();
   startupLog('Workspace started');
-  service.on('event', event => { if (window && !window.isDestroyed()) window.webContents.send('myai:event', event); });
+  // Long tasks and approvals notify Windows while Deylan is in the background; clicking opens the chat.
+  const notifier = new RunNotifier({ store: service.store, focused: () => Boolean(window && !window.isDestroyed() && window.isFocused() && !window.isMinimized()),
+    show: ({ title, body, chatId, urgent }) => {
+      if (!Notification.isSupported()) return;
+      const note = new Notification({ title, body, icon: path.join(root, 'assets', 'icon.png'), urgency: urgent ? 'critical' : 'normal', timeoutType: urgent ? 'never' : 'default' });
+      note.on('click', () => { if (!window || window.isDestroyed()) return; if (window.isMinimized()) window.restore(); window.show(); window.focus(); if (chatId) window.webContents.send('myai:event', { type: 'open-chat', chatId }); });
+      note.show();
+      if (urgent) window?.flashFrame?.(true);
+    } });
+  window.on('focus', () => window.flashFrame?.(false));
+  service.on('event', event => { if (window && !window.isDestroyed()) window.webContents.send('myai:event', event); try { notifier.handle(event); } catch { /* Notifications are best effort. */ } });
   ipcMain.handle('myai:rpc', async (event, method, params = {}) => {
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== uiURL) throw new Error('Untrusted IPC source.');
     try {

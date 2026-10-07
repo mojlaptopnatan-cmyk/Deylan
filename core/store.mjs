@@ -7,7 +7,7 @@ export const defaultSettings = () => ({
   models: { openai: '', anthropic: '', gemini: '' }, modelCatalog: { openai: [], anthropic: [], gemini: [] },
   accountMethods: {}, routing: [], autoFallback: 'openai', maxSteps: 16, maxOutputTokens: 4096,
   modelEfforts: {}, autoMaxCalls: 48, autoMaxAgents: 8, autoMaxRevisions: 2, autoParallel: 3,
-  contextChars: 48000, teamBudget: 1, policies: {}, mcp: [], appearance: 'dark', semanticSearch: false, embeddingModel: 'text-embedding-3-small',
+  contextChars: 48000, teamBudget: 1, policies: {}, mcp: [], appearance: 'dark', semanticSearch: false, notifications: true, embeddingModel: 'text-embedding-3-small',
   usageCredits: {}, creditLocked: {},
 });
 export class Store {

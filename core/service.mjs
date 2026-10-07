@@ -201,6 +201,7 @@ export class AppService extends EventEmitter {
         }
         if (p.policies !== undefined) settings.policies = validatePolicies(p.policies);
         if (p.semanticSearch !== undefined) { if (typeof p.semanticSearch !== 'boolean') throw new Error('Invalid semantic search setting.'); if (p.semanticSearch && !this.vault.status().openai) throw new Error('Semantic search needs an optional OpenAI API key; ChatGPT sign-in does not include embeddings.'); settings.semanticSearch = p.semanticSearch; }
+        if (p.notifications !== undefined) { if (typeof p.notifications !== 'boolean') throw new Error('Invalid notification setting.'); settings.notifications = p.notifications; }
         if (p.embeddingModel !== undefined) { if (typeof p.embeddingModel !== 'string' || !p.embeddingModel.trim() || p.embeddingModel.length > 200) throw new Error('Invalid embedding model.'); settings.embeddingModel = p.embeddingModel; this.semantic.cache.clear(); }
         this.store.save(); return settings;
       }
