@@ -519,7 +519,8 @@
     ],
     "apiThinking": "adaptive",
     "subscriptionThinking": "adaptive",
-    "description": "Estimated workload profile based on official Fable description."
+    "description": "Estimated workload profile based on official Fable description.",
+    "usageCredits": true
   },
   "openai:gpt-5.6": {
     "coding": 8,
@@ -556,5 +557,32 @@
       "xhigh"
     ],
     "defaultEffort": "high"
+  },
+  "anthropic:fable": {
+    "coding": 9.5,
+    "reasoning": 10,
+    "design": 9,
+    "speed": 3,
+    "relativeCost": 10,
+    "vision": true,
+    "tools": true,
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive",
+    "description": "Estimated workload profile based on official Fable description.",
+    "usageCredits": true
   }
 }

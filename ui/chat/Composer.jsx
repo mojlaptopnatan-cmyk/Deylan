@@ -13,7 +13,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 /**
  * Message composer: one integrated surface holding the input, attachments,
- * model / reasoning / Auto Mode / Approve everything controls and context.
+ * model / reasoning / Dev Mode / Approve everything controls and context.
  */
 export function Composer() {
   const app = useApp(); const menu = useMenu();
@@ -87,7 +87,7 @@ export function Composer() {
         <EffortSelect state={state} selection={selection} value={effort} compact placement="above" disabled={locked} onChange={setEffort}
           autoHint={<Tooltip text="The Director chooses reasoning effort for each specialist"><ComposerControl static icon="sliders">Auto effort</ComposerControl></Tooltip>}/>
         <span className="control-divider" aria-hidden="true"/>
-        <Tooltip text="Auto Mode" detail="Director plans the work and assigns specialist agents"><ComposerControl icon="spark" pressed={Boolean(chat?.team)} disabled={locked} onClick={() => safely(configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }))}>Auto Mode</ComposerControl></Tooltip>
+        <Tooltip text="Dev Mode" detail="Director plans the work and assigns specialist agents"><ComposerControl icon="spark" pressed={Boolean(chat?.team)} disabled={locked} onClick={() => safely(configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }))}>Dev Mode</ComposerControl></Tooltip>
         <Tooltip text="Automatically approve every Deylan action" detail="This session only. Off when Deylan restarts."><ComposerControl icon={state.autoApprove ? 'shieldCheck' : 'shield'} tone="warning" pressed={Boolean(state.autoApprove)} onClick={() => safely(action('setAutoApprove', { enabled: !state.autoApprove }))}>Auto Approve</ComposerControl></Tooltip>
         <span className="spacer"/>
         {project && <Tooltip text={project.folder}><span className="context-chip"><Icon name="folder" size={13}/><span>{project.name}</span></span></Tooltip>}

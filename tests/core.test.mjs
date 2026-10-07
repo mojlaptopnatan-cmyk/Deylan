@@ -92,6 +92,27 @@ test('process runner captures output and stops a timed out child', async () => {
 test('manual routing preserves the selected provider/model and cannot bypass account connection', () => {
   const settings = {};
   assert.equal(routeModel('openai:gpt-test', '', settings, { openai: true }).model, 'gpt-test');
-  assert.throws(() => routeModel('AUTO', '', settings, { openai: true }), /director orchestrator/);
+  assert.throws(() => routeModel('AUTO', '', settings, { openai: true }), /picks a model for each prompt/);
   assert.throws(() => routeModel('openai:gpt-test', '', settings, { openai: false }), /Connect/);
+});
+test('chat categories group chats per sidebar, move chats, reorder, and release chats when removed', async t => {
+  const { directory, store, project } = await fixture(t);
+  const { AppService } = await import('../core/service.mjs');
+  const { testCrypto } = await import('./helpers.mjs');
+  const s = new AppService({ directory, crypto: testCrypto(), desktop: {}, integrationsDirectory: path.resolve('integrations') }); await s.start(); t.after(() => s.close());
+  const gameplay = await s.rpc('createCategory', { name: 'Gameplay', projectId: project.id });
+  const ui = await s.rpc('createCategory', { name: 'UI', projectId: project.id });
+  const home = await s.rpc('createCategory', { name: 'Notes' });
+  const chat = await s.rpc('createChat', { projectId: project.id, categoryId: gameplay.id });
+  assert.equal(chat.categoryId, gameplay.id);
+  await assert.rejects(s.rpc('updateChat', { id: chat.id, categoryId: home.id }), /another sidebar/);
+  assert.equal((await s.rpc('updateChat', { id: chat.id, categoryId: ui.id })).categoryId, ui.id);
+  await s.rpc('updateCategory', { id: ui.id, position: 0, collapsed: true, name: 'Interface' });
+  const ordered = s.state().chatCategories.filter(c => c.projectId === project.id);
+  assert.deepEqual(ordered.map(c => c.name), ['Interface', 'Gameplay']); assert.equal(ordered[0].collapsed, true);
+  await s.rpc('removeCategory', { id: ui.id });
+  assert.equal(s.store.chat(chat.id).categoryId, null);
+  await assert.rejects(s.rpc('createCategory', { name: ' ' }), /name/);
+  await s.rpc('removeProject', { id: project.id });
+  assert.deepEqual(s.state().chatCategories.map(c => c.name), ['Notes']);
 });

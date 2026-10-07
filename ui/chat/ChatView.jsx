@@ -49,7 +49,7 @@ function AgentList({ chat, forced }) {
     </> : <>
       <div className="sidebar-category"><span>Assistant — 1</span></div>
       <div className="deylan-member"><Avatar kind="deylan" size={32} status={running ? 'working' : 'online'}/><span className="member-text"><strong><em>Deylan</em></strong><small>{chat?.model === 'AUTO' || !chat ? 'Auto' : chat.model.split(':').slice(1).join(':')}{chat?.effort && chat.effort !== 'default' ? ` · ${EFFORT_LABELS[chat.effort] || chat.effort}` : ''}</small></span></div>
-      <p className="sidebar-hint">Turn on Auto Mode in the composer to let a Director plan the work and assign specialist agents.</p>
+      <p className="sidebar-hint">Turn on Dev Mode in the composer to let a Director plan the work and assign specialist agents.</p>
     </>}
     {state.running.length > 0 && <><div className="sidebar-category"><span>Working elsewhere — {state.running.filter(id => id !== chat?.id).length}</span></div>
       {state.chats.filter(c => state.running.includes(c.id) && c.id !== chat?.id).map(c => <div key={c.id} className="deylan-member"><Avatar kind="deylan" size={32} status="working"/><span className="member-text"><strong><em>{c.title}</em></strong><small>Running</small></span></div>)}</>}

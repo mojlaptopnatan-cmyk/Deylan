@@ -6,13 +6,13 @@ import { AgentRow } from '../chat/Messages.jsx';
 import { useApp } from '../AppContext.js';
 import { agentPresence, timestamp } from '../lib/format.js';
 
-/** Auto Mode runs: the Director and its specialists for one chat at a time. */
+/** Dev Mode runs: the Director and its specialists for one chat at a time. */
 export function AgentsView() {
   const { state, nav, openChat, createChat, safely, action } = useApp();
   const runs = state.chats.filter(c => c.orchestration).sort((a, b) => (b.orchestration.startedAt || 0) - (a.orchestration.startedAt || 0));
   const chat = runs.find(c => c.id === nav.runChatId) || runs[0];
   const header = <header className="deylan-chat-header" data-deylan-region="header"><Icon name="bot" size={22}/><h1>{chat ? chat.title : 'Agents'}</h1><span className="divider" aria-hidden="true"/><span className="topic">Director and specialist agents in Auto Mode</span></header>;
-  if (!chat) return <section className="deylan-chat-view" aria-label="Agents">{header}<EmptyState icon="bot" title="No Auto Mode runs yet" action={<Button icon="spark" onClick={() => safely(createChat({ team: true }))}>Start an Auto Mode chat</Button>}>Auto Mode lets a Director plan the task, pick models and reasoning effort, assign specialists, review their work and integrate the result.</EmptyState></section>;
+  if (!chat) return <section className="deylan-chat-view" aria-label="Agents">{header}<EmptyState icon="bot" title="No Dev Mode runs yet" action={<Button icon="spark" onClick={() => safely(createChat({ team: true }))}>Start a Dev Mode chat</Button>}>Dev Mode lets a Director plan the task, pick models and reasoning effort, assign specialists, review their work and integrate the result.</EmptyState></section>;
   const run = chat.orchestration; const running = state.running.includes(chat.id);
   const director = run.agents.find(a => a.id === 'director'); const specialists = run.agents.filter(a => a.id !== 'director');
   return <section className="deylan-chat-view" aria-label="Agents">

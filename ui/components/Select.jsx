@@ -23,16 +23,23 @@ export function Select({ value, options, onChange, ariaLabel, caption, disabled 
   }
   useEffect(() => {
     if (!open) return;
-    popup.current?.focus();
+    popup.current?.focus({ preventScroll: true });
     const outside = e => { if (!popup.current?.contains(e.target) && !trigger.current?.contains(e.target)) close(); };
-    const scroll = e => { if (!popup.current?.contains(e.target)) close(); };
+    // Close when scrolling moves the trigger away; a scroll that leaves it in place (for example one queued just before opening) keeps the list open.
+    const anchor = trigger.current?.getBoundingClientRect();
+    const scroll = e => { if (popup.current?.contains(e.target)) return; const now = trigger.current?.getBoundingClientRect(); if (!anchor || !now || Math.abs(now.top - anchor.top) > 2 || Math.abs(now.left - anchor.left) > 2) close(); };
     const resize = () => close();
     const escape = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); } };
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape, true); window.addEventListener('resize', resize); document.addEventListener('scroll', scroll, true);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true); window.removeEventListener('resize', resize); document.removeEventListener('scroll', scroll, true); };
   }, [open]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  useEffect(() => { if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
+  // Scroll only the option list: scrollIntoView would also scroll the page, which closes the list.
+  useEffect(() => {
+    if (!open) return; const option = document.getElementById(`${id}-${active}`); const list = option?.closest('.choice-options'); if (!list) return;
+    if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
+    else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
+  }, [active, open]);
   function choose(option) { if (!option || option.disabled) return; onChange(option.value); close(true); }
   return <>
     <button ref={trigger} type="button" className={'choice-trigger ' + (compact ? 'compact ' : '') + className} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled}

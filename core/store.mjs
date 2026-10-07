@@ -8,18 +8,20 @@ export const defaultSettings = () => ({
   accountMethods: {}, routing: [], autoFallback: 'openai', maxSteps: 16, maxOutputTokens: 4096,
   modelEfforts: {}, autoMaxCalls: 48, autoMaxAgents: 8, autoMaxRevisions: 2, autoParallel: 3,
   contextChars: 48000, teamBudget: 1, policies: {}, mcp: [], appearance: 'dark', semanticSearch: false, embeddingModel: 'text-embedding-3-small',
+  usageCredits: {}, creditLocked: {},
 });
 export class Store {
   constructor(directory) {
     this.directory = directory;
     this.file = path.join(directory, 'workspace.json');
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    this.data = { version: 1, projects: [], chats: [], settings: defaultSettings() };
+    this.data = { version: 1, projects: [], chats: [], chatCategories: [], settings: defaultSettings() };
     if (fs.existsSync(this.file)) {
       const parsed = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       if (parsed.version !== 1 || !Array.isArray(parsed.projects) || !Array.isArray(parsed.chats)) throw new Error('Workspace data is invalid. The existing file was preserved.');
       this.data = { ...parsed, settings: { ...defaultSettings(), ...parsed.settings } };
     }
+    if (!Array.isArray(this.data.chatCategories)) this.data.chatCategories = [];
     const legacyModes = this.data.chats.some(chat => Object.hasOwn(chat, 'mode'));
     for (const chat of this.data.chats) delete chat.mode;
     if (legacyModes) this.save();
@@ -46,10 +48,23 @@ export class Store {
     const project = { id: newId(), name: name.trim().slice(0, 120), folder: resolved, instructions: '', defaultModel: 'AUTO', defaultEffort: 'default', policies: {}, mcpIds: [], files: [], memory: '', createdAt: Date.now() };
     this.data.projects.push(project); this.save(); return project;
   }
-  addChat(projectId = null) {
+  category(id) {
+    const category = this.data.chatCategories.find(c => c.id === id);
+    if (!category) throw new Error('Category does not exist.');
+    return category;
+  }
+  addCategory(name, projectId = null) {
     if (projectId) this.project(projectId);
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 60) throw new Error('Give the category a name under 60 characters.');
+    if (this.data.chatCategories.filter(c => c.projectId === projectId).length >= 50) throw new Error('A sidebar can have up to 50 categories.');
+    const category = { id: newId(), projectId, name: name.trim(), collapsed: false, createdAt: Date.now() };
+    this.data.chatCategories.push(category); this.save(); return category;
+  }
+  addChat(projectId = null, categoryId = null) {
+    if (projectId) this.project(projectId);
+    if (categoryId && this.category(categoryId).projectId !== projectId) throw new Error('That category belongs to another sidebar.');
     const model = projectId ? this.project(projectId).defaultModel : 'AUTO';
-    const chat = { id: newId(), projectId, title: 'New chat', messages: [], model, effort: projectId ? this.project(projectId).defaultEffort || 'default' : this.data.settings.modelEfforts[model] || 'default', team: false, summary: '', summarizedCount: 0, createdAt: Date.now(), updatedAt: Date.now() };
+    const chat = { id: newId(), projectId, title: 'New chat', messages: [], model, effort: projectId ? this.project(projectId).defaultEffort || 'default' : this.data.settings.modelEfforts[model] || 'default', team: false, categoryId: categoryId || null, summary: '', summarizedCount: 0, createdAt: Date.now(), updatedAt: Date.now() };
     this.data.chats.unshift(chat); this.save(); return chat;
   }
   rememberFile(projectId, file) {

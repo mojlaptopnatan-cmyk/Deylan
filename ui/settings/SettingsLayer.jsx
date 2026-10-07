@@ -15,7 +15,7 @@ import { AdvancedSection } from './AdvancedSection.jsx';
 
 const GROUPS = [
   ['User settings', [['Accounts', AccountsSection]]],
-  ['App settings', [['Appearance', AppearanceSection], ['Themes', ThemesSection], ['Models', ModelsSection], ['Auto Mode', AutoModeSection], ['Permissions', PermissionsSection], ['Connections', ConnectionsSection], ['Projects', ProjectsSection]]],
+  ['App settings', [['Appearance', AppearanceSection], ['Themes', ThemesSection], ['Models', ModelsSection], ['Dev Mode', AutoModeSection], ['Permissions', PermissionsSection], ['Connections', ConnectionsSection], ['Projects', ProjectsSection]]],
   ['Advanced', [['Advanced', AdvancedSection]]],
 ];
 const SECTIONS = Object.fromEntries(GROUPS.flatMap(([, items]) => items));

@@ -104,6 +104,23 @@ MCP secrets are encrypted and excluded from events/model tool descriptions. Loca
 servers do not inherit provider API keys from the app environment. Tool aliases
 remain stable when a server reorders its tool list.
 
+## Models, Auto and Dev Mode
+
+With **Auto** selected, Deylan rates each message locally (length, code, and
+words that signal complex, design or analysis work) and picks a connected model
+and reasoning effort for it: quick replies go to fast models at low effort, hard
+multi-file work to the strongest models at high effort. **Dev Mode** in the
+composer runs the Director and specialist agents instead. Models that bill usage
+credits, such as Fable, are locked in every model menu and skipped by Auto and
+Dev Mode until you turn on usage credits for that provider in Settings → Models.
+If a provider refuses a model for missing credits, Deylan locks that model too,
+and Auto retries the message on the next best model.
+
+Chats can be grouped into collapsible categories in the Home and project
+sidebars. Create one from the layers button next to **Chats** or from the
+project menu, then drag chats onto it or use **Move to category** in a chat's
+menu.
+
 ## Appearance and themes
 
 Deylan uses a chat-app style desktop layout: projects in the left rail, chats and
@@ -144,7 +161,7 @@ npm run check
 npm run dist:portable -- --config.compression=normal
 ```
 
-79 backend tests and the real React/AppService fixture harness verify approvals,
+83 backend tests and the real React/AppService fixture harness verify approvals,
 accounts, models/effort, Auto scopes, transport/session/auth behavior, discovery,
 secure storage, health gating, Studio targeting and upstream setup/repair, and theme import, translation, network limits and recovery. Native
 dialogs, provider replies and app-side health responses use controlled fixtures.

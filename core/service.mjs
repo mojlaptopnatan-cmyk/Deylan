@@ -10,7 +10,7 @@ import { Servers } from './servers.mjs';
 import { Agent } from './agent.mjs';
 import { Subscriptions } from './subscriptions.mjs';
 import { SemanticSearch } from './semantic.mjs';
-import { validateEffort, normalizeModel } from './models.mjs';
+import { validateEffort, normalizeModel, listModels, modelLock } from './models.mjs';
 import { publicChat } from './orchestrator.mjs';
 import { ThemeManager } from './themes.mjs';
 
@@ -60,7 +60,8 @@ export class AppService extends EventEmitter {
   state() {
     return { ...structuredClone(this.store.data), chats: this.store.data.chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(),
       connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
-      autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState() };
+      autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState(),
+      modelLocks: Object.fromEntries(listModels(this.store.data.settings, this.providers.accounts()).filter(m => m.locked).map(m => [m.selection, m.locked])) };
   }
   async rpc(method, params = {}) {
     if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Invalid request.');
@@ -86,19 +87,39 @@ export class AppService extends EventEmitter {
         this.store.project(p.id);
         if (this.store.data.chats.some(c => c.projectId === p.id && this.agent.runs.has(c.id))) throw new Error('Stop this project’s active tasks first.');
         this.store.data.projects = this.store.data.projects.filter(x => x.id !== p.id);
-        for (const chat of this.store.data.chats) if (chat.projectId === p.id) chat.projectId = null;
+        for (const chat of this.store.data.chats) if (chat.projectId === p.id) { chat.projectId = null; chat.categoryId = null; }
+        this.store.data.chatCategories = this.store.data.chatCategories.filter(c => c.projectId !== p.id);
         this.index.indexes.delete(p.id); this.store.save(); return { removed: true };
       }
-      case 'createChat': return this.store.addChat(p.projectId || null);
+      case 'createChat': return this.store.addChat(p.projectId || null, p.categoryId || null);
+      case 'createCategory': return this.store.addCategory(p.name, p.projectId || null);
+      case 'updateCategory': {
+        const category = this.store.category(p.id);
+        if (p.name !== undefined) { if (typeof p.name !== 'string' || !p.name.trim() || p.name.trim().length > 60) throw new Error('Give the category a name under 60 characters.'); category.name = p.name.trim(); }
+        if (p.collapsed !== undefined) { if (typeof p.collapsed !== 'boolean') throw new Error('Invalid category setting.'); category.collapsed = p.collapsed; }
+        if (p.position !== undefined) {
+          const siblings = this.store.data.chatCategories.filter(c => c.projectId === category.projectId);
+          if (!Number.isInteger(p.position) || p.position < 0 || p.position >= siblings.length) throw new Error('Invalid category position.');
+          const others = this.store.data.chatCategories.filter(c => c !== category); const anchor = siblings.filter(c => c !== category)[p.position];
+          others.splice(anchor ? others.indexOf(anchor) : others.length, 0, category); this.store.data.chatCategories = others;
+        }
+        this.store.save(); return category;
+      }
+      case 'removeCategory': {
+        this.store.category(p.id);
+        for (const chat of this.store.data.chats) if (chat.categoryId === p.id) chat.categoryId = null;
+        this.store.data.chatCategories = this.store.data.chatCategories.filter(c => c.id !== p.id); this.store.save(); return { removed: true };
+      }
       case 'updateChat': {
         if (p.mode !== undefined) throw new Error('Deylan has one unified assistant; mode switching is no longer supported.');
-        const chat = this.store.chat(p.id); if (this.agent.runs.has(p.id)) throw new Error('Stop the task before changing chat settings.');
-        if (p.model !== undefined) validateModel(p.model);
+        const chat = this.store.chat(p.id); if (this.agent.runs.has(p.id) && (p.model !== undefined || p.effort !== undefined || p.team !== undefined)) throw new Error('Stop the task before changing chat settings.');
+        if (p.model !== undefined) { validateModel(p.model); const lock = modelLock(this.store.data.settings, p.model); if (lock) throw new Error(lock); }
         if (p.effort !== undefined) validateEffort(this.store.data.settings, p.model ?? chat.model, p.effort);
         if (p.model !== undefined) { validateModel(p.model); chat.model = p.model; chat.effort = this.store.data.settings.modelEfforts[p.model] || 'default'; if (p.model !== 'AUTO') chat.team = false; }
         if (p.effort !== undefined) chat.effort = validateEffort(this.store.data.settings, chat.model, p.effort);
         if (p.team !== undefined) { if (typeof p.team !== 'boolean') throw new Error('Invalid team mode.'); chat.team = p.team; }
         if (p.title !== undefined) { if (typeof p.title !== 'string' || !p.title.trim() || p.title.length > 120) throw new Error('Invalid title.'); chat.title = p.title; }
+        if (p.categoryId !== undefined) { if (p.categoryId !== null && this.store.category(p.categoryId).projectId !== chat.projectId) throw new Error('That category belongs to another sidebar.'); chat.categoryId = p.categoryId; }
         this.store.save(); return publicChat(chat);
       }
       case 'removeChat': { if (this.agent.runs.has(p.id)) throw new Error('Stop the task before deleting the chat.'); this.store.chat(p.id); this.store.data.chats = this.store.data.chats.filter(c => c.id !== p.id); this.store.save(); return { removed: true }; }
@@ -143,6 +164,15 @@ export class AppService extends EventEmitter {
         }
         if (p.models !== undefined) {
           for (const provider of ['openai', 'anthropic']) if (p.models[provider] !== undefined) { if (typeof p.models[provider] !== 'string' || p.models[provider].length > 200) throw new Error('Invalid model ID.'); settings.models[provider] = p.models[provider]; }
+        }
+        if (p.usageCredits !== undefined) {
+          if (!p.usageCredits || typeof p.usageCredits !== 'object' || Array.isArray(p.usageCredits)) throw new Error('Invalid usage credit setting.');
+          for (const [provider, enabled] of Object.entries(p.usageCredits)) {
+            checkProvider(provider); if (typeof enabled !== 'boolean') throw new Error('Invalid usage credit setting.');
+            settings.usageCredits = { ...settings.usageCredits, [provider]: enabled };
+            // Saying the plan has credits also clears models locked after a refusal.
+            if (enabled) settings.creditLocked = Object.fromEntries(Object.entries(settings.creditLocked || {}).filter(([selection]) => !selection.startsWith(provider + ':')));
+          }
         }
         if (p.autoFallback !== undefined) { checkProvider(p.autoFallback); settings.autoFallback = p.autoFallback; }
         if (p.routing !== undefined) { if (!Array.isArray(p.routing) || p.routing.length > 30 || p.routing.some(r => typeof r.keywords !== 'string' || r.keywords.length > 500 || !['openai', 'anthropic'].includes(r.provider))) throw new Error('Invalid routing rules.'); settings.routing = p.routing.map(({ keywords, provider }) => ({ keywords, provider })); }

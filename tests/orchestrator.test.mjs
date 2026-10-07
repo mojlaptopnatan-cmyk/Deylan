@@ -16,7 +16,7 @@ async function setup(t) {
   s.vault.set('openai', 'test-key-openai'); s.vault.set('anthropic', 'test-key-claude');
   s.store.data.settings.modelCatalog = { openai: [normalizeModel('openai', { id: 'boss', supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'], capabilities: { coding: 8, reasoning: 10, design: 7, speed: 4, tools: true } }), normalizeModel('openai', { id: 'coder', supportedReasoningEfforts: ['low', 'high'], capabilities: { coding: 10, reasoning: 8, design: 5, speed: 8, tools: true } })], anthropic: [normalizeModel('anthropic', { id: 'designer', supportedEffortLevels: ['low', 'medium', 'high'], capabilities: { coding: 6, reasoning: 7, design: 10, speed: 9, tools: true } })] };
   s.store.data.settings.models = { openai: 'boss', anthropic: 'designer' };
-  const project = s.store.project(f.project.id); project.policies.read_project = 'allow'; const chat = s.store.addChat(project.id);
+  const project = s.store.project(f.project.id); project.policies.read_project = 'allow'; const chat = s.store.addChat(project.id); chat.team = true; // Dev Mode
   return { ...f, s, project, chat };
 }
 test('capabilities preserve provider effort restrictions, unknown support and workload ranking without model-name branches', () => {
@@ -136,4 +136,27 @@ test('director can split a failed task into bounded independent child tasks befo
 });
 test('a specialist cannot execute an unassigned tool when approve everything is on',async t=>{
  const{s,chat,folder}=await setup(t);s.permissions.setAutoApprove(true);s.providers.complete=async o=>{const p=phase(o.system);if(p==='PLAN')return json(plan([task('reader',[],{toolNames:['read_file']})]));if(p==='REVIEW'||p==='FINAL_REVIEW')return json({passed:true,issues:[]});if(p==='INTEGRATION')return json({text:'Unavailable write rejected.'});assert.deepEqual(o.tools.map(t=>t.name),['read_file']);if(o.messages.at(-1).role==='tool'){assert.match(o.messages.at(-1).result.error,/not available/);return{text:'Write rejected',calls:[]};}return{text:'',calls:[{id:'unassigned',name:'write_file',args:{path:'unassigned.txt',content:'no'}}]};};await s.agent.send(chat.id,'Inspect the project');await assert.rejects(fs.stat(path.join(folder,'unassigned.txt')),/ENOENT/);assert.equal(s.permissions.pending.size,0);
+});
+
+test('Auto without Dev Mode answers with one model chosen for the prompt, skipping models that need credits', async t => {
+  const { s, chat } = await setup(t); chat.team = false;
+  s.store.data.settings.modelCatalog.anthropic.push(normalizeModel('anthropic', { id: 'claude-fable-5-1', capabilities: { coding: 10, reasoning: 10, design: 10, speed: 9, relativeCost: 1, tools: true } }));
+  const seen = [];
+  s.providers.complete = async o => { seen.push(o); assert.doesNotMatch(o.system, /MYAI_DIRECTOR/); return { text: 'Direct answer', calls: [] }; };
+  await s.agent.send(chat.id, 'hi');
+  await s.agent.send(chat.id, 'Refactor the inventory architecture across multiple files, migrate the DataStore schema and debug the race condition. Explain the trade-offs.');
+  assert.equal(seen.length, 2); assert.equal(chat.orchestration, undefined);
+  assert.ok(seen.every(o => o.model !== 'claude-fable-5-1'), 'credit-billed model was chosen');
+  assert.equal(seen[0].effort, 'low'); assert.ok(['high', 'xhigh'].includes(seen[1].effort), seen[1].effort);
+});
+test('a model refused for missing credits is locked and Auto moves to the next model', async t => {
+  const { s, chat } = await setup(t); chat.team = false; const models = [];
+  s.providers.complete = async o => { models.push(o.model); if (models.length === 1) throw new Error('You have run out of usage credits for this model.'); return { text: 'Answered', calls: [] }; };
+  await s.agent.send(chat.id, 'Explain how stamina regen should work');
+  assert.equal(models.length, 2); assert.notEqual(models[0], models[1]); assert.equal(chat.messages.at(-1).text, 'Answered');
+  const locked = Object.keys(s.store.data.settings.creditLocked);
+  assert.equal(locked.length, 1);
+  assert.match(s.state().settings && (await s.rpc('updateChat', { id: chat.id, model: locked[0] }).catch(e => e.message)), /usage credits/);
+  await s.rpc('updateSettings', { usageCredits: { [locked[0].split(':')[0]]: true } });
+  assert.equal((await s.rpc('updateChat', { id: chat.id, model: locked[0] })).model, locked[0]);
 });

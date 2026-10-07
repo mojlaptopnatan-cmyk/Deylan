@@ -1,6 +1,6 @@
 import { compactConversation } from './context.mjs';
 import { newId } from './store.mjs';
-import { modelInfo, validateEffort, availableModels, rankModels, chooseEffort } from './models.mjs';
+import { modelInfo, validateEffort, availableModels, rankModels, chooseEffort, assessPrompt, modelLock, isCreditError } from './models.mjs';
 import { Orchestrator, publicChat, ActionQueue } from './orchestrator.mjs';
 
 export function routeModel(selection, text, settings, accounts) {
@@ -10,7 +10,7 @@ export function routeModel(selection, text, settings, accounts) {
     if (!accounts[provider]) throw new Error(`Connect ${provider} in Accounts first.`);
     return { provider, model, reason: 'Selected model' };
   }
-  throw new Error('Auto is executed by the director orchestrator, not the manual model router.');
+  throw new Error('Auto picks a model for each prompt; it is not a manual route.');
 }
 export class Agent {
   constructor({ store, providers, vault, tools, permissions, index, semantic, emit }) { Object.assign(this, { store, providers, vault, tools, permissions, index, semantic, emit }); this.runs = new Map(); this.actionQueue = new ActionQueue(); }
@@ -25,17 +25,46 @@ export class Agent {
     let result;
     try {
       const accounts = this.providers.accounts ? this.providers.accounts() : this.vault.status();
+      // Dev Mode runs the Director and specialists; otherwise one assistant answers,
+      // on the selected model or, with Auto, on a model picked for this prompt.
+      const team = Boolean(chat.team);
       const auto = chat.model === 'AUTO';
-      const automatic = auto && rankModels(availableModels(settings, accounts), { difficulty: 5, skills: { reasoning: 3, coding: 1 }, vision: images.length > 0 })[0];
-      const chosen = auto ? automatic && { ...automatic, effort: chooseEffort(automatic, 5), reason: 'Auto director' } : { ...routeModel(chat.model, text, settings, accounts), ...modelInfo(settings, chat.model), effort: validateEffort(settings, chat.model, chat.effort || settings.modelEfforts?.[chat.model] || 'default') };
-      if (!chosen) throw new Error('Sign in to an account and choose an available model before using Auto.');
-      if (chosen.effort === 'thinking' && settings.maxOutputTokens < 1025) throw new Error('Thinking requires an output token limit of at least 1,025.');
+      const assessment = auto && !team ? assessPrompt(text, { images: images.length, turns: chat.messages.filter(m => m.role === 'user').length }) : null;
+      const pick = exclude => {
+        if (team) { const lead = rankModels(availableModels(settings, accounts), { difficulty: 5, skills: { reasoning: 3, coding: 1 }, vision: images.length > 0 })[0]; return lead && { ...lead, effort: chooseEffort(lead, 5), reason: 'Dev Mode director' }; }
+        if (auto) {
+          const ranked = rankModels(availableModels(settings, accounts).filter(m => !exclude.has(m.selection)), { difficulty: assessment.difficulty, skills: assessment.skills, vision: images.length > 0, tools: Boolean(project) })[0];
+          return ranked && { ...ranked, effort: chooseEffort(ranked, assessment.difficulty), reason: `Auto · ${assessment.label}` };
+        }
+        const lock = modelLock(settings, chat.model); if (lock) throw new Error(`${chat.model.split(':').slice(1).join(':')}: ${lock}`);
+        return { ...routeModel(chat.model, text, settings, accounts), ...modelInfo(settings, chat.model), effort: validateEffort(settings, chat.model, chat.effort || settings.modelEfforts?.[chat.model] || 'default') };
+      };
+      let chosen = pick(new Set());
+      if (!chosen) throw new Error(auto || team ? 'Sign in to an account and make sure at least one model is available before using Auto.' : 'Select an available model.');
       chat.messages.push({ id: newId(), role: 'user', text: this.vault.redact(text), images, at: Date.now() });
       if (chat.title === 'New chat') chat.title = text.slice(0, 60);
       chat.updatedAt = Date.now(); this.store.save();
       this.emit({ type: 'run-start', chatId, ...chosen }); this.changed(chat);
       const context = await this.prepare(chat, project, controller.signal);
-      result = auto ? await new Orchestrator(this).run(chat, project, context, controller.signal) : await this.execute(chat, project, chosen, context, controller.signal);
+      if (team) result = await new Orchestrator(this).run(chat, project, context, controller.signal);
+      else {
+        const tried = new Set();
+        for (;;) {
+          const before = chat.messages.length;
+          try { result = await this.execute(chat, project, chosen, context, controller.signal); break; }
+          catch (error) {
+            if (controller.signal.aborted || !isCreditError(error.message)) throw error;
+            // The account has no credits for this model: lock it so neither the menu nor Auto offers it again.
+            const selection = chosen.selection || `${chosen.provider}:${chosen.model}`;
+            settings.creditLocked = { ...settings.creditLocked, [selection]: { at: Date.now() } }; this.store.save(); this.emit({ type: 'settings-updated' });
+            tried.add(selection);
+            const next = auto && chat.messages.length === before ? pick(tried) : null;
+            if (!next) throw new Error(`${chosen.model} needs usage credits your account doesn't have, so Deylan locked it.${auto ? '' : ' Pick another model.'}`);
+            this.emit({ type: 'activity', chatId, text: `${chosen.model} needs usage credits; switching to ${next.model}` });
+            chosen = next; this.emit({ type: 'run-start', chatId, ...chosen });
+          }
+        }
+      }
     } catch (error) {
       const pending = new Map();
       for (const message of chat.messages) {

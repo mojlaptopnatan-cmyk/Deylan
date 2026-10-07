@@ -127,12 +127,13 @@ try {
   service.store.data.settings.modelCatalog.openai = originalCatalog; service.emitEvent({ type: 'accounts-updated' });
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.getByRole('button', { name: /^New chat/ }).click();
+  await page.getByRole('button', { name: 'Dev Mode', exact: true }).click();
   await page.getByLabel('Message', { exact: true }).fill('Explain the inventory system.'); await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await page.getByText(/This is a mocked provider reply/).waitFor();
-  await page.getByRole('region', { name: 'Auto team progress' }).waitFor();
+  await page.getByRole('region', { name: 'Dev Mode progress' }).waitFor();
   assert.equal(service.store.data.chats[0].orchestration.complete, true);
-  assert.equal(await page.getByRole('region', { name: 'Auto team progress' }).getByText('Programming', { exact: true }).count(), 1);
-  await page.getByRole('region', { name: 'Auto team progress' }).screenshot({ path: path.resolve('../Deylan-Auto-Team.png') });
+  assert.equal(await page.getByRole('region', { name: 'Dev Mode progress' }).getByText('Programming', { exact: true }).count(), 1);
+  await page.getByRole('region', { name: 'Dev Mode progress' }).screenshot({ path: path.resolve('../Deylan-Auto-Team.png') });
   assert.equal(await page.getByRole('button', { name: 'Chat', exact: true }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Agent', exact: true }).count(), 0);
   await page.getByLabel('Message', { exact: true }).fill('Create denied file'); await page.getByRole('button', { name: 'Send message', exact: true }).click();
@@ -200,5 +201,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Auto team progress and completion; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; theme import, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; theme import, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

@@ -6,14 +6,14 @@ import { providerLabel } from '../lib/api.js';
 export function ModelSelect({ state, value, onChange, disabled, placement, compact, ariaLabel = 'AI model' }) {
   const models = Object.entries(state.settings.modelCatalog).flatMap(([provider, list]) => list.map(m => ({ provider, ...m })));
   if (value && value !== 'AUTO' && !models.some(m => `${m.provider}:${m.id}` === value)) { const [provider, ...rest] = value.split(':'); models.push({ provider, id: rest.join(':'), label: rest.join(':') }); }
-  const options = [{ value: 'AUTO', label: 'Auto', description: 'Director picks models and effort per task' }, ...models.map(m => ({ value: `${m.provider}:${m.id}`, label: m.label, group: providerLabel(m.provider), disabled: !state.accounts[m.provider], description: !state.accounts[m.provider] ? 'Sign in to use this model' : undefined }))];
+  const options = [{ value: 'AUTO', label: 'Auto', description: 'Picks a model and effort for each message' }, ...models.map(m => ({ value: `${m.provider}:${m.id}`, label: m.label, group: providerLabel(m.provider), disabled: !state.accounts[m.provider] || Boolean(state.modelLocks?.[`${m.provider}:${m.id}`]), description: !state.accounts[m.provider] ? 'Sign in to use this model' : state.modelLocks?.[`${m.provider}:${m.id}`] }))];
   return <Select ariaLabel={ariaLabel} caption="Choose a model" value={value} options={options} onChange={onChange} disabled={disabled} placement={placement} compact={compact} icon={compact ? (value === 'AUTO' ? 'spark' : 'brain') : undefined}/>;
 }
 
 /** Reasoning effort for a concrete model; Auto chooses effort per specialist. */
 export function EffortSelect({ state, selection, value = 'default', onChange, compact = false, placement = 'below', disabled = false, ariaLabel = 'Reasoning effort', autoHint }) {
   const capabilities = modelInfo(state.settings, selection)?.capabilities;
-  if (selection === 'AUTO') return autoHint ?? <p className="subtext">Auto selects effort for each specialist.</p>;
+  if (selection === 'AUTO') return autoHint ?? <p className="subtext">Auto picks the effort for each message.</p>;
   if (!capabilities?.supportedEfforts.length) return null;
   const options = [{ value: 'default', label: 'Default', description: 'Use the model’s own default' }, ...capabilities.supportedEfforts.map(e => ({ value: e, label: EFFORT_LABELS[e] || e }))];
   return <Select value={value} options={options} onChange={onChange} ariaLabel={ariaLabel} compact={compact} placement={placement} disabled={disabled} icon={compact ? 'sliders' : undefined}/>;

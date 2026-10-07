@@ -48,14 +48,14 @@ function ChatMessage({ message: m, start, copy }) {
   </article>;
 }
 
-/** Inline Auto Mode run: Director first, then specialists, compact and expandable. */
+/** Inline Dev Mode run: Director first, then specialists, compact and expandable. */
 export function TeamRun({ run }) {
   const [expanded, setExpanded] = useState(true);
   const director = run.agents.find(a => a.id === 'director'); const specialists = run.agents.filter(a => a.id !== 'director');
   const done = specialists.filter(a => a.status === 'Complete').length;
-  return <section className="deylan-team-run" data-deylan-region="agent-run" aria-label="Auto team progress">
+  return <section className="deylan-team-run" data-deylan-region="agent-run" aria-label="Dev Mode progress">
     <button type="button" className="team-heading" aria-expanded={expanded} onClick={() => setExpanded(x => !x)}>
-      <Icon name="spark" size={16}/><strong>Auto Mode</strong><span className={'status-text ' + agentPresence(run.status)}>{run.status}</span>
+      <Icon name="spark" size={16}/><strong>Dev Mode</strong><span className={'status-text ' + agentPresence(run.status)}>{run.status}</span>
       <span className="meta"><span>{done}/{specialists.length} specialists</span><span>{run.calls}/{run.maxCalls} calls</span></span><Icon name="chevron" size={16}/>
     </button>
     {expanded && <>

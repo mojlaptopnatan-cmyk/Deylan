@@ -7,16 +7,16 @@ list for agents. It uses Deylan's own branding and icons.
 ## Analysis that shaped the redesign
 
 The 0.4 renderer was one large `ui/App.jsx` with a single stylesheet and
-hardcoded colors. Navigation between projects, chats, Auto Mode runs and
+hardcoded colors. Navigation between projects, chats, Dev Mode runs and
 connections was spread across modal panels, and agent status was only visible
 inside a run. The redesign keeps every service call and feature and changes how
 they are presented:
 
 - Projects are app-rail entries; chats, integrations and project MCP live in
   the project's sidebar.
-- Auto Mode runs have their own Agents area, and every chat shows its agents in
+- Dev Mode runs have their own Agents area, and every chat shows its agents in
   the member list, with the Director visually distinct.
-- Model, effort, Auto Mode and Auto Approve sit in the composer toolbar.
+- Model, effort, Dev Mode and Auto Approve sit in the composer toolbar.
 - Settings is a full-screen layer with grouped navigation, including Themes.
 
 ## Structure

@@ -36,7 +36,7 @@ export function AppRail() {
       {state.projects.map(project => <ProjectRailItem key={project.id} project={project}/>)}
       <RailItem label="New project" icon="plus" className="tool" onClick={openNewProject} region="new-project"/>
       <div className="rail-separator" aria-hidden="true"/>
-      <RailItem label="Agents" detail={runs ? `${runs} Auto Mode run${runs > 1 ? 's' : ''} working` : 'Director and specialist runs'} icon="bot" selected={nav.area === 'agents'} unread={runs > 0} badge={runs || undefined} badgeTone="working" onClick={() => navigate({ area: 'agents' })} region="agents"/>
+      <RailItem label="Agents" detail={runs ? `${runs} Dev Mode run${runs > 1 ? 's' : ''} working` : 'Director and specialist runs'} icon="bot" selected={nav.area === 'agents'} unread={runs > 0} badge={runs || undefined} badgeTone="working" onClick={() => navigate({ area: 'agents' })} region="agents"/>
       <RailItem label="MCP & integrations" detail="Roblox Studio, Blender and MCP servers" icon="plug" selected={nav.area === 'connections'} badge={connectionIssues || undefined} badgeTone="warning" onClick={() => navigate({ area: 'connections' })} region="connections"/>
     </ScrollArea>
     <div className="rail-bottom">

@@ -39,7 +39,7 @@ function FloatingMenu({ menu, close }) {
     const size = ref.current.getBoundingClientRect();
     const placed = placeFloating(menu.rect, size, { side: menu.side, align: menu.align, offset: menu.rect.width ? 6 : 2 });
     setStyle({ left: placed.left, top: placed.top });
-    ref.current.focus();
+    ref.current.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     const outside = event => { if (!ref.current?.contains(event.target)) close(); };
