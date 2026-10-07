@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
+import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient } from './playtest.mjs';
 
 const s = description => ({ type: 'string', description });
 const n = description => ({ type: 'number', description });
@@ -50,6 +51,8 @@ export class Tools {
   }
   definitions(project) {
     const tools = BUILTIN_TOOLS.map(({ category, ...t }) => t);
+    // The playtest loop is offered while Roblox Studio is connected.
+    const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) tools.push(PLAYTEST_TOOL);
     this.routes = new Map();
     for(const[id,client]of this.mcp){
       if(!(project?.mcpIds?.includes(id)||client.config.enabledGlobally)||client.status!=='connected'||client.healthReady===false)continue;
@@ -62,7 +65,7 @@ export class Tools {
     }
     return this.vault?.publicValue?this.vault.publicValue(tools):tools;
   }
-  isReadOnly(name) {const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  isReadOnly(name) {if(name==='roblox_playtest')return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -91,6 +94,15 @@ export class Tools {
       const{client,tool}=route,input={...args};
       if(client.config.integration==='roblox'&&tool.name!=='list_roblox_studios'&&tool.inputSchema?.properties?.studio_id){if(input.studio_id!==undefined&&input.studio_id!==client.config.studioId)throw new Error('This tool targets a different Studio window. Select it in Connections first.');input.studio_id=client.config.studioId;}
       validateArguments(input,tool.inputSchema||{type:'object'});await this.permissions.request(project?.id,'external_tool',{server:client.config.name,tool:tool.name,arguments:input},signal);return client.call(tool.name,input,signal);
+    }
+    if (name === PLAYTEST_TOOL.name) {
+      validateArguments(args, PLAYTEST_TOOL.schema);
+      const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+      this.playtests ||= new WeakMap(); const round = (signal && this.playtests.get(signal) || 0) + 1;
+      if (round > PLAYTEST_ROUNDS) throw new Error(`The playtest limit (${PLAYTEST_ROUNDS} per task) is reached. Report the remaining errors to the user.`);
+      await this.permissions.request(project?.id, 'external_tool', { server: client.config.name, tool: 'Playtest in Roblox Studio', arguments: { mode: args.mode || 'start_play', seconds: args.seconds || 10, ...(args.check ? { check: args.check } : {}) }, round: `${round} of ${PLAYTEST_ROUNDS}` }, signal);
+      if (signal) this.playtests.set(signal, round);
+      return playtest(client, args, { signal, round });
     }
     const definition = BUILTIN_TOOLS.find(t => t.name === name); if (!definition) throw new Error('Unknown tool.');
     validateArguments(args, definition.schema);
