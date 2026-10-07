@@ -3,6 +3,7 @@ import { newId } from './store.mjs';
 import { PROVIDERS } from './vault.mjs';
 import { usageTokens, estimateTokens } from './streaming.mjs';
 import { recordUsage } from './usage.mjs';
+import { learnedBias, needsJudge, judgeModel, judgePrompt, recordAutoFeedback } from './auto.mjs';
 import { modelInfo, validateEffort, availableModels, rankModels, chooseEffort, assessPrompt, modelLock, isCreditError } from './models.mjs';
 import { Orchestrator, publicChat, ActionQueue } from './orchestrator.mjs';
 
@@ -43,12 +44,12 @@ export class Agent {
       const selection = override || chat.model;
       const team = Boolean(chat.team) && !override;
       const auto = selection === 'AUTO';
-      const assessment = auto && !team ? assessPrompt(text, { images: images.length, turns: chat.messages.filter(m => m.role === 'user').length }) : null;
+      let assessment = auto && !team ? assessPrompt(text, { images: images.length, turns: chat.messages.filter(m => m.role === 'user').length }) : null;
       const pick = exclude => {
         if (team) { const lead = rankModels(availableModels(settings, accounts), { difficulty: 5, skills: { reasoning: 3, coding: 1 }, vision: images.length > 0 })[0]; return lead && { ...lead, effort: chooseEffort(lead, 5), reason: 'Dev Mode director' }; }
         if (auto) {
-          const ranked = rankModels(availableModels(settings, accounts).filter(m => !exclude.has(m.selection)), { difficulty: assessment.difficulty, skills: assessment.skills, vision: images.length > 0, tools: Boolean(project) })[0];
-          return ranked && { ...ranked, effort: chooseEffort(ranked, assessment.difficulty), reason: `Auto · ${assessment.label}` };
+          const ranked = rankModels(availableModels(settings, accounts).filter(m => !exclude.has(m.selection)), { difficulty: assessment.difficulty, skills: assessment.skills, vision: images.length > 0, tools: Boolean(project), bias: selection => learnedBias(settings, assessment.difficulty, selection) })[0];
+          return ranked && { ...ranked, effort: chooseEffort(ranked, assessment.difficulty), reason: `Auto · ${assessment.label}`, auto: { difficulty: assessment.difficulty } };
         }
         const lock = modelLock(settings, selection); if (lock) throw new Error(`${selection.split(':').slice(1).join(':')}: ${lock}`);
         const effort = override ? settings.modelEfforts?.[selection] || 'default' : chat.effort || settings.modelEfforts?.[selection] || 'default';
@@ -56,10 +57,31 @@ export class Agent {
       };
       let chosen = pick(new Set());
       if (!chosen) throw new Error(auto || team ? 'Sign in to an account and make sure at least one model is available before using Auto.' : 'Select an available model.');
-      if (!resume) chat.messages.push({ id: newId(), role: 'user', text: this.vault.redact(text), images, at: Date.now() });
+      if (!resume) {
+        // Carrying on after an Auto answer means it was good enough.
+        const previous = chat.messages.findLast(m => m.role === 'assistant');
+        if (auto && previous?.auto) recordAutoFeedback(settings, { difficulty: previous.auto.difficulty, selection: `${previous.provider}:${previous.model}` }, 'accepted');
+        chat.messages.push({ id: newId(), role: 'user', text: this.vault.redact(text), images, at: Date.now() });
+      }
       if (chat.title === 'New chat') chat.title = text.slice(0, 60);
       chat.updatedAt = Date.now(); this.store.save();
       this.emit({ type: 'run-start', chatId, ...chosen }); this.changed(chat);
+      // A borderline prompt gets a quick second opinion from the cheapest model.
+      if (auto && !team && settings.autoJudge !== false && needsJudge(text, assessment)) {
+        const candidates = availableModels(settings, accounts); const judge = candidates.length > 1 && judgeModel(candidates);
+        if (judge) {
+          this.emit({ type: 'activity', chatId, text: `Auto is sizing up the request · ${judge.model}` });
+          const opinion = await judgePrompt(this.providers, judge, text, { signal: controller.signal });
+          if (opinion) {
+            const used = usageTokens(opinion.usage); if (used) this.recordUsage(chatId, judge, used);
+            const difficulty = Math.max(1, Math.min(5, opinion.difficulty + (images.length && opinion.difficulty < 5 ? 1 : 0)));
+            assessment = { ...assessment, difficulty, skills: { coding: Math.max(assessment.skills.coding, opinion.skills.coding), reasoning: Math.max(1, opinion.skills.reasoning), design: Math.max(assessment.skills.design, opinion.skills.design) }, label: ['Quick reply', 'Simple task', 'Standard task', 'Complex task', 'Hard task'][difficulty - 1], judged: true };
+            const better = pick(new Set());
+            if (better && (better.selection !== chosen.selection || better.effort !== chosen.effort)) { chosen = better; this.emit({ type: 'run-start', chatId, ...chosen }); }
+            else if (better) chosen = better;
+          }
+        }
+      }
       const context = await this.prepare(chat, project, controller.signal);
       if (team) result = await new Orchestrator(this).run(chat, project, context, controller.signal);
       else {
@@ -158,7 +180,7 @@ export class Agent {
       this.recordUsage(chat.id, chosen, used);
       this.emit({ type: 'stream', chatId: chat.id, actor: options.actor || null, text: '', usage: { ...totals, live: false } });
       signal.throwIfAborted();
-      const assistant = { id: newId(), role: 'assistant', ...output, text: this.vault.redact(output.text), tokens: used, provider: chosen.provider, model: chosen.model, effort: chosen.effort || 'default', at: Date.now() };
+      const assistant = { id: newId(), role: 'assistant', ...output, text: this.vault.redact(output.text), tokens: used, provider: chosen.provider, model: chosen.model, effort: chosen.effort || 'default', ...(chosen.auto ? { auto: chosen.auto } : {}), at: Date.now() };
       chat.messages.push(assistant); messages.push(assistant); this.store.save(); changed();
       if (output.truncated) { if (options.budget) throw new Error('The specialist response was truncated; the result needs revision.'); chat.messages.push({ id: newId(), role: 'notice', text: 'The provider reached the response limit. Increase output tokens in Advanced settings if needed.', at: Date.now() }); this.store.save(); changed(); }
       if (!output.calls.length) return assistant;

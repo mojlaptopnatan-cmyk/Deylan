@@ -14,6 +14,7 @@ import { SemanticSearch } from './semantic.mjs';
 import { validateEffort, normalizeModel, listModels, modelLock } from './models.mjs';
 import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
+import { recordAutoFeedback } from './auto.mjs';
 import { ThemeManager } from './themes.mjs';
 
 export class AppService extends EventEmitter {
@@ -118,6 +119,10 @@ export class AppService extends EventEmitter {
         const chat = this.store.chat(p.id); if (this.agent.runs.has(p.id) && (p.model !== undefined || p.effort !== undefined || p.team !== undefined)) throw new Error('Stop the task before changing chat settings.');
         if (p.model !== undefined) { validateModel(p.model); const lock = modelLock(this.store.data.settings, p.model); if (lock) throw new Error(lock); }
         if (p.effort !== undefined) validateEffort(this.store.data.settings, p.model ?? chat.model, p.effort);
+        if (p.model !== undefined && chat.model === 'AUTO' && p.model !== 'AUTO') {
+          const last = chat.messages.at(-1);
+          if (last?.role === 'assistant' && last.auto) recordAutoFeedback(this.store.data.settings, { difficulty: last.auto.difficulty, selection: `${last.provider}:${last.model}` }, 'switch');
+        }
         if (p.model !== undefined) { validateModel(p.model); chat.model = p.model; chat.effort = this.store.data.settings.modelEfforts[p.model] || 'default'; if (p.model !== 'AUTO') chat.team = false; }
         if (p.effort !== undefined) chat.effort = validateEffort(this.store.data.settings, chat.model, p.effort);
         if (p.team !== undefined) { if (typeof p.team !== 'boolean') throw new Error('Invalid team mode.'); chat.team = p.team; }
@@ -138,7 +143,11 @@ export class AppService extends EventEmitter {
         let text;
         if (method === 'editMessage') { if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 20000) throw new Error('Enter a message under 20,000 characters.'); text = this.vault.redact(p.text); }
         if (chat.team) throw new Error('Retry and edit are not available in Dev Mode chats.');
-        forkPrompt(chat, promptIndex(chat, p.messageId), { text, meta: p.model ? { requested: p.model } : {} });
+        const index = promptIndex(chat, p.messageId);
+        // Retrying an Auto answer tells Auto that model was a poor fit.
+        const answered = chat.messages.slice(index + 1).find(m => m.role === 'assistant' && m.auto);
+        if (answered) recordAutoFeedback(this.store.data.settings, { difficulty: answered.auto.difficulty, selection: `${answered.provider}:${answered.model}` }, 'retry');
+        forkPrompt(chat, index, { text, meta: p.model ? { requested: p.model } : {} });
         chat.updatedAt = Date.now(); this.store.save(); this.agent.changed(chat);
         this.agent.send(p.chatId, null, [], { resume: true, model: p.model || null }).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
       }
@@ -213,6 +222,8 @@ export class AppService extends EventEmitter {
         if (p.semanticSearch !== undefined) { if (typeof p.semanticSearch !== 'boolean') throw new Error('Invalid semantic search setting.'); if (p.semanticSearch && !this.vault.status().openai) throw new Error('Semantic search needs an optional OpenAI API key; ChatGPT sign-in does not include embeddings.'); settings.semanticSearch = p.semanticSearch; }
         if (p.dailyTokenLimit !== undefined) { if (!Number.isInteger(p.dailyTokenLimit) || p.dailyTokenLimit < 0 || p.dailyTokenLimit > 1e9) throw new Error('Invalid daily token budget.'); settings.dailyTokenLimit = p.dailyTokenLimit; }
         if (p.ollamaAuto !== undefined) { if (typeof p.ollamaAuto !== 'boolean') throw new Error('Invalid local model setting.'); settings.ollama = { ...settings.ollama, auto: p.ollamaAuto }; }
+        if (p.autoJudge !== undefined) { if (typeof p.autoJudge !== 'boolean') throw new Error('Invalid Auto setting.'); settings.autoJudge = p.autoJudge; }
+        if (p.resetAutoLearning === true) settings.autoLearning = {};
         if (p.notifications !== undefined) { if (typeof p.notifications !== 'boolean') throw new Error('Invalid notification setting.'); settings.notifications = p.notifications; }
         if (p.embeddingModel !== undefined) { if (typeof p.embeddingModel !== 'string' || !p.embeddingModel.trim() || p.embeddingModel.length > 200) throw new Error('Invalid embedding model.'); settings.embeddingModel = p.embeddingModel; this.semantic.cache.clear(); }
         this.store.save(); return settings;

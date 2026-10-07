@@ -131,8 +131,9 @@ export function rankModels(models, requirements = {}) {
     const weights = requirements.skills || { reasoning: 1 };
     const skill = ['coding', 'reasoning', 'design'].reduce((sum, name) => sum + r(name) * Math.max(0, Math.min(3, Number(weights[name]) || 0)), 0);
     // Local models are free and private: preferred for quick replies, rarely for hard work.
+    const learned = requirements.bias ? requirements.bias(m.selection) * 1.5 : 0;
     const local = m.provider === 'ollama' ? (difficulty <= 2 ? 6 : -2 * (difficulty - 2)) : 0;
-    return { ...m, score: skill * (difficulty >= 4 ? 2 : 1) + r('speed') * (6 - difficulty) * .35 - r('relativeCost') * (difficulty <= 2 ? .6 : .1) + local };
+    return { ...m, score: skill * (difficulty >= 4 ? 2 : 1) + r('speed') * (6 - difficulty) * .35 - r('relativeCost') * (difficulty <= 2 ? .6 : .1) + local + learned };
   }).sort((a, b) => b.score - a.score || a.selection.localeCompare(b.selection));
 }
 export function chooseEffort(model, difficulty = 3, preferred = 'default') {

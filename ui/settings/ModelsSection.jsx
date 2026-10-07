@@ -31,7 +31,23 @@ export function ModelsSection() {
         </SettingsRow>
       </section>;
     })}
+    <AutoSettings/>
   </>;
+}
+
+/** How Auto picks: second opinions on borderline prompts, and what it learned from retries. */
+function AutoSettings() {
+  const { state, action } = useApp();
+  const learned = Object.keys(state.settings.autoLearning || {}).length;
+  return <section className="settings-group" aria-label="Auto">
+    <div className="group-header"><h3>Auto</h3></div>
+    <SettingsRow title="Second opinion for borderline prompts" description="When Auto is unsure how hard a prompt is, your fastest, cheapest model rates it first (a few seconds, a few hundred tokens).">
+      <Switch label="Second opinion for borderline prompts" checked={state.settings.autoJudge !== false} onChange={on => action('updateSettings', { autoJudge: on }).catch(() => {})}/>
+    </SettingsRow>
+    <SettingsRow title="Learn from retries" description={`Auto avoids models whose answers you retry or switch away from, and favors ones you keep. ${learned ? `It has learned from ${learned} model and difficulty pair${learned === 1 ? '' : 's'}.` : 'Nothing learned yet.'}`}>
+      <Button variant="secondary" size="sm" disabled={!learned} onClick={() => action('updateSettings', { resetAutoLearning: true }, 'Auto starts fresh').catch(() => {})}>Reset</Button>
+    </SettingsRow>
+  </section>;
 }
 
 const AUTO_LIMITS = [['autoMaxCalls', 'Model calls per task', 'Upper bound for Director and specialist requests in one run.', 6, 120], ['autoMaxAgents', 'Specialists per task', 'How many specialists the Director may assign.', 1, 12], ['autoMaxRevisions', 'Revisions per specialist', 'How often the Director may send work back.', 0, 4], ['autoParallel', 'Parallel specialists', 'Independent specialists that run at the same time.', 1, 4]];

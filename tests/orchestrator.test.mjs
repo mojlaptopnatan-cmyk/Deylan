@@ -142,11 +142,13 @@ test('Auto without Dev Mode answers with one model chosen for the prompt, skippi
   const { s, chat } = await setup(t); chat.team = false;
   s.store.data.settings.modelCatalog.anthropic.push(normalizeModel('anthropic', { id: 'claude-fable-5-1', capabilities: { coding: 10, reasoning: 10, design: 10, speed: 9, relativeCost: 1, tools: true } }));
   const seen = [];
-  s.providers.complete = async o => { seen.push(o); assert.doesNotMatch(o.system, /MYAI_DIRECTOR/); return { text: 'Direct answer', calls: [] }; };
+  const judged = [];
+  s.providers.complete = async o => { if (/Rate how demanding/.test(o.system)) { judged.push(o); return { text: 'not json', calls: [] }; } seen.push(o); assert.doesNotMatch(o.system, /MYAI_DIRECTOR/); return { text: 'Direct answer', calls: [] }; };
   await s.agent.send(chat.id, 'hi');
   await s.agent.send(chat.id, 'Refactor the inventory architecture across multiple files, migrate the DataStore schema and debug the race condition. Explain the trade-offs.');
   assert.equal(seen.length, 2); assert.equal(chat.orchestration, undefined);
-  assert.ok(seen.every(o => o.model !== 'claude-fable-5-1'), 'credit-billed model was chosen');
+  assert.ok([...seen, ...judged].every(o => o.model !== 'claude-fable-5-1'), 'credit-billed model was chosen');
+  assert.ok(judged.length <= 1, 'only borderline prompts get a second opinion');
   assert.equal(seen[0].effort, 'low'); assert.ok(['high', 'xhigh'].includes(seen[1].effort), seen[1].effort);
 });
 test('a model refused for missing credits is locked and Auto moves to the next model', async t => {
