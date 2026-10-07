@@ -26,7 +26,7 @@ const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => reque
 export function checkInterface() {
   for (const region of ['app-rail', 'sidebar', 'main', 'composer', 'settings']) {
     const node = document.querySelector(`[data-deylan-region="${region}"]`);
-    if (!node) continue;
+    if (!node || node.closest('[data-deylan-concealed]')) continue;
     const rect = node.getBoundingClientRect(); const style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.15) return `The ${region.replace('-', ' ')} was hidden.`;
     if (rect.width < 24 || rect.height < 24) return `The ${region.replace('-', ' ')} collapsed.`;

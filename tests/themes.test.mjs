@@ -249,3 +249,20 @@ test('metadata is read only from the leading doc comment, as BetterDiscord does'
   assert.deepEqual(parseMetadata('/**\n * @name A\n * @author B\n */\n/** @name Not this */'), { name: 'A', author: 'B' });
   assert.deepEqual(parseMetadata('.a {}\n/** @name Late */'), {});
 });
+
+test('dark appearance wins over a theme\'s light block and Discord layout properties are not carried over', async t => {
+  const { themes } = await manager(t);
+  const theme = await themes.importFile({ fileName: 'both.theme.css', content: `/** @name Both */
+.visual-refresh.theme-dark { --background-base-low: #111111; --text-default: #eeeeee; }
+.visual-refresh.theme-light { --background-base-low: #fafafa; --text-default: #111111; }
+.theme-light .sidebar_a4d4d9 { background: white; }
+.sidebar_a4d4d9 { width: 400px; padding: 40px; display: none; position: absolute; background: #222222; color: #dddddd; }
+::-webkit-scrollbar { width: 6px; }` });
+  themes.setActive(theme.id);
+  const { theme: css } = themes.styles();
+  assert.match(css, /#111111/); assert.doesNotMatch(css, /#fafafa|background: ?white/);
+  assert.match(css, /\.deylan-sidebar \{[^}]*background: ?#222222/); assert.doesNotMatch(css, /width: ?400px|padding: ?40px|display: ?none|position: ?absolute/);
+  assert.match(css, /::-webkit-scrollbar \{[^}]*width: ?6px/);
+  const light = await themes.importFile({ fileName: 'light.theme.css', content: '/** @name Light only */\n.theme-light { --background-base-low: #fafafa; }' });
+  themes.setActive(light.id); assert.match(themes.styles().theme, /#fafafa/);
+});

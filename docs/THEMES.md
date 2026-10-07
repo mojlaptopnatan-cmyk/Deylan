@@ -92,6 +92,18 @@ BetterDiscord themes are translated, not injected verbatim
   `.channelTextArea_…` → `.deylan-composer`, `#app-mount` → `.deylan-app`, and
   so on). Rules that only target Discord-specific elements are skipped and
   listed in the theme's details.
+- **Appearance.** Discord applies one of `.theme-dark`, `.theme-darker`,
+  `.theme-midnight` or `.theme-light` at a time, and Deylan behaves like
+  Discord's dark appearance. Rules for the other appearances are skipped, so a
+  theme's light palette never overrides its dark one. A theme that only styles
+  a light (or midnight) appearance uses that one.
+- **Paint only.** Discord themes size and position Discord's own markup. On a
+  translated rule Deylan keeps colors, backgrounds, borders, radii, shadows,
+  fonts, opacity, filters and transitions, and drops layout properties such as
+  `display`, `position`, `width`, `height`, `margin` and `padding`, which would
+  otherwise break Deylan's different layout. Settings also hides the workspace
+  behind it, so a theme that makes Settings translucent can't show the chat
+  through it.
 - **Compatibility.** *Compatible* means at least six tokens mapped, at least
   half the rules applied and every import resolved; otherwise *Partial*. Color
   and background themes usually land as Compatible; themes that rebuild

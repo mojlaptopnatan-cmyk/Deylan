@@ -1,11 +1,15 @@
 // BetterDiscord compatibility layer: selector translation and the Discord
 // variable adapter. Pure functions; shared by the main-process compiler and tests.
-import { splitTopLevel, customProperties, walkRules } from './theme-css.mjs';
+import { splitTopLevel, customProperties, walkRules, stripComments } from './theme-css.mjs';
 
 // Classes Discord puts on <html>/<body>/app roots. Theme rules scoped to them
 // carry the theme's variables, so they are rewritten to :root.
 const ROOT_CLASSES = new Set(['theme-dark', 'theme-darker', 'theme-midnight', 'theme-light', 'theme-custom', 'visual-refresh', 'platform-win', 'platform-osx', 'platform-linux', 'platform-web', 'app-focused', 'full-motion', 'reduce-motion', 'mouse-mode', 'keyboard-mode', 'show-redesigned-icons', 'decorations', 'bd-transparency', 'theme-darker-sidebar', 'custom-theme-background', 'density-compact', 'density-default', 'density-cozy', 'font-size-14', 'font-size-16', 'images-dark']);
 const ROOT_ATTR = /^\[\s*class\s*[*^~|]?=\s*["']?(theme-|visual-refresh|platform-)/i;
+// Discord applies exactly one of these at a time. Deylan behaves like Discord's
+// dark appearance, so a theme's light (or other variant) blocks must not apply on
+// top of its dark block; see activeThemeClass().
+const APPEARANCE_CLASSES = ['theme-dark', 'theme-darker', 'theme-midnight', 'theme-light'];
 
 /**
  * Stable Deylan region selectors for well-known Discord class families. Keys are
@@ -81,10 +85,13 @@ function attrClassBase(text) {
 }
 
 /** Classifies a compound selector: root | deylan | generic | translated | unsupported. */
-function translateCompound(compound) {
+function translateCompound(compound, appearance) {
   if (isDeylan(compound)) return { kind: 'deylan', text: compound };
   const parts = simpleSelectors(compound);
   if (!parts) return { kind: 'unsupported' };
+  // Rules for an appearance Deylan is not showing never apply.
+  if (parts.some(p => p.kind === 'class' && APPEARANCE_CLASSES.includes(p.name) && p.name !== appearance)) return { kind: 'unsupported' };
+  if (parts.some(p => p.kind === 'attr' && /theme-(dark|darker|midnight|light)\b/i.test(p.text) && !p.text.includes(appearance))) return { kind: 'unsupported' };
   const pseudos = parts.filter(p => p.kind === 'pseudo');
   // Pseudo arguments that name Discord classes cannot be honored.
   if (pseudos.some(p => /[.#]|\[class/i.test(p.text) && !isDeylan(p.text))) return { kind: 'unsupported' };
@@ -117,12 +124,12 @@ function translateCompound(compound) {
  * Translates one selector list. Returns { selector, root, kept, translated, dropped }.
  * `selector` is null when nothing in the list can apply to Deylan.
  */
-export function translateSelectorList(list) {
+export function translateSelectorList(list, appearance = 'theme-dark') {
   const result = { kept: 0, translated: 0, dropped: 0, root: false };
   const output = [];
   for (const raw of splitTopLevel(list, ',')) {
     const selector = raw.trim(); if (!selector) continue;
-    const pieces = compounds(selector).map(c => ({ ...c, ...translateCompound(c.text) }));
+    const pieces = compounds(selector).map(c => ({ ...c, ...translateCompound(c.text, appearance) }));
     if (!pieces.length || pieces.some(p => p.kind === 'unsupported')) { result.dropped++; continue; }
     // Strip leading root scopes: `.theme-dark .sidebar_x` → `.deylan-sidebar`.
     let start = 0; while (start < pieces.length - 1 && pieces[start].kind === 'root') start++;
@@ -137,18 +144,53 @@ export function translateSelectorList(list) {
   return result;
 }
 
+/**
+ * The Discord appearance class whose rules apply: dark when the theme styles it,
+ * otherwise the first variant it does style (a light-only theme stays light).
+ */
+export function activeThemeClass(nodes) {
+  const seen = new Set();
+  walkRules(nodes, node => { if (node.type === 'rule') for (const name of APPEARANCE_CLASSES) if (node.selector.includes(name)) seen.add(name); });
+  return APPEARANCE_CLASSES.find(name => seen.has(name)) || 'theme-dark';
+}
+
+// Properties a translated Discord rule may set on a Deylan element. Discord
+// themes size and position Discord's own layout; applying those to Deylan's
+// different markup is what breaks the window, so only paint is carried over.
+const PAINT = /^(--.*|color|background(-.*)?|border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-(color|style|radius|image))?|border-.*-radius|outline(-color|-style|-offset)?|box-shadow|text-shadow|font(-.*)?|letter-spacing|line-height|text-(decoration|transform|align|indent|rendering|overflow)(-.*)?|-webkit-text-(fill|stroke)(-.*)?|opacity|filter|backdrop-filter|-webkit-backdrop-filter|mix-blend-mode|transition(-.*)?|animation(-.*)?|cursor|fill|stroke(-.*)?|accent-color|caret-color|scrollbar-(color|width)|mask(-.*)?|-webkit-mask(-.*)?|background-clip|-webkit-background-clip|color-scheme|user-select|font-variant(-.*)?|word-spacing)$/i;
+const SCROLLBAR = /::-webkit-scrollbar/i;
+
+/** Keeps paint declarations; returns the new body and how many were removed. */
+export function paintOnly(body, selector = '') {
+  const kept = []; let removed = 0;
+  for (const part of splitTopLevel(stripComments(body), ';')) {
+    const name = /^\s*([-\w]+)\s*:/.exec(part)?.[1];
+    if (!name) { if (part.trim()) removed++; continue; }
+    if (PAINT.test(name) || (SCROLLBAR.test(selector) && /^(width|height|display)$/i.test(name))) kept.push(part.trim()); else removed++;
+  }
+  return { body: kept.length ? ' ' + kept.join('; ') + '; ' : '', removed };
+}
+
 /** Applies selector compatibility to parsed nodes in place; returns statistics. */
 export function adaptNodes(nodes) {
-  const stats = { rules: 0, kept: 0, translated: 0, dropped: 0, rootRules: 0, examples: [] };
+  const stats = { rules: 0, kept: 0, translated: 0, dropped: 0, rootRules: 0, layoutRemoved: 0, examples: [] };
+  const appearance = activeThemeClass(nodes); stats.appearance = appearance;
   const visit = list => list.filter(node => {
     if (node.children) { node.children = visit(node.children); return node.children.length > 0; }
     if (node.type !== 'rule') return true;
     stats.rules++;
-    const translated = translateSelectorList(node.selector);
+    const translated = translateSelectorList(node.selector, appearance);
     stats.kept += translated.kept; stats.translated += translated.translated; stats.dropped += translated.dropped;
     if (translated.root) stats.rootRules++;
     if (!translated.selector) { if (stats.examples.length < 8) stats.examples.push(node.selector.slice(0, 120)); return false; }
-    node.selector = translated.selector; return true;
+    node.selector = translated.selector;
+    // Keyframe steps are not selectors; leave them as written.
+    if (!/^(from|to|[\d.]+%)(\s*,\s*(from|to|[\d.]+%))*$/i.test(node.selector.trim())) {
+      const { body, removed } = paintOnly(node.body, node.selector);
+      stats.layoutRemoved += removed; node.body = body;
+      if (!body) return false;
+    }
+    return true;
   });
   const kept = visit(nodes);
   nodes.splice(0, nodes.length, ...kept);

@@ -61,7 +61,7 @@ function Workspace() {
       if (event.type === 'permission-closed') setApprovals(a => a.filter(x => x.id !== event.id));
       if (event.type === 'approval-mode') setState(s => s && ({ ...s, autoApprove: event.enabled }));
       if (event.type === 'mcp-status') setState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
-      if (['connections-updated', 'account-status', 'accounts-updated'].includes(event.type)) refresh().catch(() => {});
+      if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated'].includes(event.type)) refresh().catch(() => {});
       if (event.type === 'themes-updated') { refresh().catch(() => {}); applyThemes(); }
       if (event.type === 'error') toast(event.text, { tone: 'danger' });
     });
@@ -70,6 +70,9 @@ function Workspace() {
   const ready = Boolean(state);
   useEffect(() => {
     if (!ready) return;
+    const latest = [...state.chats].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    if (latest) setNav(n => n.chatId ? n : { ...n, area: latest.projectId ? 'project' : 'home', projectId: latest.projectId ?? n.projectId, chatId: latest.id });
+    else action('createChat', { projectId: null }).then(created => setNav(n => n.chatId ? n : { ...n, chatId: created.id })).catch(() => {});
     applyThemes();
     const safe = state.themes?.safeMode;
     if (safe) toast(`${safe.name} did not finish loading last time, so Deylan started with themes turned off.`, { tone: 'warning', sticky: true, action: { label: 'Turn back on', run: () => safely(safe.custom ? action('setCustomCSS', { enabled: true }) : action('setTheme', { id: safe.themeId })) } });
@@ -85,7 +88,10 @@ function Workspace() {
   const navigate = useCallback(patch => setNav(current => ({ ...current, ...patch })), []);
   async function createChat(options = {}) {
     const target = options.projectId !== undefined ? options.projectId : (nav.area === 'project' ? nav.projectId : null);
-    const created = await action('createChat', { projectId: target });
+    const categoryId = options.categoryId ?? null;
+    // Reuse an untouched chat in the same place instead of piling up empty ones.
+    const empty = state.chats.find(c => (c.projectId || null) === target && (c.categoryId || null) === categoryId && !c.messages?.length && !c.orchestration && !state.running.includes(c.id));
+    const created = empty || await action('createChat', { projectId: target, categoryId });
     if (options.team) await action('updateChat', { id: created.id, model: 'AUTO', effort: 'default', team: true });
     setNav(n => ({ ...n, area: target ? 'project' : 'home', projectId: target ?? n.projectId, chatId: created.id }));
     resetComposer(); setTimeout(() => composer.current?.focus(), 0);
@@ -129,7 +135,8 @@ function Workspace() {
     <div className="deylan-app" data-deylan-region="app">
       <div className="deylan-shell" inert={overlay || undefined}>
         <TitleBar/>
-        <div className="deylan-body">
+        {/* Hidden behind Settings, as Discord does, so a theme that makes Settings translucent cannot show the workspace through it. */}
+        <div className="deylan-body" data-deylan-concealed={settings ? '' : undefined}>
           <AppRail/>
           <Sidebar/>
           <main className="deylan-main" data-deylan-region="main">
