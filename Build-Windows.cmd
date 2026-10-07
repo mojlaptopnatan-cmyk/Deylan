@@ -11,7 +11,7 @@ call npm ci
 if errorlevel 1 goto failed
 call npm run dist:portable
 if errorlevel 1 goto failed
-echo Built: release\Deylan-0.4.0.exe
+echo Built: release\Deylan-0.4.1.exe
 pause
 exit /b 0
 :failed

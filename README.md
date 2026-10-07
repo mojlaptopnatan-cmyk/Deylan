@@ -1,4 +1,4 @@
-# Deylan 0.4.0
+# Deylan 0.4.1
 
 A portable Windows x64 AI workspace for Roblox Studio, Blender and computer work.
 Projects are ordinary folders; Git and API keys are not required. Deylan uses the
@@ -133,7 +133,7 @@ npm run check
 npm run dist:portable -- --config.compression=normal
 ```
 
-62 backend tests and the real React/AppService fixture harness verify approvals,
+64 backend tests and the real React/AppService fixture harness verify approvals,
 accounts, models/effort, Auto scopes, transport/session/auth behavior, discovery,
 secure storage, health gating, Studio targeting and upstream setup/repair. Native
 dialogs, provider replies and app-side health responses use controlled fixtures.

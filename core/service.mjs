@@ -165,7 +165,7 @@ export class AppService extends EventEmitter {
       default: throw new Error('This operation is not supported.');
     }
   }
-  async close() { this.closed = true; this.agent.close(); this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await this.connections.close(); await this.servers.close(); }
+  async close() { this.closed = true; this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !/^(openai|anthropic):[^\s]+$/.test(model))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

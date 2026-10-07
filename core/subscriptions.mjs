@@ -58,7 +58,7 @@ export class Subscriptions extends EventEmitter {
           else { this.endLogin('openai'); this.changed('openai', { phase: 'error', url: '', error: safeAgentError(m.params.error || 'Sign-in did not complete. Try again.') }); }
         }
       });
-      try { await rpc.request('initialize', { clientInfo: { name: 'myai_desktop', title: 'Deylan', version: '0.4.0' }, capabilities: { experimentalApi: true } }); rpc.write({ method: 'initialized', params: {} }); return rpc; } catch (e) { rpc.close(); throw e; }
+      try { await rpc.request('initialize', { clientInfo: { name: 'myai_desktop', title: 'Deylan', version: '0.4.1' }, capabilities: { experimentalApi: true } }); rpc.write({ method: 'initialized', params: {} }); return rpc; } catch (e) { await rpc.close(); throw e; }
     })();
     try { return await this.codexStarting; } finally { this.codexStarting = null; }
   }
@@ -118,7 +118,7 @@ export class Subscriptions extends EventEmitter {
   }
   endLogin(provider) { const job = this.logins.get(provider); if (job) clearTimeout(job.timer); this.logins.delete(provider); this.accounts[provider].url = ''; }
   async finishLogin(provider) { this.endLogin(provider); const a = await this.refresh(provider); if (!a.connected) throw new Error('No subscription account was found.'); this.emit('connected', provider); }
-  async cancelLogin(provider) { checkProvider(provider); const job = this.logins.get(provider); if (!job) return; this.endLogin(provider); job.controller.abort(); stopChild(job.child); if (job.loginId && this.codex && !this.codex.closed) await this.codex.request('account/login/cancel', { loginId: job.loginId }).catch(() => {}); this.changed(provider, { phase: this.accounts[provider].connected ? 'connected' : 'idle', url: '', error: '' }); }
+  async cancelLogin(provider) { checkProvider(provider); const job = this.logins.get(provider); if (!job) return; this.endLogin(provider); job.controller.abort(); await stopChild(job.child); if (job.loginId && this.codex && !this.codex.closed) await this.codex.request('account/login/cancel', { loginId: job.loginId }).catch(() => {}); this.changed(provider, { phase: this.accounts[provider].connected ? 'connected' : 'idle', url: '', error: '' }); }
   submitCode(provider, code) { checkProvider(provider); if (provider !== 'anthropic' || !this.logins.get(provider)?.child) throw new Error('No Claude sign-in is waiting.'); if (typeof code !== 'string' || !code.trim() || code.length > 4096 || /[\r\n\0]/.test(code)) throw new Error('Paste the sign-in code shown by Claude.'); this.logins.get(provider).child.stdin.write(code.trim() + '\n'); return { accepted: true }; }
   async reopenLogin(provider) { checkProvider(provider); if (!this.accounts[provider].url) throw new Error('Start sign-in first.'); await this.openExternal(loginURL(this.accounts[provider].url, provider)); }
   async logout(provider) {
@@ -194,5 +194,12 @@ export class Subscriptions extends EventEmitter {
       const result = parseAgentOutput(data.structured_output || data.result, options.tools || []); result.usage = data.usage; return result;
     } finally { this.active.delete(controller); await fs.rm(folder, { recursive: true, force: true }); }
   }
-  close() { this.closed = true; for (const [provider, job] of this.logins) { clearTimeout(job.timer); job.controller.abort(); stopChild(job.child); } this.logins.clear(); for (const controller of this.active) controller.abort(); this.codex?.close(); }
+  close() {
+    if (this.closeTask) return this.closeTask;
+    this.closed = true; const tasks = [];
+    for (const job of this.logins.values()) { clearTimeout(job.timer); job.controller.abort(); tasks.push(stopChild(job.child)); }
+    this.logins.clear(); for (const controller of this.active) controller.abort();
+    tasks.push(this.codex?.close(), this.codexStarting);
+    this.closeTask = Promise.allSettled(tasks.filter(Boolean)); return this.closeTask;
+  }
 }

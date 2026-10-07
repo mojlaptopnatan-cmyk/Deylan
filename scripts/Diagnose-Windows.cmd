@@ -14,7 +14,7 @@ pause
 exit /b
 
 :collect
-echo DEYLAN DIAGNOSTICS 0.4.0
+echo DEYLAN DIAGNOSTICS 0.4.1
 ver
 echo Architecture: %PROCESSOR_ARCHITECTURE%
 echo Date/time: %date% %time%

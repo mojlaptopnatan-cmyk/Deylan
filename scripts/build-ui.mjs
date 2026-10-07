@@ -5,4 +5,4 @@ await build({ entryPoints: ['ui/App.jsx'], bundle: true, outfile: 'dist/app.js',
 await fs.copyFile('ui/index.html', 'dist/index.html');
 await fs.copyFile('ui/styles.css', 'dist/styles.css');
 await fs.copyFile('assets/icon.svg', 'dist/icon.svg');
-console.log('Built the MyAI interface.');
+console.log('Built the Deylan interface.');

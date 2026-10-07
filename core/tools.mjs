@@ -66,10 +66,12 @@ export class Tools {
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
-    const resolved = await canonical(path.resolve(project.folder, input));
-    if (within(this.store.directory, resolved)) throw new Error('The app data folder is private. Use Settings to manage it.');
+    const [resolved, projectRoot, dataRoot] = await Promise.all([
+      canonical(path.resolve(project.folder, input)), canonical(project.folder), canonical(this.store.directory),
+    ]);
+    if (within(dataRoot, resolved)) throw new Error('The app data folder is private. Use Settings to manage it.');
     if (sensitivePath(resolved)) throw new Error('Credential files cannot be read by agent tools. Use Accounts to connect providers.');
-    if (!within(project.folder, resolved)) await this.permissions.request(project.id, 'outside_project', { path: resolved }, signal);
+    if (!within(projectRoot, resolved)) await this.permissions.request(project.id, 'outside_project', { path: resolved }, signal);
     return resolved;
   }
   async backup(file) {

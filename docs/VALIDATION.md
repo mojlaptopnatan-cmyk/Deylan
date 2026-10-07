@@ -200,3 +200,18 @@ account-authorized inference remain unverified here. App-side enable steps are
 shown when upstream installation cannot enable them automatically. MCP OAuth,
 sampling and elicitation are not implemented. Historical custom plugins are no
 longer shipped or used; unrelated user files are not deleted.
+
+## Deylan 0.4.1: initial GitHub Windows runner fixes
+
+The first actual Windows run installed dependencies and ran all 62 backend tests.
+It found seven failures: long/short Windows path aliases caused unnecessary
+outside-project approvals, a symlink assertion compared lexical paths, the
+Blender fixture counted Windows process discovery as an installation, and three
+account tests removed a workspace before its owned agent finished exiting.
+
+The patch canonicalizes both project/private roots, awaits owned-agent closure
+during subscription/service shutdown, and corrects the platform-specific
+fixture assertions. Two regressions cover alias boundaries and delayed shutdown.
+The Windows workflow is rerun against this patch; its result must be inspected
+before treating the Windows build as passing. App launch and real signed-in
+inference remain separate from build/test validation.

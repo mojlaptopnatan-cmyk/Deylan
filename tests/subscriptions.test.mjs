@@ -14,10 +14,17 @@ import { Providers } from '../core/providers.mjs';
 import { AppService } from '../core/service.mjs';
 import { testCrypto } from './helpers.mjs';
 import { runProcess } from '../core/process.mjs';
+import { stopChild } from '../core/agent-rpc.mjs';
 const fixture = path.resolve('tests/agent-fixture.cjs');
 const codexSpawn = (_command, _args, options) => spawn(process.execPath, [fixture], options);
 function installer() { return { ensure: async () => 'fixture-agent', exists: async () => false, binary: () => 'fixture-agent' }; }
 const temporary = () => fs.mkdtemp(path.join(os.tmpdir(), 'myai-subscriptions-'));
+test('owned-agent shutdown waits for process closure before releasing its workspace', async () => {
+  const child = new EventEmitter(); child.exitCode = null; let kills = 0, closed = false;
+  child.kill = () => { kills++; setTimeout(() => { child.exitCode = 1; closed = true; child.emit('close', 1); }, 30); };
+  const stopped = stopChild(child); assert.equal(closed, false); assert.equal(stopChild(child), stopped);
+  assert.equal(await stopped, true); assert.equal(closed, true); assert.equal(kills, 1);
+});
 function tar(member, bytes, type = '0') {
   const header = Buffer.alloc(512); header.write(member); header.write(bytes.length.toString(8).padStart(11, '0') + '\0', 124); header.write(type, 156);
   return gzipSync(Buffer.concat([header, bytes, Buffer.alloc((512 - bytes.length % 512) % 512 + 1024)]));
@@ -56,7 +63,7 @@ test('ChatGPT browser login, official model discovery, subscription inference an
     assert.equal(output.text, 'Fixture subscription reply'); assert.deepEqual(output.calls, []);
     const turns = (await fs.readFile(path.join(dir, 'account-profiles/openai/fixture-turns.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse); assert.equal(turns[0].effort, 'high');
     await accounts.logout('openai'); assert.equal(accounts.status().openai.connected, false);
-  } finally { accounts.close(); await fs.rm(dir, { recursive: true, force: true }); }
+  } finally { await accounts.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 test('subscription disconnect never falls back to a saved API key or API billing', async () => {
   const subscriptions = { accounts: { openai: { connected: false } }, complete: () => { throw Error('Sign in'); } };
@@ -75,7 +82,7 @@ test('Claude runs with subscription auth, no native tools, isolated settings, im
     assert.equal(call.args.includes('--dangerously-skip-permissions'), false); assert.equal(JSON.parse(call.opts.input).message.content[1].type, 'image'); assert.equal(call.opts.env.ANTHROPIC_API_KEY, undefined);
     assert.equal(call.args[call.args.indexOf('--effort') + 1], 'high'); assert.equal(JSON.parse(call.args[call.args.indexOf('--settings') + 1]).ultracode, false);
     await assert.rejects(fs.access(call.opts.cwd), /ENOENT/);
-  } finally { account.close(); await fs.rm(dir, { recursive: true, force: true }); }
+  } finally { await account.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 test('Claude browser sign-in codes stay in child stdin and cancellation stops only the owned login', async () => {
   const dir = await temporary(); let child; const opened = [];
@@ -87,7 +94,7 @@ test('Claude browser sign-in codes stay in child stdin and cancellation stops on
     accounts.startLogin('anthropic'); while (!opened.length) await new Promise(r => setTimeout(r, 5));
     let code = ''; child.stdin.on('data', c => code += c); accounts.submitCode('anthropic', 'fixture-code'); assert.equal(code, 'fixture-code\n'); assert.equal(JSON.stringify(accounts.status()).includes('fixture-code'), false);
     await accounts.cancelLogin('anthropic'); assert.equal(child.exitCode, 1); assert.equal(accounts.status().anthropic.url, '');
-  } finally { accounts.close(); await fs.rm(dir, { recursive: true, force: true }); }
+  } finally { await accounts.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 test('account sign-in RPC updates routing/models and does not expose or store provider tokens', async () => {
   const dir = await temporary(); const service = new AppService({ directory: dir, crypto: testCrypto(), desktop: {}, integrationsDirectory: path.resolve('integrations'), subscriptionsOptions: { installer: installer(), spawnFn: codexSpawn } });
@@ -109,7 +116,7 @@ test('Claude catalog initialization discovers aliases and exact supported effort
     return { exitCode: 0, stdout: JSON.stringify({ type: 'control_response', response: { request_id: 'myai-models', response: { models: [{ value: 'sonnet', resolvedModel: 'claude-sonnet-4-6', displayName: 'Sonnet', supportedEffortLevels: ['low', 'high'], supportsAdaptiveThinking: true }] } } }) + '\n' };
   } });
   try { const m = (await accounts.models('anthropic'))[0]; assert.equal(m.id, 'sonnet'); assert.deepEqual(m.capabilities.supportedEfforts, ['low', 'high']); assert.equal(m.capabilities.thinking, 'adaptive'); }
-  finally { accounts.close(); await fs.rm(dir, { recursive: true, force: true }); }
+  finally { await accounts.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 test('reopening restores saved subscription profiles and model preferences without another login', async () => {
   const dir = await temporary(); const opened = []; let service;

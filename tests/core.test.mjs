@@ -58,8 +58,16 @@ test('file tools back up edits, reject ambiguous replacements, and never overwri
 test('symlink escapes require an outside-project approval and private credentials remain blocked', async t => {
   const { root, folder, project, tools, approvals, directory } = await toolFixture(t);
   await fs.mkdir(path.join(root, 'outside')); await fs.symlink(path.join(root, 'outside'), path.join(folder, 'link'), 'junction');
-  const target = await tools.file(project, 'link/new.lua'); assert.equal(target, path.join(root, 'outside', 'new.lua')); assert.equal(approvals.at(-1).category, 'outside_project');
+  const target = await tools.file(project, 'link/new.lua'); assert.equal(target, path.join(await fs.realpath(path.join(root, 'outside')), 'new.lua')); assert.equal(approvals.at(-1).category, 'outside_project');
   await assert.rejects(tools.file(project, '.env'), /Credential/); await assert.rejects(tools.file(project, path.join(directory, 'workspace.json')), /private/);
+});
+test('project and app-data aliases use canonical file boundaries', async t => {
+  const { root, folder, project, tools, approvals, directory } = await toolFixture(t);
+  const projectAlias = path.join(root, 'project-alias'), dataAlias = path.join(root, 'data-alias');
+  await fs.symlink(folder, projectAlias, 'junction'); await fs.symlink(directory, dataAlias, 'junction');
+  assert.equal(await tools.file({ ...project, folder: projectAlias }, 'new.lua'), path.join(await fs.realpath(folder), 'new.lua'));
+  assert.equal(approvals.length, 0, 'An alias of the project must not need outside-project approval');
+  await assert.rejects(tools.file(project, path.join(dataAlias, 'workspace.json')), /private/);
 });
 test('deletion preserves a recovery copy and rejects folders', async t => {
   const { folder, project, tools } = await toolFixture(t); await fs.writeFile(path.join(folder, 'old.lua'), 'old');

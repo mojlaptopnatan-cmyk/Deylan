@@ -1,9 +1,23 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+const stopping = new WeakMap();
 export function stopChild(child) {
-  if (!child || child.exitCode !== null) return;
-  if (process.platform === 'win32' && child.pid) { const killer = spawn('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }); killer.on('error', () => child.kill()); }
-  else child.kill('SIGKILL');
+  if (!child) return Promise.resolve(true);
+  if (stopping.has(child)) return stopping.get(child);
+  if (child.exitCode !== null) return Promise.resolve(true);
+  let finish;
+  const task = new Promise(resolve => {
+    const timer = setTimeout(() => finish(false), 5000);
+    finish = stopped => { clearTimeout(timer); child.off('close', closed); child.off('error', failed); resolve(stopped); };
+    const closed = () => finish(true), failed = () => finish(false);
+    child.once('close', closed); child.once('error', failed);
+  });
+  stopping.set(child, task);
+  if (process.platform === 'win32' && child.pid) {
+    const killer = spawn('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' });
+    killer.on('error', () => child.kill());
+  } else child.kill('SIGKILL');
+  return task;
 }
 export class AgentRPC extends EventEmitter {
   constructor(command, args, options, spawnFn = spawn) {
@@ -40,6 +54,6 @@ export class AgentRPC extends EventEmitter {
     });
   }
   fail(error) { if (this.closed) return; this.closed = true; for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(error); } this.pending.clear(); this.emit('stopped'); }
-  close() { stopChild(this.child); this.fail(new Error('Agent connection closed.')); }
+  close() { this.fail(new Error('Agent connection closed.')); return stopChild(this.child); }
 }
 export function safeAgentError(text) { return String(text || 'The provider request failed.').replace(/\b(?:sk-[\w-]+|eyJ[\w.-]{20,}|access_token[=:][^\s,]+|refresh_token[=:][^\s,]+)/g, '[credential removed]').slice(0, 1500); }
