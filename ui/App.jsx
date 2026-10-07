@@ -1,29 +1,57 @@
-import React, { useState, useEffect, useRef, useId } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { modelInfo, EFFORT_LABELS } from '../core/models.mjs';
+import { api, cleanError } from './lib/api.js';
+import { AppContext } from './AppContext.js';
+import { ToastProvider, useToast } from './components/Toasts.jsx';
+import { ConfirmProvider } from './components/Modal.jsx';
+import { MenuProvider } from './components/Menu.jsx';
+import { Mark } from './components/Icon.jsx';
+import { TitleBar } from './layout/TitleBar.jsx';
+import { AppRail } from './layout/AppRail.jsx';
+import { Sidebar } from './layout/Sidebar.jsx';
+import { ChatView } from './chat/ChatView.jsx';
+import { AgentsView } from './views/AgentsView.jsx';
+import { ConnectionsView } from './views/ConnectionsView.jsx';
+import { SettingsLayer } from './settings/SettingsLayer.jsx';
+import { NewProjectDialog } from './dialogs/NewProjectDialog.jsx';
+import { ApprovalDialog } from './dialogs/ApprovalDialog.jsx';
+import { applyThemeStyles, clearThemeLayers, windowChromeColors } from './theme/engine.js';
 
-const api = window.myai;
-const label = provider => provider === 'openai' ? 'ChatGPT' : 'Claude';
-function Icon({ name, size = 18 }) {
-  const paths = { chevron: 'M6 9l6 6 6-6', spark: 'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3', plus: 'M12 5v14M5 12h14', chat: 'M21 11.5a8.4 8.4 0 0 1-.9 3.8A8.5 8.5 0 0 1 12.5 20a8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9H13a8.5 8.5 0 0 1 8 8v.5Z', folder: 'M3 7h6l2 2h10v11H3V4h6l2 3', settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2', arrow: 'M12 19V5M5 12l7-7 7 7', stop: 'M6 6h12v12H6z', close: 'M6 6l12 12M6 18 18 6', paperclip: 'M21 11l-8 8a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8', more: 'M5 12h.01M12 12h.01M19 12h.01', shield: 'M12 3 3 7v5c0 5 5 8 9 10 4-2 9-5 9-10V7l-9-4M8 12l3 3 5-6', code: 'M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18', cube: 'M12 3 3 8v9l9 5 9-5V8l-9-5M3 8l9 5 9-5M12 13v9', files: 'M8 3h9l4 4v14H8V3M17 3v5h4M4 7H2v14h2', check: 'M5 12l4 4 10-10', link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7' };
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] || paths.chat}/></svg>;
-}
-function Mark({ large = false }) { return <img className={'brand-mark deylan-mark ' + (large ? 'large' : '')} src="icon.svg" alt=""/>; }
-function App() {
-  const [state, setState] = useState(null); const [chatId, setChatId] = useState(null); const [projectId, setProjectId] = useState(null);
-  const [newProject, setNewProject] = useState(false); const [settings, setSettings] = useState(null);
-  const [draft, setDraft] = useState(''); const [images, setImages] = useState([]); const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState(''); const [activity, setActivity] = useState({}); const [approvals, setApprovals] = useState([]);
-  const bottom = useRef(); const fileInput = useRef(); const compose = useRef();
-  async function refresh() { const value = await api.call('state'); setState(value); return value; }
-  async function action(method, params = {}, message) {
-    try { const result = await api.call(method, params); await refresh(); if (message && result?.saved !== false) setToast(message); return result; }
-    catch (error) { setToast(error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')); throw error; }
-  }
-  const safely = promise => promise.catch(() => {});
+function Workspace() {
+  const { toast } = useToast();
+  const [state, setState] = useState(null); const [loadError, setLoadError] = useState('');
+  const [nav, setNav] = useState({ area: 'home', projectId: null, chatId: null, connection: 'roblox', runChatId: null });
+  const [settings, setSettings] = useState(null); const [newProject, setNewProject] = useState(false);
+  const [activity, setActivity] = useState({}); const [approvals, setApprovals] = useState([]);
+  const [draft, setDraft] = useState(''); const [images, setImages] = useState([]);
+  const composer = useRef();
+  const refresh = useCallback(async () => { const value = await api.call('state'); setState(value); return value; }, []);
+  const action = useCallback(async (method, params = {}, message) => {
+    try { const result = await api.call(method, params); await refresh(); if (message && result?.saved !== false) toast(message, { tone: 'success' }); return result; }
+    catch (error) { toast(cleanError(error), { tone: 'danger' }); throw error; }
+  }, [refresh, toast]);
+  const safely = promise => promise?.catch?.(() => {});
+
+  // Theme application: fetch compiled layers, apply, verify, confirm or revert.
+  const applying = useRef(Promise.resolve());
+  const applyThemes = useCallback(() => {
+    applying.current = applying.current.then(async () => {
+      const styles = await api.call('themeStyles');
+      const empty = !styles.theme && !styles.adapter && !styles.custom;
+      const result = empty ? (clearThemeLayers(), { ok: true }) : await applyThemeStyles(styles);
+      if (result.ok) await api.call('confirmTheme').catch(() => {});
+      else {
+        const name = result.culprit === 'custom' ? 'Custom CSS' : `The theme “${styles.name || 'Imported theme'}”`;
+        toast(`${name} was turned off because it made Deylan unusable. ${result.reason}`, { tone: 'danger', sticky: true, action: { label: 'Open Themes', run: () => setSettings('Themes') } });
+        await api.call('reportThemeFailure', { themeId: result.culprit === 'theme' ? styles.themeId : null, custom: result.culprit === 'custom', message: result.reason }).catch(() => {});
+      }
+      const colors = windowChromeColors(); if (colors) api.call('setWindowChrome', colors).catch(() => {});
+    }).catch(error => toast(`Themes could not be applied: ${cleanError(error)}`, { tone: 'danger' }));
+    return applying.current;
+  }, [toast]);
+
   useEffect(() => {
-    refresh().catch(e => setToast(e.message));
+    refresh().catch(error => setLoadError(cleanError(error)));
     return api.onEvent(event => {
       if (event.type === 'chat-updated') setState(s => s && ({ ...s, chats: s.chats.some(c => c.id === event.chat.id) ? s.chats.map(c => c.id === event.chat.id ? event.chat : c) : [event.chat, ...s.chats] }));
       if (event.type === 'run-start') { setState(s => s && ({ ...s, running: [...new Set([...s.running, event.chatId])] })); setActivity(a => ({ ...a, [event.chatId]: `${event.reason} · ${event.model}` })); }
@@ -31,200 +59,93 @@ function App() {
       if (event.type === 'activity') setActivity(a => ({ ...a, [event.chatId]: event.text }));
       if (event.type === 'permission') setApprovals(a => [...a.filter(x => x.id !== event.id), event]);
       if (event.type === 'permission-closed') setApprovals(a => a.filter(x => x.id !== event.id));
-      if(event.type==='approval-mode')setState(s=>s&&({...s,autoApprove:event.enabled}));
-      if(event.type==='connections-updated')refresh().catch(()=>{});
+      if (event.type === 'approval-mode') setState(s => s && ({ ...s, autoApprove: event.enabled }));
       if (event.type === 'mcp-status') setState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
-      if (event.type === 'account-status' || event.type === 'accounts-updated') refresh().catch(() => {});
-      if (event.type === 'error') setToast(event.text);
+      if (['connections-updated', 'account-status', 'accounts-updated'].includes(event.type)) refresh().catch(() => {});
+      if (event.type === 'themes-updated') { refresh().catch(() => {}); applyThemes(); }
+      if (event.type === 'error') toast(event.text, { tone: 'danger' });
     });
   }, []);
-  useEffect(() => { if (toast) { const timer = setTimeout(() => setToast(''), 8000); return () => clearTimeout(timer); } }, [toast]);
-  const chat = state?.chats.find(c => c.id === chatId); const project = state?.projects.find(p => p.id === (chat?.projectId || projectId));
-  const running = state?.running.includes(chatId);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [chat?.messages.length, running]);
-  async function createChat(id = projectId) { const created = await action('createChat', { projectId: id }); setChatId(created.id); setProjectId(id); setDraft(''); setImages([]); return created; }
-  async function selectProject(id) { setProjectId(id); const recent = state.chats.find(c => c.projectId === id); if (recent) { setChatId(recent.id); setDraft(''); setImages([]); } else { setChatId(null); } }
-  async function configureChat(patch) { let current = chat; if (!current) { current = await action('createChat', { projectId }); setChatId(current.id); } return action('updateChat', { id: current.id, ...patch }); }
+
+  const ready = Boolean(state);
   useEffect(() => {
-    const handler = event => { if (event.ctrlKey && event.key.toLowerCase() === 'n') { event.preventDefault(); createChat().catch(() => {}); } if (event.ctrlKey && event.key === ',') { event.preventDefault(); setSettings('Accounts'); } };
+    if (!ready) return;
+    applyThemes();
+    const safe = state.themes?.safeMode;
+    if (safe) toast(`${safe.name} did not finish loading last time, so Deylan started with themes turned off.`, { tone: 'warning', sticky: true, action: { label: 'Turn back on', run: () => safely(safe.custom ? action('setCustomCSS', { enabled: true }) : action('setTheme', { id: safe.themeId })) } });
+    if (state.themes?.recoveryNote) toast(state.themes.recoveryNote, { tone: 'warning' });
+  }, [ready]);
+
+  const chat = state?.chats.find(c => c.id === nav.chatId);
+  const projectId = chat ? chat.projectId : nav.area === 'project' ? nav.projectId : null;
+  const project = state?.projects.find(p => p.id === projectId) || null;
+  const running = Boolean(state?.running.includes(nav.chatId));
+
+  const resetComposer = () => { setDraft(''); setImages([]); };
+  const navigate = useCallback(patch => setNav(current => ({ ...current, ...patch })), []);
+  async function createChat(options = {}) {
+    const target = options.projectId !== undefined ? options.projectId : (nav.area === 'project' ? nav.projectId : null);
+    const created = await action('createChat', { projectId: target });
+    if (options.team) await action('updateChat', { id: created.id, model: 'AUTO', effort: 'default', team: true });
+    setNav(n => ({ ...n, area: target ? 'project' : 'home', projectId: target ?? n.projectId, chatId: created.id }));
+    resetComposer(); setTimeout(() => composer.current?.focus(), 0);
+    return created;
+  }
+  function openProject(id) {
+    const recent = state.chats.find(c => c.projectId === id);
+    setNav(n => ({ ...n, area: 'project', projectId: id, chatId: recent?.id || null })); resetComposer();
+  }
+  function openChat(chatItem) {
+    // Home keeps showing every chat; elsewhere the chat's own project takes over the sidebar.
+    setNav(n => ({ ...n, area: n.area === 'home' || !chatItem.projectId ? 'home' : 'project', projectId: chatItem.projectId ?? n.projectId, chatId: chatItem.id })); resetComposer();
+  }
+  async function configureChat(patch) {
+    let current = chat;
+    if (!current) { current = await action('createChat', { projectId }); setNav(n => ({ ...n, chatId: current.id })); }
+    return action('updateChat', { id: current.id, ...patch });
+  }
+
+  useEffect(() => {
+    const handler = event => {
+      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'n') { event.preventDefault(); safely(createChat()); }
+      if (event.ctrlKey && event.key === ',') { event.preventDefault(); setSettings('Accounts'); }
+      // Emergency switch for a theme that makes the window hard to use.
+      if (event.ctrlKey && event.shiftKey && event.key === 'Backspace') {
+        event.preventDefault(); clearThemeLayers();
+        Promise.all([api.call('setTheme', { id: 'deylan-default' }), api.call('setCustomCSS', { enabled: false })]).then(() => toast('Themes and Custom CSS are off. Deylan Default is active.', { tone: 'success' })).catch(() => {});
+      }
+    };
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
-  }, [projectId]);
-  async function send() {
-    if (!draft.trim() || busy || running) return; setBusy(true);
-    try { let current = chat; if (!current) { current = await action('createChat', { projectId: projectId }); setChatId(current.id); }
-      await api.call('send', { chatId: current.id, text: draft, images }); setDraft(''); setImages([]);
-    } catch (error) { setToast(error.message); } finally { setBusy(false); }
-  }
-  async function attach(files) {
-    for (const file of files) {
-      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 8000000) { setToast('Use PNG, JPEG, WebP, or GIF images under 8 MB.'); continue; }
-      const url = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
-      setImages(current => current.length < 4 ? [...current, { url, name: file.name }] : current);
-    }
-  }
-  if (!state) return <div className="loading"><Mark large/><p>{toast || 'Opening your workspace…'}</p></div>;
-  const scopedChats = state.chats.filter(c => !projectId || c.projectId === projectId);
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <div className="brand"><Mark/><span>Deylan</span><small>workspace</small></div>
-      <button className="new-chat" onClick={() => safely(createChat())}><Icon name="plus"/>New chat<span>Ctrl N</span></button>
-      <div className="side-label"><span>PROJECTS</span><button title="New project" aria-label="New project" className="icon-button" onClick={() => setNewProject(true)}><Icon name="plus" size={15}/></button></div>
-      <button className={'side-item ' + (!projectId ? 'selected' : '')} onClick={() => { setProjectId(null); setChatId(null); setDraft(''); setImages([]); }}><Icon name="chat"/><span>All chats</span></button>
-      {state.projects.map(p => <button key={p.id} className={'side-item ' + (p.id === projectId ? 'selected' : '')} onClick={() => safely(selectProject(p.id))}><Icon name="folder"/><span>{p.name}</span></button>)}
-      {!state.projects.length && <p className="sidebar-hint">Add a folder to give your work a home.</p>}
-      <div className="side-label recent-label"><span>RECENT CHATS</span></div>
-      <div className="recent-chats">{scopedChats.map(c => <button key={c.id} className={'side-item recent ' + (c.id === chatId ? 'active-chat' : '')} onClick={() => { setChatId(c.id); setProjectId(c.projectId); setDraft(''); setImages([]); }}><span>{c.title}</span>{state.running.includes(c.id) && <span className="working-dot"/>}</button>)}{!scopedChats.length && <p className="sidebar-hint">Your conversations will appear here.</p>}</div>
-      <div className="sidebar-footer"><button className="side-item" onClick={() => setSettings('Accounts')}><Icon name="settings"/><span>Settings</span><span className={'tiny-dot ' + (state.accounts.openai || state.accounts.anthropic ? 'connected' : '')}/></button><div className="local-note"><Icon name="shield" size={13}/>Local projects. Your control.</div></div>
-    </aside>
-    <main className="main">
-      <header className="topbar">
-        <div className="project-heading"><span>{project?.name || 'Personal workspace'}</span><small>{project ? project.folder : 'Chat, create, and get things done'}</small></div>
-        {project && <button title="Project settings" aria-label="Project settings" className="icon-button" onClick={() => setSettings('Projects')}><Icon name="more"/></button>}
-      </header>
-      <div className="connection-strip">{['roblox','blender'].map(kind=><button key={kind} onClick={()=>setSettings('Connections')}><span className={'tiny-dot '+(state.connections[kind].status==='connected'?'connected':'')}/>{kind==='roblox'?'Roblox Studio':'Blender'}<span>{state.connections[kind].status==='connected'?'connected':'connect'}</span></button>)}</div>
-      <div className="conversation">
-        {!chat?.messages.length ? <div className="welcome"><h1>What are we working on?</h1><p>Pick up a project or start a conversation.</p><div className="suggestions">{[['code', 'Build in Roblox', 'Help me improve my Roblox game. First inspect the existing systems before suggesting changes.'], ['cube', 'Create in Blender', 'Help me improve my Blender scene. Inspect the current objects and materials first.'], ['files', 'Work with files', 'Help me organize this project. Start by inspecting the folder and explaining a plan.']].map(([icon, title, prompt]) => <button key={title} onClick={() => { setDraft(prompt); compose.current?.focus(); }}><Icon name={icon}/><span>{title}</span></button>)}</div>{!state.accounts.openai && !state.accounts.anthropic && <button className="connect-prompt" onClick={() => setSettings('Accounts')}>Sign in to your account to start <span>→</span></button>}</div> : <div className="messages">{chat.messages.map(m => <React.Fragment key={m.id}><Message message={m} copy={text => safely(action('copyText', { text }, 'Copied'))}/>{chat.orchestration?.userMessageId === m.id && <TeamStatus key={chat.orchestration.id} run={chat.orchestration}/>}</React.Fragment>)}<div ref={bottom}/></div>}
-      </div>
-      <div className="composer-area">
-        {activity[chatId] && <div className="activity"><span className="working-dot"/>{activity[chatId]}</div>}
-        <div className="composer">
-          {images.length > 0 && <div className="attachments">{images.map((image, i) => <div key={i}><img src={image.url} alt={image.name}/><button aria-label="Remove image" onClick={() => setImages(current => current.filter((_, n) => n !== i))}><Icon name="close" size={13}/></button></div>)}</div>}
-          <textarea ref={compose} aria-label="Message" placeholder={project ? `Message Deylan about ${project.name}…` : 'Message Deylan…'} value={draft} onChange={e => setDraft(e.target.value)} disabled={busy} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape' && running) safely(action('stop', { chatId })); }}/>
-          <div className="composer-bottom"><div className="composer-left"><input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={e => { attach([...e.target.files]).catch(err => setToast(err.message)); e.target.value = ''; }}/><button aria-label="Attach image" title="Attach image" className="icon-button attach-button" onClick={() => fileInput.current.click()}><Icon name="plus" size={20}/></button>
-        <div className="composer-controls"><ModelSelect state={state} value={chat?.model || project?.defaultModel || 'AUTO'} disabled={running || busy} placement="above" onChange={value => { if (chat) safely(action('updateChat', { id: chat.id, model: value })); else if (project) safely(action('updateProject', { id: project.id, defaultModel: value })); else safely(action('createChat').then(c => { setChatId(c.id); return action('updateChat', { id: c.id, model: value }); })); }}/>
-          <EffortSelect state={state} selection={chat?.model || project?.defaultModel || 'AUTO'} value={chat?.effort || project?.defaultEffort || 'default'} compact placement="above" disabled={running || busy} onChange={effort => safely(chat ? action('updateChat', { id: chat.id, effort }) : project ? action('updateProject', { id: project.id, defaultEffort: effort }) : configureChat({ effort }))}/>
-          <button aria-pressed={Boolean(chat?.team)} title="Use Auto and prefer specialist teamwork when it helps. Works with one or both connected accounts." disabled={running || busy} className={'team-toggle ' + (chat?.team ? 'on' : '')} onClick={() => safely(configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }))}>AUTO TEAM</button>
-          <button aria-label="Approve everything" aria-pressed={Boolean(state.autoApprove)} className={'approve-toggle '+(state.autoApprove?'on':'')} title="Automatically approve every Deylan action in this session" onClick={()=>safely(action('setAutoApprove',{enabled:!state.autoApprove}))}><Icon name="check" size={13}/>Approve everything</button>
+  }, [nav, state]);
+
+  const context = useMemo(() => state && ({
+    state, refresh, action, safely, nav, navigate, chat, project, running, activity, draft, setDraft, images, setImages, composer,
+    createChat, openProject, openChat, configureChat, openSettings: setSettings, settingsOpen: Boolean(settings), openNewProject: () => setNewProject(true), toast,
+  }), [state, nav, chat, project, running, activity, draft, images, settings]);
+
+  if (!state) return <div className="deylan-loading"><Mark/><p>{loadError || 'Opening your workspace…'}</p></div>;
+  const overlay = Boolean(settings || newProject || approvals.length);
+  return <AppContext.Provider value={context}>
+    <div className="deylan-app" data-deylan-region="app">
+      <div className="deylan-shell" inert={overlay || undefined}>
+        <TitleBar/>
+        <div className="deylan-body">
+          <AppRail/>
+          <Sidebar/>
+          <main className="deylan-main" data-deylan-region="main">
+            {nav.area === 'agents' ? <AgentsView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
+          </main>
         </div>
-          </div>{running ? <button className="send-button stop" aria-label="Stop task" onClick={() => safely(action('stop', { chatId }))}><Icon name="stop" size={15}/></button> : <button className="send-button" aria-label="Send message" disabled={!draft.trim() || busy} onClick={send}><Icon name="arrow" size={20}/></button>}</div>
-        </div>
-        <div className="composer-footnote">{state.autoApprove?'Approve everything is ON · All Deylan action approvals are automatic this session':'Enter to send · Shift + Enter for a new line · Actions follow your permissions'}</div>
       </div>
-    </main>
-    {newProject && <NewProject close={() => setNewProject(false)} action={action} created={p => { setProjectId(p.id); setChatId(null); setNewProject(false); }}/ >}
-    {settings && <Settings key={`${settings}:${project?.id || ''}`} initial={settings} state={state} project={project} close={() => setSettings(null)} action={action} toast={setToast}/>}
-    {approvals[0] && <Approval approval={approvals[0]} action={action}/>}
-    {toast && <div className="toast" role="status"><span>{toast}</span><button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast('')}><Icon name="close" size={15}/></button></div>}
-  </div>;
+      {settings && <SettingsLayer key={project?.id || 'none'} initial={settings} close={() => setSettings(null)}/>}
+    </div>
+    {newProject && <NewProjectDialog close={() => setNewProject(false)} created={p => { setNav(n => ({ ...n, area: 'project', projectId: p.id, chatId: null })); setNewProject(false); }}/>}
+    {approvals[0] && <ApprovalDialog approval={approvals[0]}/>}
+  </AppContext.Provider>;
 }
 
-function ChoiceMenu({ value, options, onChange, ariaLabel, disabled = false, placement = 'below', compact = false }) {
-  const [open, setOpen] = useState(false); const [active, setActive] = useState(0); const [position, setPosition] = useState({});
-  const trigger = useRef(); const popup = useRef(); const id = useId();
-  const selected = options.find(o => o.value === value);
-  function close(focus = false) { setOpen(false); if (focus) trigger.current?.focus(); }
-  function show() {
-    if (disabled) return;
-    const rect = trigger.current.getBoundingClientRect(); const width = Math.min(window.innerWidth - 24, compact ? 320 : Math.max(300, rect.width));
-    const above = placement === 'above' || window.innerHeight - rect.bottom < 230;
-    const available = above ? rect.top - 20 : window.innerHeight - rect.bottom - 20;
-    setPosition({ left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), width, maxHeight: Math.max(120, Math.min(380, available)), ...(above ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 }) });
-    setActive(Math.max(0, options.findIndex(o => o.value === value))); setOpen(true);
-  }
-  useEffect(() => {
-    if (!open) return;
-    popup.current?.focus();
-    const outside = e => { if (!popup.current?.contains(e.target) && !trigger.current?.contains(e.target)) close(); };
-    const scroll = e => { if (!popup.current?.contains(e.target)) close(); };
-    const resize = () => close();
-    const escape = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); } };
-    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape, true); window.addEventListener('resize', resize); document.addEventListener('scroll', scroll, true);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true); window.removeEventListener('resize', resize); document.removeEventListener('scroll', scroll, true); };
-  }, [open]);
-  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  useEffect(() => { if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
-  function choose(option) { if (!option || option.disabled) return; onChange(option.value); close(true); }
-  return <><button ref={trigger} type="button" className={'choice-trigger ' + (compact ? 'compact' : '')} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled} onClick={() => open ? close() : show()} onKeyDown={e => { if (['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); show(); } }}>
-    {compact && value === 'AUTO' && <Icon name="spark" size={15}/>}<span>{selected?.label || value || 'Choose a model'}</span><Icon name="chevron" size={14}/>
-  </button>{open && createPortal(<div ref={popup} id={id} className="choice-popup" style={position} role="listbox" aria-label={ariaLabel + ' choices'} tabIndex={-1} aria-activedescendant={`${id}-${active}`} onKeyDown={e => {
-    if (e.key === 'Tab') { close(true); return; }
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(options[active]); }
-    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); setActive(i => e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length); }
-  }}><div className="choice-caption">{ariaLabel === 'AI model' ? 'Choose a model' : ariaLabel}</div><div className="choice-options">{options.map((option, i) => <React.Fragment key={option.value}>{option.group && option.group !== options[i - 1]?.group && <div className="choice-group">{option.group}</div>}<button id={`${id}-${i}`} type="button" role="option" aria-selected={option.value === value} aria-disabled={Boolean(option.disabled)} tabIndex={-1} className={'choice-option ' + (active === i ? 'highlighted ' : '') + (option.value === value ? 'selected' : '')} onClick={() => choose(option)}><span><span className="choice-name">{option.label}</span>{option.description && <small>{option.description}</small>}</span>{option.value === value && <Icon name="check" size={16}/>}</button></React.Fragment>)}</div></div>, document.body)}</>;
-}
-function ModelSelect({ state, value, onChange, disabled, placement }) {
-  const models = Object.entries(state.settings.modelCatalog).flatMap(([provider, models]) => models.map(m => ({ provider, ...m })));
-  if (value !== 'AUTO' && !models.some(m => `${m.provider}:${m.id}` === value)) { const [provider, ...rest] = value.split(':'); models.push({ provider, id: rest.join(':'), label: rest.join(':') }); }
-  const options = [{ value: 'AUTO', label: 'Auto', description: 'Choose using your routing preferences' }, ...models.map(m => ({ value: `${m.provider}:${m.id}`, label: m.label, group: label(m.provider), disabled: !state.accounts[m.provider], description: !state.accounts[m.provider] ? 'Sign in to use this model' : undefined }))];
-  return <ChoiceMenu ariaLabel="AI model" value={value} options={options} onChange={onChange} disabled={disabled} placement={placement} compact={placement === 'above'}/>;
-}
-function EffortSelect({ state, selection, value = 'default', onChange, compact = false, placement = 'below', disabled = false, ariaLabel = 'Reasoning effort' }) {
-  const c = modelInfo(state.settings, selection)?.capabilities;
-  if (selection === 'AUTO') return compact ? <span className="auto-effort" title="The director selects effort separately for each task">Auto effort</span> : <p className="subtext">Auto selects effort for each specialist.</p>;
-  if (!c?.supportedEfforts.length) return null;
-  const options = [{ value: 'default', label: 'Default', description: 'Use the model’s own default' }, ...c.supportedEfforts.map(e => ({ value: e, label: EFFORT_LABELS[e] || e }))];
-  return <ChoiceMenu value={value} options={options} onChange={onChange} ariaLabel={ariaLabel} compact={compact} placement={placement} disabled={disabled}/>;
-}
-function TeamStatus({ run }) {
-  const [expanded, setExpanded] = useState(true);
-  return <section className="team-panel" aria-label="Auto team progress"><button className="team-heading" aria-expanded={expanded} onClick={() => setExpanded(x => !x)}><Icon name="spark" size={16}/><strong>AUTO TEAM</strong><span>{run.status}</span><small>{run.calls}/{run.maxCalls} calls</small><Icon name="chevron" size={14}/></button>{expanded && <div className="team-roster">{run.goal && <p>{run.goal}</p>}{run.agents.map(node => <details className="team-node" key={node.id}><summary><span className={'team-status-dot ' + (node.status === 'Complete' ? 'complete' : node.status === 'Failed' ? 'failed' : ['Working', 'Reworking', 'Reviewing'].includes(node.status) ? 'working' : '')}/><span><strong>{node.role}</strong><small>{node.model} · {EFFORT_LABELS[node.effort] || node.effort} effort{node.revisions > 0 ? ` · revision ${node.revisions}` : ''}</small></span><em>{node.status}</em></summary><p>{node.task}</p>{node.dependencies?.length > 0 && <p className="team-dependencies">After: {node.dependencies.map(id => run.agents.find(n => n.id === id)?.role || id).join(', ')}</p>}{node.toolNames?.length>0&&<p className="team-dependencies">Assigned tools: {node.toolNames.join(', ')}</p>}{node.feedback && <p className="team-feedback">Director feedback: {node.feedback}</p>}</details>)}{!run.complete && ['Incomplete', 'Stopped'].includes(run.status) && <p className="team-feedback">Work has not passed the completion checks.</p>}</div>}</section>;
-}
-function Message({ message: m, copy }) {
-  if (m.role === 'tool') return <details className={'tool-result ' + (m.result?.error ? 'failed' : '')}><summary><Icon name={m.result?.error ? 'close' : 'check'} size={14}/>{m.name.replaceAll('_', ' ')}<small>{m.result?.error ? 'Action declined or failed' : 'Tool result'}</small></summary><pre>{JSON.stringify(m.result, null, 2)}</pre></details>;
-  if (m.role === 'notice') return <div className="notice">{m.text}</div>;
-  const parts = (m.text || '').split(/(```[\s\S]*?```)/g);
-  return <article className={'message ' + m.role}><div className="message-label">{m.role === 'user' ? 'You' : <><Mark/>Deylan <small>{m.model}</small></>}</div><div className="message-body">{parts.map((part, i) => part.startsWith('```') ? <div className="code-block" key={i}><div><span>{part.split('\n')[0].slice(3) || 'Code'}</span><button onClick={() => copy(part.slice(part.indexOf('\n') + 1, -3))}>Copy</button></div><pre><code>{part.slice(part.indexOf('\n') + 1, -3)}</code></pre></div> : <div className="message-text" key={i}>{part}</div>)}{m.images?.map((image, i) => <img className="message-image" key={i} src={image.url} alt={image.name || 'Tool screenshot'}/>)}{m.calls?.map(call => <div className="tool-intent" key={call.id}><Icon name="code" size={14}/>Requested {call.name.replaceAll('_', ' ')}</div>)}</div></article>;
-}
-function Modal({ children, close, title, wide = false }) { return <div className="modal-backdrop"><section className={'modal ' + (wide ? 'wide' : '')} role="dialog" aria-modal="true" aria-label={title}><button className="modal-close icon-button" aria-label="Close dialog" onClick={close}><Icon name="close"/></button>{children}</section></div>; }
-function NewProject({ close, action, created }) {
-  const [name, setName] = useState(''); const [folder, setFolder] = useState(''); const [busy, setBusy] = useState(false);
-  return <Modal title="New project" close={close}><div className="dialog-body"><Icon name="folder" size={28}/><h2>Give your project a home</h2><p>A project is just a folder and its conversations.</p><form onSubmit={async e => { e.preventDefault(); setBusy(true); try { created(await action('createProject', { name, folder })); } catch {} finally { setBusy(false); } }}><label>Project name<input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Fighters RNG" required maxLength={120}/></label><label>Project folder<div className="folder-picker"><input readOnly value={folder} placeholder="Choose a folder on your computer"/><button type="button" onClick={async () => { try { const selected = await action('chooseFolder'); if (selected) setFolder(selected); } catch {} }}>Browse</button></div></label><button className="primary full" disabled={!name.trim() || !folder || busy}>{busy ? 'Creating…' : 'Create project'}</button></form></div></Modal>;
-}
-function Approval({ approval: a, action }) {
-  const [busy, setBusy] = useState(false);
-  async function respond(choice) { setBusy(true); try { await action('respondPermission', { id: a.id, choice }); } catch {} finally { setBusy(false); } }
-  return <div className="approval-backdrop"><section className="approval" role="dialog" aria-modal="true" aria-label="Action approval"><div className="approval-icon"><Icon name="shield" size={24}/></div><div className="eyebrow">DEYLAN NEEDS YOUR PERMISSION</div><h2>{a.label}</h2><p>{a.alwaysAsk ? 'Review the exact action. This permission is required every time.' : 'Choose how long to allow this category of action.'}</p><pre>{JSON.stringify(a.details, null, 2)}</pre><div className="approval-options"><button className="primary" disabled={busy} onClick={() => respond('once')}>Allow once</button>{!a.alwaysAsk && <><button disabled={busy} onClick={() => respond('session')}>This session</button>{a.projectId && <button disabled={busy} onClick={() => respond('project')}>This project</button>}<button disabled={busy} onClick={() => respond('always')}>Always allow</button></>}</div><button disabled={busy} onClick={()=>action("setAutoApprove",{enabled:true}).catch(()=>{})}>Approve everything this session</button><button className="deny full" disabled={busy} onClick={() => respond('deny')}>Deny action</button></section></div>;
+function Root() {
+  return <ToastProvider><ConfirmProvider><MenuProvider><Workspace/></MenuProvider></ConfirmProvider></ToastProvider>;
 }
 
-const SECTIONS = ['Accounts', 'Models', 'Projects', 'Permissions', 'Connections', 'Appearance', 'Advanced'];
-function Settings({ initial, state, project, close, action, toast }) {
-  const [section, setSection] = useState(initial);
-  return <Modal title="Settings" wide close={close}><div className="settings-shell"><nav className="settings-nav"><h2>Settings</h2>{SECTIONS.map(s => <button key={s} className={section === s ? 'selected' : ''} onClick={() => setSection(s)}>{s}</button>)}</nav><div className="settings-content"><h2>{section}</h2>{section === 'Accounts' && <Accounts state={state} action={action}/>}{section === 'Models' && <Models state={state} action={action}/>}{section === 'Projects' && <ProjectSettings project={project} state={state} action={action} close={close}/>}{section === 'Permissions' && <Policies state={state} project={project} action={action}/>}{section==='Connections'&&<Connections state={state} action={action} project={project}/>}{section === 'Appearance' && <><p className="subtext">Deylan uses a dark charcoal interface and your Windows system fonts.</p><div className="appearance-sample"><Mark/><span>Dark</span><Icon name="check"/></div></>}{section === 'Advanced' && <Advanced state={state} action={action}/>}</div></div></Modal>;
-}
-function Accounts({ state, action }) {
-  const [keys, setKeys] = useState({ openai: '', anthropic: '' }); const [codes, setCodes] = useState({}); const [busy, setBusy] = useState(null);
-  const perform = (method, params) => action(method, params).catch(() => {});
-  return <><p className="subtext">Sign in using your ChatGPT or Claude account in your browser. Deylan sets up the official agents automatically and remembers your sign-in on this computer. Your plan’s model access and usage limits apply.</p>{['openai', 'anthropic'].map(provider => {
-    const account = state.subscriptionAccounts?.[provider] || {}; const waiting = account.phase === 'waiting';
-    const pending = !['idle', 'connected', 'error', undefined].includes(account.phase);
-    const activeSubscription = state.settings.accountMethods?.[provider] === 'subscription' || (!state.settings.accountMethods?.[provider] && account.connected);
-    return <section key={provider} className="settings-card"><div className="card-heading"><h3>{label(provider)}</h3><span className={state.accounts[provider] ? 'badge connected-text' : 'badge'}>{state.accounts[provider] ? activeSubscription ? 'Signed in' : 'API key connected' : 'Not connected'}</span></div>
-      <p className="subtext">{provider === 'openai' ? 'Connect through the official Codex agent with your ChatGPT account.' : 'Connect through the official Claude Code agent with your Claude subscription.'}</p>
-      {account.connected && <p className="subtext">{account.email || 'Account signed in'}{account.plan ? ` · ${account.plan}` : ''}</p>}
-      {pending && <div className="notice" role="status">{waiting ? 'Finish signing in in your browser. Deylan will connect automatically.' : account.phase}</div>}
-      {account.error && <div className="notice" role="alert">{account.error}</div>}
-      <div className="button-row">{!pending && <button className="primary" onClick={() => perform('signInAccount', { provider })}>{account.connected ? 'Switch account' : `Sign in with ${label(provider)}`}</button>}{pending && <button onClick={() => perform('cancelAccountSignIn', { provider })}>Cancel sign-in</button>}{waiting && account.url && <button onClick={() => perform('openAccountSignIn', { provider })}>Open sign-in page</button>}<button disabled={pending && !waiting} onClick={() => perform('checkAccountConnection', { provider })}>Check connection</button>{state.accounts[provider] && <button onClick={() => perform('disconnectAccount', { provider })}>Disconnect</button>}</div>
-      {provider === 'anthropic' && waiting && <form onSubmit={async e => { e.preventDefault(); try { await action('submitSignInCode', { provider, code: codes[provider] || '' }); setCodes(c => ({ ...c, [provider]: '' })); } catch {} }}><label>If Claude shows a sign-in code, paste it here<input type="password" aria-label="Claude sign-in code" autoComplete="off" value={codes[provider] || ''} onChange={e => setCodes(c => ({ ...c, [provider]: e.target.value }))}/></label><button disabled={!codes[provider]?.trim()}>Finish sign-in</button></form>}
-      <details><summary>Optional API key</summary><p className="subtext">For separate API billing or OpenAI embeddings. Connecting a key selects API billing for this provider.</p><form onSubmit={async e => { e.preventDefault(); setBusy(provider); try { await action('connectAccount', { provider, key: keys[provider] }, 'API account connected.'); setKeys(k => ({ ...k, [provider]: '' })); } catch {} finally { setBusy(null); } }}><input aria-label={`${provider === 'openai' ? 'OpenAI' : 'Anthropic'} API key`} type="password" autoComplete="off" value={keys[provider]} onChange={e => setKeys(k => ({ ...k, [provider]: e.target.value }))} placeholder="Paste an API key"/><button className="primary" disabled={busy || !keys[provider].trim() || !state.secureStorage}>{busy === provider ? 'Checking…' : 'Connect account'}</button></form></details>
-    </section>;
-  })}</>;
-}
-function Models({ state, action }) {
-  return <><p className="subtext">Choose provider defaults and supported reasoning levels. Auto uses the connected model catalog to plan tasks, assign specialists and review their results. Capability ratings are estimates; provider metadata controls available effort settings.</p>{['openai', 'anthropic'].map(provider => <div className="settings-card" key={provider}><div className="card-heading"><h3>{label(provider)}</h3><button onClick={() => action('refreshModels', { provider }, 'Model list refreshed').catch(() => {})} disabled={!state.accounts[provider]}>Refresh</button></div><ChoiceMenu ariaLabel={`${label(provider)} default model`} value={state.settings.models[provider]} options={[{ value: '', label: 'Choose a default model' }, ...state.settings.modelCatalog[provider].map(m => ({ value: m.id, label: m.label }))]} onChange={value => action('updateSettings', { models: { [provider]: value } }).catch(() => {})}/><div className="default-effort"><EffortSelect state={state} selection={`${provider}:${state.settings.models[provider]}`} value={state.settings.modelEfforts?.[`${provider}:${state.settings.models[provider]}`] || 'default'} ariaLabel={`${label(provider)} default reasoning`} onChange={effort => action('updateSettings', { modelEfforts: { [`${provider}:${state.settings.models[provider]}`]: effort } }).catch(() => {})}/></div><label>Or use an exact model ID<input placeholder="Model ID from the provider documentation" key={state.settings.models[provider]} defaultValue={state.settings.models[provider]} onBlur={e => { if (e.target.value.trim() && e.target.value !== state.settings.models[provider]) action('updateSettings', { models: { [provider]: e.target.value.trim() } }).catch(() => {}); }}/></label><p className="subtext">If effort support is unknown, Deylan uses the provider default. Refresh the catalog after connecting.</p></div>)}<h3>Auto Mode</h3><p className="subtext">The director selects models and effort per task, runs independent specialists in parallel, and waits for dependencies. It checks outputs, requests revisions, then integrates and reviews the final result. Manual model selection uses exactly your chosen model and effort.</p><p className="subtext">One assistant answers questions and uses project tools when needed, with the same action approvals. Team size, calls and revisions are bounded in Advanced settings.</p></>;
-}
-function ProjectSettings({ project, state, action, close }) {
-  const [name, setName] = useState(project?.name || ''); const [instructions, setInstructions] = useState(project?.instructions || ''); const [memory, setMemory] = useState(project?.memory || ''); const [mcpIds, setIds] = useState(project?.mcpIds || []);
-  if (!project) return <p className="subtext">Select a project in the sidebar to edit its instructions and connections.</p>;
-  return <><p className="subtext">{project.folder}</p><label>Name<input value={name} onChange={e => setName(e.target.value)}/></label><label>Default model<ModelSelect state={state} value={project.defaultModel} onChange={value => action('updateProject', { id: project.id, defaultModel: value }).catch(() => {})}/></label><div className="default-effort"><EffortSelect state={state} selection={project.defaultModel} value={project.defaultEffort || 'default'} ariaLabel="Project reasoning" onChange={defaultEffort => action('updateProject', { id: project.id, defaultEffort }).catch(() => {})}/></div><label>Project instructions<textarea rows={7} value={instructions} onChange={e => setInstructions(e.target.value)} placeholder="Describe the game, code style, and what the agent should preserve…"/></label><label>Project memory<textarea rows={4} value={memory} onChange={e => setMemory(e.target.value)} placeholder="Persistent notes and decisions…"/></label><h3>Enabled MCP servers</h3>{!state.settings.mcp.length && <p className="subtext">Add a server in Connections. Global connections are available across workspaces.</p>}{state.settings.mcp.map(c => <label className="checkbox-row" key={c.id}><input type="checkbox" checked={mcpIds.includes(c.id)} onChange={e => setIds(ids => e.target.checked ? [...ids, c.id] : ids.filter(id => id !== c.id))}/>{c.name}</label>)}<div className="button-row"><button className="primary" onClick={() => action('updateProject', { id: project.id, name, instructions, memory, mcpIds }, 'Project saved').catch(() => {})}>Save project</button><button onClick={() => action('indexProject', { id: project.id }, 'Local search index updated').catch(() => {})}>Index files</button><button onClick={() => action('revealProject', { id: project.id }).catch(() => {})}>Open folder</button></div><div className="danger-zone"><button className="danger-text" onClick={async () => { if (window.confirm('Remove this project from Deylan? Its folder and files will be kept; chats remain in All chats.')) { try { await action('removeProject', { id: project.id }); close(); } catch {} } }}>Remove project</button></div></>;
-}
-function Policies({ state, project, action }) {
-  const [scope, setScope] = useState('global'); const [policies, setPolicies] = useState(state.settings.policies);
-  function choose(value) { setScope(value); setPolicies(value === 'project' ? project.policies : state.settings.policies); }
-  return <><p className="subtext">{state.autoApprove?'Approve everything is ON. All categories, including Deny policies, are automatically approved this session. Turn it off in the prompt bar to restore saved rules.':'These rules apply before every action. Approve everything in the prompt bar automatically approves all categories for this session.'}</p><div className="button-row"><button className={scope === 'global' ? 'selected' : ''} onClick={() => choose('global')}>Global rules</button>{project && <button className={scope === 'project' ? 'selected' : ''} onClick={() => choose('project')}>{project.name}</button>}</div><div className="policy-list">{Object.entries(state.categories).map(([category, title]) => <div key={category}><span>{title}</span><select aria-label={title} value={policies[category] || 'ask'} onChange={e => setPolicies(p => ({ ...p, [category]: e.target.value }))}><option value="ask">Ask every time</option>{!state.alwaysAsk.includes(category) && <option value="allow">Allow {scope === 'project' ? 'for this project' : 'globally'}</option>}<option value="deny">Deny</option></select></div>)}</div><button className="primary" onClick={() => action(scope === 'project' ? 'updateProject' : 'updateSettings', { ...(scope === 'project' ? { id: project.id } : {}), policies }, 'Permissions saved').catch(() => {})}>Save permissions</button></>;
-}
-function Connections({state,action,project}) {
- const[busy,setBusy]=useState(null),[adding,setAdding]=useState(false),[discovery,setDiscovery]=useState(null);
- async function perform(key,method,params){setBusy(key);try{return await action(method,params);}catch{}finally{setBusy(null);}}
- return <><p className="subtext">Connect through standard MCP. Deylan discovers available tools and verifies the live application before showing Connected.</p>{['roblox','blender'].map(kind=>{const c=state.connections[kind],active=['checking','installing','connecting'].includes(c.status);return <div className="settings-card connection-card" key={kind}><div className="card-heading"><h3>{c.name}</h3><span className={'connection-status '+c.status}>{c.status==='connected'?'● Connected':active?'◌ '+c.status:c.status==='needs-install'?'Setup available':'○ Not connected'}</span></div><p className="subtext">{kind==='roblox'?'Official Studio MCP':'MCP for Blender · community integration'}</p>{c.message&&<p className="connection-message" role="status">{c.message}</p>}{c.status==='needs-install'&&<p className="subtext">{c.installation}</p>}{c.instances?.length>1&&<label>Studio window<select aria-label="Studio window" defaultValue="" onChange={e=>perform(kind,'selectStudio',{id:e.target.value})}><option value="" disabled>Choose the place to work on</option>{c.instances.map(s=><option key={s.id} value={s.id}>{s.name}{s.placeId?' · '+s.placeId:''}</option>)}</select></label>}<div className="connection-actions"><button className="primary" disabled={busy===kind||active} onClick={()=>perform(kind,'connectIntegration',{kind,projectId:project?.id,install:c.status==='needs-install'})}>{active?'Working…':c.status==='needs-install'?'Install & connect':c.status==='connected'?'Reconnect':'Connect'}</button>{c.status==='error'&&<button disabled={busy===kind} onClick={()=>perform(kind,'connectIntegration',{kind,projectId:project?.id,repair:true})}>Repair automatically</button>}{kind==='blender'&&c.status==='error'&&<button disabled={busy===kind} onClick={()=>perform(kind,'connectIntegration',{kind,projectId:project?.id,repair:true,install:true})}>Repair installation</button>}{c.serverId&&<button onClick={()=>perform(kind,'stopMCP',{id:c.serverId})}>Disconnect</button>}</div><details><summary>Advanced · tools & diagnostics</summary><p className="subtext">{c.installation}</p><p className="subtext">{c.source}</p>{c.diagnostics?.map((d,i)=><p key={i} className="subtext">{d.ok?'✓':'○'} {d.label}</p>)}{c.tools.length>0&&<ul>{c.tools.map(t=><li key={t.name}><strong>{t.name}</strong>{t.description&&<p className="subtext">{t.description.slice(0,280)}</p>}</li>)}</ul>}</details></div>;})}<div className="card-heading"><h3>Additional MCP</h3><button onClick={()=>setAdding(!adding)}>{adding?'Cancel':'+ Add'}</button></div>{state.settings.mcp.filter(c=>!c.integration).map(c=><div className="settings-card connection-card" key={c.id}><div className="card-heading"><h3>{c.name}</h3><span className="badge">{state.mcpStatus[c.id]?.status||'disconnected'}</span></div>{state.mcpStatus[c.id]?.error&&<p className="connection-message">{state.mcpStatus[c.id].error}</p>}<div className="connection-actions"><button className="primary" disabled={busy===c.id} onClick={()=>perform(c.id,'startMCP',{id:c.id})}>{busy===c.id?'Connecting…':'Connect'}</button><button onClick={()=>perform(c.id,'stopMCP',{id:c.id})}>Disconnect</button></div><details><summary>Advanced</summary><p className="subtext">{c.transport||'stdio'}</p><code className="server-command">{c.command?[c.command,...c.args].join(' '):c.url}</code>{c.envKeys?.length>0&&<p className="subtext">Encrypted environment: {c.envKeys.join(', ')}</p>}{c.headerKeys?.length>0&&<p className="subtext">Encrypted headers: {c.headerKeys.join(', ')}</p>}<ul>{state.mcpStatus[c.id]?.tools?.map(t=><li key={t.name}>{t.name}</li>)}</ul><button onClick={()=>perform(c.id,'removeMCP',{id:c.id})}>Remove connection</button></details></div>)}{adding&&<MCPAdd action={action} created={()=>setAdding(false)}/>}<details><summary>Discover existing MCP setups</summary><p className="subtext">Import configurations from supported AI apps. Original files stay unchanged.</p><button disabled={busy==='discover'} onClick={async()=>{const r=await perform('discover','discoverMCP',{});if(r)setDiscovery(r);}}>{busy==='discover'?'Scanning…':'Scan this computer'}</button>{discovery?.servers.map(s=><div className="settings-card" key={s.key}><div className="card-heading"><h3>{s.name}</h3><button onClick={()=>perform('import','importMCP',{key:s.key})}>Import</button></div><p className="subtext">{s.source}</p></div>)}{discovery&&!discovery.servers.length&&<p className="subtext">No compatible existing configurations found.</p>}{discovery?.diagnostics.map((d,i)=><p className="subtext" key={i}>{d.message}</p>)}</details></>;
-}
-function MCPAdd({action,created}) {
- const[mode,setMode]=useState('automatic'),[name,setName]=useState(''),[source,setSource]=useState(''),[command,setCommand]=useState(''),[args,setArgs]=useState(''),[cwd,setCwd]=useState(''),[url,setURL]=useState(''),[transport,setTransport]=useState('http'),[environment,setEnvironment]=useState(''),[headers,setHeaders]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const entries=text=>Object.fromEntries(text.split('\n').filter(x=>x.trim()).map(line=>{const i=line.indexOf('=');if(i<1)throw new Error('Use NAME=value, one per line.');return[line.slice(0,i).trim(),line.slice(i+1)];}));
- return <form className="mcp-add-form" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{const config=await action('addMCP',{name,mode,source,command,args:args.split('\n').filter(Boolean),cwd,url,transport:mode==='remote'?transport:'stdio',env:entries(environment),headers:entries(headers)});await action('startMCP',{id:config.id});created();}catch(e){setError(e.message);}finally{setBusy(false);}}}><div className="button-row">{['automatic','local','remote'].map(m=><button key={m} type="button" className={mode===m?'selected':''} onClick={()=>setMode(m)}>{m[0].toUpperCase()+m.slice(1)}</button>)}</div><label>Connection name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Name this connection" required={mode!=='automatic'}/></label>{mode==='automatic'&&<label>Package, project URL or MCP command<input value={source} onChange={e=>setSource(e.target.value)} placeholder="@modelcontextprotocol/server-filesystem" required/></label>}{mode==='remote'&&<label>MCP endpoint<input type="url" value={url} onChange={e=>setURL(e.target.value)} placeholder="https://example.com/mcp" required/></label>}<details open={mode==='local'?true:undefined}><summary>Advanced configuration</summary>{mode==='local'&&<><label>Executable<input value={command} onChange={e=>setCommand(e.target.value)} required/></label><label>Arguments · one per line<textarea rows={3} value={args} onChange={e=>setArgs(e.target.value)}/></label><label>Working folder<input value={cwd} onChange={e=>setCwd(e.target.value)}/></label></>}{mode==='remote'&&<label>Transport<select value={transport} onChange={e=>setTransport(e.target.value)}><option value="http">Streamable HTTP</option><option value="sse">Legacy SSE</option></select></label>}<label>{mode==='remote'?'Headers':'Environment'} · encrypted, NAME=value<textarea rows={3} value={mode==='remote'?headers:environment} onChange={e=>mode==='remote'?setHeaders(e.target.value):setEnvironment(e.target.value)} placeholder={mode==='remote'?'Authorization=Bearer …':'API_TOKEN=…'}/></label></details><p className="subtext">Connect starts the server you specify. Package commands may download and run code. Credentials are encrypted on this computer.</p>{error&&<p className="danger-text" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?'Connecting…':'Add & connect'}</button></form>;
-}
-function Advanced({ state, action }) {
-  const [values, setValues] = useState({ maxSteps: state.settings.maxSteps, maxOutputTokens: state.settings.maxOutputTokens, contextChars: state.settings.contextChars, autoMaxCalls: state.settings.autoMaxCalls, autoMaxAgents: state.settings.autoMaxAgents, autoMaxRevisions: state.settings.autoMaxRevisions, autoParallel: state.settings.autoParallel, semanticSearch: state.settings.semanticSearch, embeddingModel: state.settings.embeddingModel });
-  return <><p className="subtext">Limit model calls and context. Recent conversation turns are preserved; older turns are compacted into bounded local excerpts. Local file search uses text relevance and recent files.</p>{[['maxSteps', 'Model steps per task', 1, 50], ['maxOutputTokens', 'API response token limit', 512, 16000], ['contextChars', 'Conversation character budget', 10000, 120000], ['autoMaxCalls', 'Auto model calls per task', 6, 120], ['autoMaxAgents', 'Auto specialists per task', 1, 12], ['autoMaxRevisions', 'Revisions per specialist', 0, 4], ['autoParallel', 'Parallel specialists', 1, 4]].map(([key, title, min, max]) => <label key={key}>{title}<input type="number" min={min} max={max} value={values[key]} onChange={e => setValues(v => ({ ...v, [key]: Number(e.target.value) }))}/></label>)}<h3>Optional semantic search</h3><label className="checkbox-row"><input type="checkbox" checked={values.semanticSearch} onChange={e => setValues(v => ({ ...v, semanticSearch: e.target.checked }))}/>Use OpenAI embeddings for search by meaning</label><p className="subtext">Off by default. Sends up to 500 file excerpts (6,000 characters each) to OpenAI after network approval and requires an optional OpenAI API key and uses paid API calls. ChatGPT sign-in does not include embeddings. Remaining files stay available through text search.</p><label>Embedding model<input value={values.embeddingModel} onChange={e => setValues(v => ({ ...v, embeddingModel: e.target.value }))}/></label><div className="button-row"><button className="primary" onClick={() => action('updateSettings', values, 'Advanced settings saved').catch(() => {})}>Save limits</button><button onClick={() => action('openRecovery').catch(() => {})}>Open file recovery copies</button></div><h3>Local servers</h3>{state.servers.length ? state.servers.map(server => <div key={server.id} className="server-line">{server.executable} · PID {server.pid} · {server.status}</div>) : <p className="subtext">No servers launched in this session. Agent tools can start and stop project servers.</p>}<div className="notice">PowerShell automation respects your Windows execution policy and cannot control elevated windows from this normal user app.</div></>;
-}
-
-createRoot(document.getElementById('root')).render(<App/>);
+createRoot(document.getElementById('root')).render(<Root/>);

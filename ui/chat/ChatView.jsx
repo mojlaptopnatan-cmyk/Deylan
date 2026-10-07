@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState } from 'react';
+import { Icon, Mark } from '../components/Icon.jsx';
+import { IconButton } from '../components/Button.jsx';
+import { Avatar, Presence } from '../components/Display.jsx';
+import { ScrollArea } from '../components/Navigation.jsx';
+import { Tooltip } from '../components/Tooltip.jsx';
+import { useApp } from '../AppContext.js';
+import { MessageList } from './Messages.jsx';
+import { Composer } from './Composer.jsx';
+import { EFFORT_LABELS } from '../../core/models.mjs';
+import { agentPresence } from '../lib/format.js';
+
+const SUGGESTIONS = [
+  ['code', 'Build in Roblox', 'Inspect systems, then change scripts', 'Help me improve my Roblox game. First inspect the existing systems before suggesting changes.'],
+  ['cube', 'Create in Blender', 'Scenes, objects and materials', 'Help me improve my Blender scene. Inspect the current objects and materials first.'],
+  ['files', 'Work with files', 'Organize, refactor or explain a folder', 'Help me organize this project. Start by inspecting the folder and explaining a plan.'],
+];
+
+function Welcome() {
+  const { state, project, setDraft, composer, openSettings } = useApp();
+  const signedIn = state.accounts.openai || state.accounts.anthropic;
+  return <div className="deylan-welcome">
+    <div className="glyph">{project ? <Icon name="folder" size={34}/> : <Mark/>}</div>
+    <h1>What are we working on?</h1>
+    <p>{project ? `This is the start of a new chat in ${project.name}. Deylan can read and change files in its folder with your permission.` : 'Pick up a project or start a conversation. Deylan can plan, code, and work in Roblox Studio and Blender.'}</p>
+    <div className="welcome-actions">
+      {SUGGESTIONS.map(([icon, title, detail, prompt]) => <button key={title} type="button" className="welcome-action" onClick={() => { setDraft(prompt); composer.current?.focus(); }}><Icon name={icon} size={20}/><span><strong>{title}</strong><small>{detail}</small></span><Icon name="chevronRight" size={16}/></button>)}
+      {!signedIn && <button type="button" className="welcome-action" onClick={() => openSettings('Accounts')}><Icon name="key" size={20}/><span><strong>Sign in to your account</strong><small>ChatGPT or Claude</small></span><Icon name="chevronRight" size={16}/></button>}
+    </div>
+  </div>;
+}
+
+/** Right-hand member list, adapted to show the agents in this conversation. */
+function AgentList({ chat, forced }) {
+  const { state, running, navigate } = useApp();
+  const run = chat?.orchestration;
+  const director = run?.agents.find(a => a.id === 'director'); const specialists = run?.agents.filter(a => a.id !== 'director') || [];
+  const member = (node, isDirector) => <button key={node.id} type="button" className={'deylan-member ' + (isDirector ? 'director' : '')} onClick={() => navigate({ area: 'agents', runChatId: chat.id })}>
+    <Avatar kind={isDirector ? 'director' : 'agent'} name={node.role} size={32} icon={isDirector ? 'crown' : undefined} status={agentPresence(node.status)}/>
+    <span className="member-text"><strong><em>{node.role}</em></strong><small>{node.status} · {node.model}</small></span>
+  </button>;
+  return <ScrollArea className={'deylan-member-list ' + (forced ? 'forced' : '')} data-deylan-region="member-list" aria-label="Agents in this chat">
+    {run ? <>
+      <div className="sidebar-category"><span>Director — 1</span></div>
+      {director && member(director, true)}
+      <div className="sidebar-category"><span>Specialists — {specialists.length}</span></div>
+      {specialists.map(node => member(node, false))}
+      {!specialists.length && <p className="sidebar-hint">The Director is planning which specialists to assign.</p>}
+    </> : <>
+      <div className="sidebar-category"><span>Assistant — 1</span></div>
+      <div className="deylan-member"><Avatar kind="deylan" size={32} status={running ? 'working' : 'online'}/><span className="member-text"><strong><em>Deylan</em></strong><small>{chat?.model === 'AUTO' || !chat ? 'Auto' : chat.model.split(':').slice(1).join(':')}{chat?.effort && chat.effort !== 'default' ? ` · ${EFFORT_LABELS[chat.effort] || chat.effort}` : ''}</small></span></div>
+      <p className="sidebar-hint">Turn on Auto Mode in the composer to let a Director plan the work and assign specialist agents.</p>
+    </>}
+    {state.running.length > 0 && <><div className="sidebar-category"><span>Working elsewhere — {state.running.filter(id => id !== chat?.id).length}</span></div>
+      {state.chats.filter(c => state.running.includes(c.id) && c.id !== chat?.id).map(c => <div key={c.id} className="deylan-member"><Avatar kind="deylan" size={32} status="working"/><span className="member-text"><strong><em>{c.title}</em></strong><small>Running</small></span></div>)}</>}
+  </ScrollArea>;
+}
+
+function readPanelPreference() { try { return localStorage.getItem('deylan.agentList') !== 'hidden'; } catch { return true; } }
+
+export function ChatView() {
+  const { state, chat, project, running, openSettings, navigate } = useApp();
+  const [showAgents, setShowAgents] = useState(readPanelPreference); const [forced, setForced] = useState(false);
+  const bottom = useRef();
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [chat?.messages.length, running, chat?.id]);
+  const toggleAgents = () => {
+    const narrow = window.innerWidth <= 1180;
+    if (narrow) { setForced(f => !f); return; }
+    setShowAgents(value => { try { localStorage.setItem('deylan.agentList', value ? 'hidden' : 'shown'); } catch {} return !value; });
+  };
+  return <section className="deylan-chat-view" aria-label="Conversation">
+    <header className="deylan-chat-header" data-deylan-region="header">
+      <Icon name={chat?.orchestration ? 'bot' : 'chat'} size={22}/>
+      <h1>{chat?.title || (project ? project.name : 'New conversation')}</h1>
+      <span className="divider" aria-hidden="true"/>
+      <span className="topic">{project ? project.folder : 'Personal workspace · chat, create, and get things done'}</span>
+      <div className="deylan-header-toolbar" role="toolbar" aria-label="Conversation tools">
+        {['roblox', 'blender'].map(kind => { const c = state.connections[kind]; return <Tooltip key={kind} text={`${c.name} · ${c.status === 'connected' ? 'connected' : 'not connected'}`} side="bottom"><button type="button" className="chip" onClick={() => navigate({ area: 'connections', connection: kind })}><Presence status={c.status === 'connected' ? 'online' : c.status === 'error' ? 'failed' : 'offline'}/><span>{kind === 'roblox' ? 'Roblox Studio' : 'Blender'}</span></button></Tooltip>; })}
+        <span className="toolbar-divider" aria-hidden="true"/>
+        <IconButton icon="users" label={showAgents || forced ? 'Hide agent list' : 'Show agent list'} side="bottom" aria-pressed={showAgents || forced} onClick={toggleAgents}/>
+        {project && <IconButton icon="settings" label="Project settings" side="bottom" onClick={() => openSettings('Projects')}/>}
+      </div>
+    </header>
+    <div className="deylan-workspace">
+      <div className="deylan-chat" data-deylan-region="chat">
+        <ScrollArea variant="auto" className="deylan-message-list conversation" data-deylan-region="messages">
+          <div className="scroller-inner">
+            {!chat?.messages.length ? <Welcome/> : <><div className="welcome-divider">Start of “{chat.title}”</div><MessageList chat={chat}/></>}
+            <div ref={bottom}/>
+          </div>
+        </ScrollArea>
+        <Composer/>
+      </div>
+      {(showAgents || forced) && <AgentList chat={chat} forced={forced}/>}
+    </div>
+  </section>;
+}
