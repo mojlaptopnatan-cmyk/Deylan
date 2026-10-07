@@ -17,7 +17,6 @@ test('a Gemini account connects with a key, lists its models and answers through
   await s.start(); t.after(() => s.close());
   await assert.rejects(s.rpc('connectAccount', { provider: 'gemini', key: 'AIza-bad-test-key-999' }), /API key not valid/);
   assert.equal(s.state().accounts.gemini, false);
-  await assert.rejects(s.rpc('signInAccount', { provider: 'gemini' }), /API key/);
   await s.rpc('connectAccount', { provider: 'gemini', key: 'AIza-good-test-key-123' });
   const state = s.state();
   assert.equal(state.accounts.gemini, true); assert.deepEqual(state.settings.modelCatalog.gemini.map(m => m.id), ['gemini-2.5-flash', 'gemini-2.5-pro']);

@@ -5,13 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { SUBSCRIPTION_PROVIDERS as PROVIDERS } from './vault.mjs';
 
-// Browser sign-in exists for ChatGPT (Codex) and Claude (Claude Code) only.
-function checkProvider(provider) { if (!PROVIDERS.includes(provider)) throw new Error(provider === 'gemini' ? 'Gemini connects with an API key in Settings → Accounts.' : 'Unknown provider.'); }
+// Browser sign-in through official agents: ChatGPT (Codex), Claude (Claude Code), Google (Gemini CLI).
+function checkProvider(provider) { if (!PROVIDERS.includes(provider)) throw new Error('Unknown provider.'); }
 import { AgentInstaller } from './agent-install.mjs';
 import { AgentRPC, stopChild, safeAgentError } from './agent-rpc.mjs';
 import { runProcess } from './process.mjs';
 import { normalizeModel } from './models.mjs';
 import { partialJSONText } from './streaming.mjs';
+import { nodeCommand, writeSettings, geminiAccount, forgetAccount, geminiCLIModels, streamParser, extractJSON } from './gemini-cli.mjs';
 
 export function agentEnvironment(directory, provider, original = process.env) {
   const env = {};
@@ -20,7 +21,7 @@ export function agentEnvironment(directory, provider, original = process.env) {
   return { ...env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(home, 'AppData', 'Local'), CODEX_HOME: home, CLAUDE_CONFIG_DIR: home, DISABLE_AUTOUPDATER: '1', DISABLE_ERROR_REPORTING: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
 }
 export function loginURL(value, provider) {
-  const u = new URL(value); const hosts = provider === 'openai' ? ['auth.openai.com', 'chatgpt.com'] : ['claude.ai', 'claude.com', 'platform.claude.com', 'console.anthropic.com', 'auth.anthropic.com'];
+  const u = new URL(value); const hosts = provider === 'openai' ? ['auth.openai.com', 'chatgpt.com'] : provider === 'gemini' ? ['accounts.google.com'] : ['claude.ai', 'claude.com', 'platform.claude.com', 'console.anthropic.com', 'auth.anthropic.com'];
   if (u.protocol !== 'https:' || u.username || u.password || !hosts.includes(u.hostname)) throw new Error('The official agent returned an unexpected sign-in address.'); return u.href;
 }
 export const ACTION_SCHEMA = { type: 'object', properties: { text: { type: 'string' }, calls: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, arguments: { type: 'string', description: 'JSON object of arguments for the named Deylan tool.' } }, required: ['name', 'arguments'], additionalProperties: false } } }, required: ['text', 'calls'], additionalProperties: false };
@@ -75,7 +76,10 @@ export class Subscriptions extends EventEmitter {
   }
   async refresh(provider) {
     checkProvider(provider); if (this.closed) throw new Error('App is closing.');
-    if (provider === 'openai') {
+    if (provider === 'gemini') {
+      const { env } = await this.environment(provider); const account = await geminiAccount(env.HOME);
+      this.changed(provider, { connected: account.connected, email: account.email, plan: account.connected ? 'Google account' : '', phase: account.connected ? 'connected' : 'idle', error: '' });
+    } else if (provider === 'openai') {
       const rpc = await this.codexClient(); const data = await rpc.request('account/read', { refreshToken: false }); const account = data.account;
       this.changed(provider, { connected: account?.type === 'chatgpt', email: account?.email || '', plan: account?.planType || '', phase: account?.type === 'chatgpt' ? 'connected' : 'idle', error: '' });
     } else {
@@ -93,7 +97,8 @@ export class Subscriptions extends EventEmitter {
     const progress = phase => { if (this.logins.get(provider) === job) this.changed(provider, { phase }); };
     job.timer = setTimeout(() => { this.cancelLogin(provider).catch(() => {}); this.changed(provider, { phase: 'error', error: 'Sign-in timed out. Click Sign in to try again.' }); }, 600000);
     (async () => {
-      if (provider === 'openai') {
+      if (provider === 'gemini') await this.geminiLogin(job, controller, progress);
+      else if (provider === 'openai') {
         const rpc = await this.codexClient(controller.signal, progress); controller.signal.throwIfAborted();
         const d = await rpc.request('account/login/start', { type: 'chatgpt' }); job.loginId = d.loginId;
         controller.signal.throwIfAborted(); const url = loginURL(d.authUrl, provider); this.changed(provider, { phase: 'waiting', url });
@@ -123,18 +128,20 @@ export class Subscriptions extends EventEmitter {
   endLogin(provider) { const job = this.logins.get(provider); if (job) clearTimeout(job.timer); this.logins.delete(provider); this.accounts[provider].url = ''; }
   async finishLogin(provider) { this.endLogin(provider); const a = await this.refresh(provider); if (!a.connected) throw new Error('No subscription account was found.'); this.emit('connected', provider); }
   async cancelLogin(provider) { checkProvider(provider); const job = this.logins.get(provider); if (!job) return; this.endLogin(provider); job.controller.abort(); await stopChild(job.child); if (job.loginId && this.codex && !this.codex.closed) await this.codex.request('account/login/cancel', { loginId: job.loginId }).catch(() => {}); this.changed(provider, { phase: this.accounts[provider].connected ? 'connected' : 'idle', url: '', error: '' }); }
-  submitCode(provider, code) { checkProvider(provider); if (provider !== 'anthropic' || !this.logins.get(provider)?.child) throw new Error('No Claude sign-in is waiting.'); if (typeof code !== 'string' || !code.trim() || code.length > 4096 || /[\r\n\0]/.test(code)) throw new Error('Paste the sign-in code shown by Claude.'); this.logins.get(provider).child.stdin.write(code.trim() + '\n'); return { accepted: true }; }
+  submitCode(provider, code) { checkProvider(provider); const name = provider === 'gemini' ? 'Google' : 'Claude'; if (provider === 'openai' || !this.logins.get(provider)?.child) throw new Error(`No ${name} sign-in is waiting.`); if (typeof code !== 'string' || !code.trim() || code.length > 4096 || /[\r\n\0]/.test(code)) throw new Error(`Paste the sign-in code shown by ${name}.`); this.changed(provider, { error: '' }); this.logins.get(provider).child.stdin.write(code.trim() + '\n'); return { accepted: true }; }
   async reopenLogin(provider) { checkProvider(provider); if (!this.accounts[provider].url) throw new Error('Start sign-in first.'); await this.openExternal(loginURL(this.accounts[provider].url, provider)); }
   async logout(provider) {
     checkProvider(provider); await this.cancelLogin(provider);
     if (await this.installer.exists(provider)) {
-      if (provider === 'openai') await (await this.codexClient()).request('account/logout');
+      if (provider === 'gemini') await forgetAccount((await this.environment(provider)).env.HOME);
+      else if (provider === 'openai') await (await this.codexClient()).request('account/logout');
       else { const r = await this.run(this.installer.binary(provider), ['auth', 'logout'], { ...await this.environment(provider), timeout: 30000 }); if (r.exitCode !== 0) throw new Error('Claude sign-out failed. Try again.'); }
     }
     this.changed(provider, { connected: false, phase: 'idle', email: '', plan: '', url: '', error: '' });
   }
   async models(provider) {
     checkProvider(provider); if (this.closed) throw new Error('App is closing.');
+    if (provider === 'gemini') return geminiCLIModels();
     if (provider === 'anthropic') {
       const binary = await this.installer.ensure(provider); const opts = await this.environment(provider); if (this.closed) throw new Error('App is closing.');
       const controller = new AbortController(); this.active.add(controller);
@@ -154,7 +161,7 @@ export class Subscriptions extends EventEmitter {
     for (let i = 0; i < 20; i++) { const d = await rpc.request('model/list', { limit: 100, ...(cursor ? { cursor } : {}) }); models.push(...(d.data || []).filter(m => !m.hidden).map(m => normalizeModel(provider, { ...m, id: m.model || m.id }, 'subscription'))); if (!d.nextCursor || d.nextCursor === cursor) break; cursor = d.nextCursor; }
     return models;
   }
-  async complete(options) { if (!this.accounts[options.provider]?.connected) throw new Error('Sign in to your account in Settings → Accounts.'); return options.provider === 'openai' ? this.codexComplete(options) : this.claudeComplete(options); }
+  async complete(options) { if (!this.accounts[options.provider]?.connected) throw new Error('Sign in to your account in Settings → Accounts.'); return options.provider === 'openai' ? this.codexComplete(options) : options.provider === 'gemini' ? this.geminiComplete(options) : this.claudeComplete(options); }
   async codexComplete(options) {
     const rpc = await this.codexClient(); options.signal?.throwIfAborted(); const { cwd } = await this.environment('openai');
     const d = await rpc.request('thread/start', { model: options.model, cwd, ephemeral: true, environments: [], selectedCapabilityRoots: [], approvalPolicy: 'untrusted', sandbox: 'read-only', config: CODEX_CONFIG, baseInstructions: 'You are Deylan. Respond with the requested JSON. Native tools are disabled; use the structured Deylan action protocol.', serviceName: 'myai_desktop' }); const threadId = d.thread.id;
@@ -215,6 +222,69 @@ export class Subscriptions extends EventEmitter {
       let data; try { data = r.stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(item => item.type === 'result').at(-1); if (!data) throw new Error(); } catch { throw new Error('Claude did not return a readable response. Check your account connection.'); }
       if (r.exitCode !== 0 || data.is_error) throw new Error(safeAgentError(data.result || data.errors?.join('\n') || 'Claude could not complete the request. Check your plan limits and connection.'));
       const result = parseAgentOutput(data.structured_output || data.result, options.tools || []); result.usage = data.usage; return result;
+    } finally { this.active.delete(controller); await fs.rm(folder, { recursive: true, force: true }); }
+  }
+  /** Google sign-in: the CLI's agent protocol starts "Log in with Google"; the user pastes Google's code back. */
+  async geminiLogin(job, controller, progress) {
+    const provider = 'gemini';
+    const script = await this.installer.ensure(provider, controller.signal, progress); const { env, cwd } = await this.environment(provider); controller.signal.throwIfAborted();
+    await writeSettings(env.HOME); await forgetAccount(env.HOME);
+    const run = nodeCommand(script, env);
+    const child = this.spawnFn(run.command, [...run.args, '--acp', '--skip-trust'], { cwd, env: run.env, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); job.child = child; child.stdin.on('error', () => {});
+    this.changed(provider, { phase: 'waiting' });
+    let buffer = ''; let bytes = 0; let lastURL = ''; let lineBuffer = '';
+    const send = (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    const done = (error) => {
+      if (this.logins.get(provider) !== job) return;
+      stopChild(child);
+      if (!error) this.finishLogin(provider).catch(() => this.changed(provider, { phase: 'error', error: 'Google sign-in could not be verified. Click Check connection.' }));
+      else { this.endLogin(provider); this.changed(provider, { phase: 'error', url: '', error }); }
+    };
+    child.stdout.on('data', chunk => {
+      bytes += chunk.length; if (bytes > 400000) { done('Google sign-in produced unexpected output. Try again.'); return; }
+      const clean = chunk.toString().replace(/\x1b\[[0-9;?<>]*[A-Za-z]/g, '');
+      buffer = (buffer + clean).slice(-16000); lineBuffer += clean;
+      // A new sign-in address each attempt (a rejected code starts over).
+      const urls = buffer.match(/https:\/\/accounts\.google\.com\/[^\s<>"']+/g) || [];
+      const latest = urls.at(-1);
+      if (latest && latest !== lastURL) {
+        try { const url = loginURL(latest, provider); const retry = Boolean(lastURL); lastURL = latest; this.changed(provider, { url, ...(retry ? { error: 'Google did not accept that code. Sign in again and paste the new code.' } : {}) }); this.openExternal(url).catch(() => {}); } catch { /* Only Google's sign-in page can open. */ }
+      }
+      let end;
+      while ((end = lineBuffer.indexOf('\n')) >= 0) {
+        // Terminal text without a newline (the code prompt) can precede a protocol message on the same line.
+        const raw = lineBuffer.slice(0, end); lineBuffer = lineBuffer.slice(end + 1);
+        const at = raw.indexOf('{"jsonrpc"'); if (at < 0) continue; const line = raw.slice(at).trim();
+        let message; try { message = JSON.parse(line); } catch { continue; }
+        if (message.id === 1 && message.result) send(2, 'authenticate', { methodId: 'oauth-personal' });
+        else if (message.id === 2) done(message.error ? safeAgentError(message.error.message || 'Google sign-in did not complete.') : null);
+        else if (message.id === 1 && message.error) done('The Gemini CLI could not start sign-in. Try again.');
+      }
+    });
+    child.stderr.on('data', () => {});
+    child.on('error', () => done('The Gemini CLI could not start. Try connecting again.'));
+    child.on('close', () => { if (this.logins.get(provider) === job) geminiAccount(env.HOME).then(a => done(a.connected ? null : 'Google sign-in did not complete. Try again and paste the code Google shows.')); });
+    send(1, 'initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } });
+  }
+  async geminiComplete(options) {
+    options.signal?.throwIfAborted(); const { cwd, env } = await this.environment('gemini'); await writeSettings(env.HOME);
+    const folder = await fs.mkdtemp(path.join(cwd, 'turn-')); const system = path.join(folder, 'system.md');
+    const controller = new AbortController(); this.active.add(controller); const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+    try {
+      // The CLI's own system prompt and tools are replaced: Deylan's instructions and action format only.
+      await fs.writeFile(system, 'You are Deylan. Reply with only one JSON object of the form {"text": string, "calls": [{"name": string, "arguments": string}]}. "arguments" is a JSON-encoded object. Use Deylan action requests only; you have no tools of your own. Put your whole answer for the user, in Markdown, in "text".', { mode: 0o600 });
+      const run = nodeCommand(this.installer.binary('gemini'), { ...env, GEMINI_SYSTEM_MD: system });
+      const parser = streamParser({ onText: options.onText, onUsage: options.onUsage });
+      const r = await this.run(run.command, [...run.args, '-p', '', '-m', options.model, '--output-format', 'stream-json', '--skip-trust'], { cwd: folder, env: run.env, signal, input: agentPrompt(options), timeout: 300000, maxBytes: 8000000, onStdout: chunk => parser.push(chunk) });
+      const { text, usage, error } = parser.finish();
+      if (r.exitCode !== 0 || error) {
+        const message = error || (r.exitCode === 41 ? 'Your Google sign-in has expired. Sign in again in Settings → Accounts.' : 'Gemini could not complete the request. Check your plan limits and connection.');
+        throw new Error(safeAgentError(message));
+      }
+      const parsed = extractJSON(text);
+      // A reply that is not the action format is still a valid answer, with no actions.
+      const result = parsed && typeof parsed.text === 'string' && Array.isArray(parsed.calls) ? parseAgentOutput(parsed, options.tools || []) : { text: text.trim(), calls: [], truncated: false };
+      result.usage = usage; return result;
     } finally { this.active.delete(controller); await fs.rm(folder, { recursive: true, force: true }); }
   }
   close() {

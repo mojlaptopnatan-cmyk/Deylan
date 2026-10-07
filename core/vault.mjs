@@ -4,8 +4,8 @@ import path from 'node:path';
 export const PROVIDERS = ['openai', 'anthropic', 'gemini', 'ollama'];
 /** Providers that run on this computer and need no key. */
 export const LOCAL_PROVIDERS = ['ollama'];
-/** Providers with browser sign-in through an official agent; Gemini connects with an API key. */
-export const SUBSCRIPTION_PROVIDERS = ['openai', 'anthropic'];
+/** Providers with browser sign-in through an official agent (Codex, Claude Code, Gemini CLI). */
+export const SUBSCRIPTION_PROVIDERS = ['openai', 'anthropic', 'gemini'];
 export const PROVIDER_NAMES = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini', ollama: 'Ollama' };
 export function checkProvider(provider) {
   if (!PROVIDERS.includes(provider)) throw new Error('Unknown provider.');

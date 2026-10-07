@@ -11,7 +11,7 @@ export function AccountsSection() {
   const [keys, setKeys] = useState({ openai: '', anthropic: '', gemini: '' }); const [codes, setCodes] = useState({}); const [busy, setBusy] = useState(null);
   const perform = (method, params) => action(method, params).catch(() => {});
   return <>
-    <p className="lead">Sign in with your ChatGPT or Claude account in your browser, or connect Gemini with a key from your Google account. Deylan sets up the official agents automatically and remembers your sign-in on this computer. Your plan’s model access and usage limits apply.</p>
+    <p className="lead">Sign in with your ChatGPT, Claude or Google account in your browser. Deylan sets up the official agents automatically and remembers your sign-in on this computer. Your plan’s model access and usage limits apply.</p>
     {['openai', 'anthropic'].map(provider => {
       const account = state.subscriptionAccounts?.[provider] || {}; const waiting = account.phase === 'waiting';
       const pending = !['idle', 'connected', 'error', undefined].includes(account.phase);
@@ -52,27 +52,46 @@ export function AccountsSection() {
 
 const GEMINI_KEY_PAGE = 'https://aistudio.google.com/apikey';
 
-/** Gemini connects with a Gemini API key created in Google AI Studio with the user's Google account. */
+/** Gemini: sign in with a Google account through the official Gemini CLI, or use a Gemini API key. */
 function GeminiAccount({ keys, setKeys, busy, setBusy }) {
   const { state, action } = useApp();
-  const connected = state.accounts.gemini;
+  const [code, setCode] = useState('');
+  const perform = (method, params, message) => action(method, params, message).catch(() => {});
+  const account = state.subscriptionAccounts?.gemini || {}; const waiting = account.phase === 'waiting';
+  const pending = !['idle', 'connected', 'error', undefined].includes(account.phase);
+  const method = state.settings.accountMethods?.gemini; const signedIn = method === 'subscription' || (!method && account.connected);
+  const connected = state.accounts.gemini; const hasKey = Boolean(state.apiAccounts?.gemini);
   const connect = async event => {
     event.preventDefault(); setBusy('gemini');
     try { await action('connectAccount', { provider: 'gemini', key: keys.gemini }, 'Gemini connected.'); setKeys(k => ({ ...k, gemini: '' })); } catch {} finally { setBusy(null); }
   };
   return <section className="settings-group" aria-label="Gemini">
-    <div className="group-header"><Avatar kind="agent" name="Gemini" size={36} status={connected ? 'online' : 'offline'}/><h3>Gemini</h3><Badge tone={connected ? 'success' : 'neutral'}>{connected ? 'Connected' : 'Not connected'}</Badge></div>
+    <div className="group-header"><Avatar kind="agent" name="Gemini" size={36} status={connected ? 'online' : 'offline'}/><h3>Gemini</h3><Badge tone={connected ? 'success' : 'neutral'}>{connected ? signedIn ? 'Signed in with Google' : 'API key connected' : 'Not connected'}</Badge></div>
     <div className="group-body">
-      <p className="subtext">Connect Google Gemini with your Google account: create a Gemini API key in Google AI Studio (free tier available, with Google’s rate limits) and paste it here. The key is stored encrypted on this computer.</p>
+      <p className="subtext">Sign in with your Google account through the official Gemini CLI (free with Google’s daily limits, or your Google AI plan), or use a Gemini API key.</p>
+      {account.connected && <p className="account-line">{account.email || 'Google account signed in'}</p>}
+      {pending && <Notice role="status">{waiting ? 'Sign in on the Google page that opened, then paste the code Google shows below.' : account.phase}</Notice>}
+      {account.error && <Notice tone="danger" role="alert">{account.error}</Notice>}
       <div className="button-row">
-        <Button variant="secondary" icon="link" onClick={() => action('openLink', { link: 'gemini-key' }).catch(() => action('copyText', { text: GEMINI_KEY_PAGE }, 'Link copied').catch(() => {}))}>Get a Gemini API key</Button>
-        {connected && <Button variant="outline-danger" onClick={() => action('disconnectAccount', { provider: 'gemini' }, 'Gemini disconnected.').catch(() => {})}>Disconnect</Button>}
+        {!pending && <Button onClick={() => perform('signInAccount', { provider: 'gemini' })}>{account.connected ? 'Switch Google account' : 'Sign in with Google'}</Button>}
+        {pending && <Button variant="secondary" onClick={() => perform('cancelAccountSignIn', { provider: 'gemini' })}>Cancel sign-in</Button>}
+        {waiting && account.url && <Button variant="secondary" onClick={() => perform('openAccountSignIn', { provider: 'gemini' })}>Open sign-in page</Button>}
+        {account.connected && <Button variant="ghost" onClick={() => perform('checkAccountConnection', { provider: 'gemini' })}>Check connection</Button>}
+        {connected && <Button variant="outline-danger" onClick={() => perform('disconnectAccount', { provider: 'gemini' }, 'Gemini disconnected.')}>Disconnect</Button>}
       </div>
-      <form className="input-row" onSubmit={connect}>
-        <TextInput aria-label="Gemini API key" type="password" autoComplete="off" value={keys.gemini} onChange={e => setKeys(k => ({ ...k, gemini: e.target.value }))} placeholder={connected ? 'Paste a new key to replace the current one' : 'Paste your Gemini API key'}/>
-        <Button type="submit" busy={busy === 'gemini'} disabled={Boolean(busy) || !keys.gemini.trim() || !state.secureStorage}>{busy === 'gemini' ? 'Checking…' : connected ? 'Replace key' : 'Connect Gemini'}</Button>
-      </form>
-      {!state.secureStorage && <Notice tone="warning">Secure key storage is not available on this computer, so a key cannot be saved.</Notice>}
+      {waiting && <form onSubmit={async e => { e.preventDefault(); try { await action('submitSignInCode', { provider: 'gemini', code }); setCode(''); } catch {} }}>
+        <Field label="Paste the authorization code from Google">{id => <TextInput id={id} type="password" aria-label="Google authorization code" autoComplete="off" value={code} onChange={e => setCode(e.target.value)}/>}</Field>
+        <div className="button-row"><Button type="submit" disabled={!code.trim()}>Finish sign-in</Button></div>
+      </form>}
+      <details className="deylan-disclosure" open={hasKey && !signedIn ? true : undefined}><summary>Gemini API key</summary>
+        <p className="subtext">Create a key in Google AI Studio (free tier available) and paste it here. The key is stored encrypted on this computer. A key also enables voice input.</p>
+        <div className="button-row"><Button variant="secondary" icon="link" onClick={() => action('openLink', { link: 'gemini-key' }).catch(() => action('copyText', { text: GEMINI_KEY_PAGE }, 'Link copied').catch(() => {}))}>Get a Gemini API key</Button></div>
+        <form className="input-row" onSubmit={connect}>
+          <TextInput aria-label="Gemini API key" type="password" autoComplete="off" value={keys.gemini} onChange={e => setKeys(k => ({ ...k, gemini: e.target.value }))} placeholder={hasKey ? 'Paste a new key to replace the current one' : 'Paste your Gemini API key'}/>
+          <Button type="submit" busy={busy === 'gemini'} disabled={Boolean(busy) || !keys.gemini.trim() || !state.secureStorage}>{busy === 'gemini' ? 'Checking…' : hasKey ? 'Replace key' : 'Connect Gemini'}</Button>
+        </form>
+        {!state.secureStorage && <Notice tone="warning">Secure key storage is not available on this computer, so a key cannot be saved.</Notice>}
+      </details>
     </div>
   </section>;
 }

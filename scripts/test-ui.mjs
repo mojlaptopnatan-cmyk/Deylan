@@ -100,7 +100,9 @@ try {
   await page.getByText('API account connected.', { exact: true }).waitFor(); assert.equal(await page.getByLabel('OpenAI API key').inputValue(), '');
   await page.locator('summary').filter({ hasText: 'Optional API key' }).last().click();
   await page.getByLabel('Anthropic API key').fill('test-ui-private-anthropic-key'); await page.getByRole('button', { name: 'Connect account', exact: true }).last().click(); await page.getByText('API account connected.', { exact: true }).waitFor();
-  // Gemini connects with a Google AI Studio key.
+  // Gemini offers Google sign-in, or a Google AI Studio key.
+  await page.getByRole('region', { name: 'Gemini' }).getByRole('button', { name: 'Sign in with Google', exact: true }).waitFor();
+  await page.locator('summary').filter({ hasText: 'Gemini API key' }).click();
   await page.getByRole('button', { name: 'Get a Gemini API key', exact: true }).waitFor();
   await page.getByLabel('Gemini API key').fill('test-ui-private-gemini-key'); await page.getByRole('button', { name: 'Connect Gemini', exact: true }).click();
   await page.getByText('Gemini connected.', { exact: true }).waitFor();
@@ -279,5 +281,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; search across chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; search across chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }
