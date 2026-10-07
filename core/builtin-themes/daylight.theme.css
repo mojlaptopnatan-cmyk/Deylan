@@ -1,0 +1,38 @@
+/**
+ * @name Daylight
+ * @author Deylan
+ * @description A bright theme for well-lit rooms.
+ * @version 1.0.0
+ * @deylan-theme true
+ */
+:root {
+  color-scheme: light;
+  --background-primary: #ffffff;
+  --background-secondary: #f2f3f5;
+  --background-secondary-alt: #ebedef;
+  --background-tertiary: #e3e5e8;
+  --background-floating: #ffffff;
+  --modal-background: #ffffff;
+  --channeltextarea-background: #ebedef;
+  --input-background: #e3e5e8;
+  --message-hover: rgb(6 6 7 / 3%);
+  --surface-hover: rgb(116 127 141 / 16%);
+  --surface-active: rgb(116 127 141 / 24%);
+  --surface-selected: rgb(116 127 141 / 30%);
+  --text-primary: #313338;
+  --text-secondary: #4e5058;
+  --text-muted: #5c5e66;
+  --header-primary: #060607;
+  --header-secondary: #4e5058;
+  --text-link: #0068e0;
+  --interactive-normal: #4e5058;
+  --interactive-hover: #313338;
+  --interactive-active: #060607;
+  --interactive-muted: #c4c9ce;
+  --border-subtle: rgb(116 127 141 / 24%);
+  --border-strong: rgb(116 127 141 / 40%);
+  --accent-primary: #6347f5;
+  --accent-hover: #5236e0;
+  --scrollbar-thumb: #c4c9ce;
+  --shadow-floating: 0 8px 16px rgb(0 0 0 / 12%), 0 0 0 1px rgb(6 6 7 / 8%);
+}

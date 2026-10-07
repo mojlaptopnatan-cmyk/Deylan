@@ -104,6 +104,17 @@ MCP secrets are encrypted and excluded from events/model tool descriptions. Loca
 servers do not inherit provider API keys from the app environment. Tool aliases
 remain stable when a server reorders its tool list.
 
+## Appearance and themes
+
+Deylan uses a chat-app style desktop layout: projects in the left rail, chats and
+connections in the sidebar, agents in the member list. Settings → Themes imports
+Deylan themes and BetterDiscord `.theme.css` files by file, drag-and-drop or link,
+and has a Custom CSS editor with live preview. Themes are CSS only; they are
+validated and their imports and images are downloaded and embedded by the main
+process, so they never run code or reach accounts and files. If a theme breaks
+the window, Deylan reverts to its default; **Ctrl+Shift+Backspace** also resets.
+See [docs/THEMES.md](docs/THEMES.md) and [docs/DESIGN.md](docs/DESIGN.md).
+
 ## Build and validation
 
 ### GitHub development
@@ -133,9 +144,9 @@ npm run check
 npm run dist:portable -- --config.compression=normal
 ```
 
-64 backend tests and the real React/AppService fixture harness verify approvals,
+79 backend tests and the real React/AppService fixture harness verify approvals,
 accounts, models/effort, Auto scopes, transport/session/auth behavior, discovery,
-secure storage, health gating, Studio targeting and upstream setup/repair. Native
+secure storage, health gating, Studio targeting and upstream setup/repair, and theme import, translation, network limits and recovery. Native
 dialogs, provider replies and app-side health responses use controlled fixtures.
 See [docs/VALIDATION.md](docs/VALIDATION.md). Windows launch, real authenticated
 inference and live Studio/Blender setup remain unverified in this Linux workspace.

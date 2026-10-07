@@ -22,7 +22,9 @@ app.whenReady().then(async () => {
 startupLog('Electron ready; opening window');
 try {
   const uiURL = pathToFileURL(path.join(root, 'dist/index.html')).href;
-  window = new BrowserWindow({ width: 1260, height: 850, minWidth: 900, minHeight: 640, backgroundColor: '#17181b', title: 'Deylan', icon: path.join(root, 'assets', 'icon.png'), show: true,
+  window = new BrowserWindow({ width: 1260, height: 850, minWidth: 900, minHeight: 640, backgroundColor: '#1e1f22', title: 'Deylan', icon: path.join(root, 'assets', 'icon.png'), show: true,
+    // Custom title bar: the renderer draws it; the OS keeps native window controls.
+    titleBarStyle: 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#1e1f22', symbolColor: '#b5bac1', height: 32 } } : {}),
     webPreferences: { preload: path.join(root, 'app/preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: !app.isPackaged } });
   window.setMenuBarVisibility(false);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -34,7 +36,7 @@ try {
     dialog.showErrorBox('Deylan window stopped', `The app window stopped (${details.reason}). Close and reopen Deylan.`);
     app.quit();
   });
-  await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{background:#17181b;color:#eee;font:18px system-ui;padding:64px}p{color:#aaa}</style><h1>Deylan</h1><p>Starting your workspace…</p>'));
+  await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{background:#1e1f22;color:#eee;font:18px system-ui;padding:64px}p{color:#aaa}</style><h1>Deylan</h1><p>Starting your workspace…</p>'));
   service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) } });
   await service.start();
   startupLog('Workspace started');
@@ -45,6 +47,12 @@ try {
       if (method === 'chooseFolder') { const result = await dialog.showOpenDialog(window, { title: 'Choose project folder', properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0]; }
       if (method === 'revealProject') { const p = service.store.project(params.id); await shell.openPath(p.folder); return { opened: true }; }
       if (method === 'openRecovery') { await fs.mkdir(service.tools.backups, { recursive: true }); await shell.openPath(service.tools.backups); return { opened: true }; }
+      if (method === 'revealThemes') { await shell.openPath(service.themes.directory); return { opened: true }; }
+      if (method === 'setWindowChrome') {
+        const color = /^#[0-9a-f]{6}$/i.test(params.color) ? params.color : null; const symbolColor = /^#[0-9a-f]{6}$/i.test(params.symbolColor) ? params.symbolColor : null;
+        if (!color || !symbolColor) throw new Error('Invalid window colors.');
+        if (process.platform !== 'darwin') window.setTitleBarOverlay?.({ color, symbolColor, height: 32 }); window.setBackgroundColor(color); return { applied: true };
+      }
       if (method === 'copyText') { if (typeof params.text !== 'string' || params.text.length > 2000000) throw new Error('Invalid clipboard text.'); clipboard.writeText(params.text); return { copied: true }; }
       return await service.rpc(method, params);
     } catch (error) { throw new Error(service.vault.redact(error.message)); }

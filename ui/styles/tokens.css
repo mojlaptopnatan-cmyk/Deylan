@@ -1,0 +1,161 @@
+/*
+ * Deylan design tokens.
+ *
+ * Every component reads semantic tokens only. Defaults live in --deylan-base-*
+ * so themes can override a token while the BetterDiscord adapter can still fall
+ * back to the original value. Token names deliberately follow widely used
+ * Discord theme variables (--background-primary, --interactive-normal, …).
+ */
+:root {
+  color-scheme: dark;
+
+  /* Base palette (defaults) */
+  --deylan-base-background-primary: #313338;
+  --deylan-base-background-secondary: #2b2d31;
+  --deylan-base-background-secondary-alt: #232428;
+  --deylan-base-background-tertiary: #1e1f22;
+  --deylan-base-background-floating: #111214;
+  --deylan-base-modal-background: #313338;
+  --deylan-base-channeltextarea-background: #383a40;
+  --deylan-base-input-background: #1e1f22;
+  --deylan-base-message-hover: rgb(4 4 5 / 7%);
+  --deylan-base-surface-hover: rgb(78 80 88 / 30%);
+  --deylan-base-surface-active: rgb(78 80 88 / 48%);
+  --deylan-base-surface-selected: rgb(78 80 88 / 60%);
+  --deylan-base-text-primary: #dbdee1;
+  --deylan-base-text-secondary: #b5bac1;
+  --deylan-base-text-muted: #949ba4;
+  --deylan-base-header-primary: #f2f3f5;
+  --deylan-base-header-secondary: #b5bac1;
+  --deylan-base-text-link: #4fb3ff;
+  --deylan-base-interactive-normal: #b5bac1;
+  --deylan-base-interactive-hover: #dbdee1;
+  --deylan-base-interactive-active: #ffffff;
+  --deylan-base-interactive-muted: #4e5058;
+  --deylan-base-border-subtle: rgb(78 80 88 / 48%);
+  --deylan-base-border-strong: rgb(128 132 142 / 40%);
+  --deylan-base-accent-primary: #7b61ff;
+  --deylan-base-accent-hover: #6a4ff0;
+  --deylan-base-danger: #e5484d;
+  --deylan-base-success: #2fb36b;
+  --deylan-base-warning: #f0b232;
+  --deylan-base-status-online: #2fb36b;
+  --deylan-base-status-idle: #f0b232;
+  --deylan-base-status-dnd: #e5484d;
+  --deylan-base-status-offline: #80848e;
+  --deylan-base-scrollbar-thumb: #1a1b1e;
+  --deylan-base-scrollbar-track: transparent;
+  --deylan-base-font-primary: "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, sans-serif;
+  --deylan-base-font-code: "Cascadia Code", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --deylan-base-backdrop-image: none;
+  --deylan-base-backdrop-blur: 0px;
+
+  /* Semantic tokens */
+  --background-primary: var(--deylan-base-background-primary);
+  --background-secondary: var(--deylan-base-background-secondary);
+  --background-secondary-alt: var(--deylan-base-background-secondary-alt);
+  --background-tertiary: var(--deylan-base-background-tertiary);
+  --background-floating: var(--deylan-base-background-floating);
+  --modal-background: var(--deylan-base-modal-background);
+  --channeltextarea-background: var(--deylan-base-channeltextarea-background);
+  --input-background: var(--deylan-base-input-background);
+  --message-hover: var(--deylan-base-message-hover);
+  --surface-hover: var(--deylan-base-surface-hover);
+  --surface-active: var(--deylan-base-surface-active);
+  --surface-selected: var(--deylan-base-surface-selected);
+  --text-primary: var(--deylan-base-text-primary);
+  --text-secondary: var(--deylan-base-text-secondary);
+  --text-muted: var(--deylan-base-text-muted);
+  --header-primary: var(--deylan-base-header-primary);
+  --header-secondary: var(--deylan-base-header-secondary);
+  --text-link: var(--deylan-base-text-link);
+  --text-on-accent: #ffffff;
+  --control-knob: #ffffff;
+  --control-knob-shadow: 0 2px 4px rgb(0 0 0 / 30%);
+  --control-knob-border: rgb(0 0 0 / 20%);
+  --keycap-shadow: inset 0 -1px 0 rgb(0 0 0 / 30%);
+  --overlay-backdrop: rgb(0 0 0 / 70%);
+  --brand-mark-background: #000000;
+  --interactive-normal: var(--deylan-base-interactive-normal);
+  --interactive-hover: var(--deylan-base-interactive-hover);
+  --interactive-active: var(--deylan-base-interactive-active);
+  --interactive-muted: var(--deylan-base-interactive-muted);
+  --border-subtle: var(--deylan-base-border-subtle);
+  --border-strong: var(--deylan-base-border-strong);
+  --accent-primary: var(--deylan-base-accent-primary);
+  --accent-hover: var(--deylan-base-accent-hover);
+  --accent-muted: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  --danger: var(--deylan-base-danger);
+  --danger-muted: color-mix(in srgb, var(--danger) 16%, transparent);
+  --success: var(--deylan-base-success);
+  --success-muted: color-mix(in srgb, var(--success) 16%, transparent);
+  --warning: var(--deylan-base-warning);
+  --warning-muted: color-mix(in srgb, var(--warning) 16%, transparent);
+  --status-online: var(--deylan-base-status-online);
+  --status-idle: var(--deylan-base-status-idle);
+  --status-dnd: var(--deylan-base-status-dnd);
+  --status-offline: var(--deylan-base-status-offline);
+  --scrollbar-thumb: var(--deylan-base-scrollbar-thumb);
+  --scrollbar-track: var(--deylan-base-scrollbar-track);
+  --font-primary: var(--deylan-base-font-primary);
+  --font-display: var(--font-primary);
+  --font-code: var(--deylan-base-font-code);
+
+  /* Backdrop (used by image themes such as Frosted Glass or ClearVision) */
+  --backdrop-image: var(--deylan-base-backdrop-image);
+  --backdrop-blur: var(--deylan-base-backdrop-blur);
+  --panel-opacity: 100%;
+
+  /* Shape, depth and motion */
+  --radius-small: 4px;
+  --radius-medium: 8px;
+  --radius-large: 12px;
+  --radius-round: 999px;
+  --shadow-low: 0 1px 0 rgb(4 4 5 / 20%), 0 1.5px 0 rgb(6 6 7 / 5%), 0 2px 0 rgb(4 4 5 / 5%);
+  --shadow-floating: 0 8px 16px rgb(0 0 0 / 24%), 0 0 0 1px rgb(0 0 0 / 15%);
+  --shadow-high: 0 12px 32px rgb(0 0 0 / 40%);
+  --transition-fast: 100ms ease;
+  --transition-normal: 170ms cubic-bezier(.2, .8, .2, 1);
+
+  /* Layout */
+  --titlebar-height: 32px;
+  --rail-width: 72px;
+  --sidebar-width: 240px;
+  --member-list-width: 248px;
+  --header-height: 48px;
+
+  /* Panel surfaces honour --panel-opacity so a backdrop image can show through. */
+  --panel-primary: color-mix(in srgb, var(--background-primary) var(--panel-opacity), transparent);
+  --panel-secondary: color-mix(in srgb, var(--background-secondary) var(--panel-opacity), transparent);
+  --panel-secondary-alt: color-mix(in srgb, var(--background-secondary-alt) var(--panel-opacity), transparent);
+  --panel-tertiary: color-mix(in srgb, var(--background-tertiary) var(--panel-opacity), transparent);
+
+  /*
+   * Discord-compatible aliases. Theme CSS written for Discord can read these
+   * names and receive Deylan's values. Themes that *define* them are mapped back
+   * onto Deylan tokens by the compatibility adapter instead.
+   */
+  --text-normal: var(--text-primary);
+  --text-default: var(--text-primary);
+  --text-strong: var(--header-primary);
+  --text-subtle: var(--text-muted);
+  --channels-default: var(--text-muted);
+  --brand-experiment: var(--accent-primary);
+  --brand-500: var(--accent-primary);
+  --brand-experiment-560: var(--accent-hover);
+  --background-modifier-hover: var(--surface-hover);
+  --background-modifier-active: var(--surface-active);
+  --background-modifier-selected: var(--surface-selected);
+  --background-modifier-accent: var(--border-subtle);
+  --background-base-lowest: var(--background-tertiary);
+  --background-base-lower: var(--background-secondary);
+  --background-base-low: var(--background-primary);
+  --background-surface-high: var(--channeltextarea-background);
+  --background-surface-highest: var(--background-floating);
+  --status-danger: var(--danger);
+  --status-positive: var(--success);
+  --status-warning: var(--warning);
+  --scrollbar-thin-thumb: var(--scrollbar-thumb);
+  --scrollbar-auto-thumb: var(--scrollbar-thumb);
+  --scrollbar-auto-track: var(--scrollbar-track);
+}

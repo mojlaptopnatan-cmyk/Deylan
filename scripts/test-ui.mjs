@@ -54,7 +54,7 @@ const errors = []; page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|violates.*policy/i.test(m.text())) errors.push(m.text()); });
 await page.exposeFunction('nativeCall', async (method, params) => {
   if (method === 'chooseFolder') return folder;
-  if (['copyText', 'revealProject', 'openRecovery'].includes(method)) return { ok: true };
+  if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome'].includes(method)) return { ok: true };
 
   return service.rpc(method, params);
 });
@@ -81,7 +81,7 @@ try {
   await page.getByRole('button', { name: 'Sign in with Claude', exact: true }).click();
   await page.getByLabel('Claude sign-in code', { exact: true }).fill('fixture-code');
   await page.getByRole('button', { name: 'Finish sign-in', exact: true }).click();
-  await page.getByText('claude-fixture@example.test', { exact: true }).waitFor();
+  await page.locator('.deylan-settings').getByText('claude-fixture@example.test', { exact: true }).waitFor();
   assert.equal(service.state().settings.accountMethods.anthropic, 'subscription');
   await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
   await page.locator('summary').filter({ hasText: 'Optional API key' }).first().click();
@@ -97,7 +97,7 @@ try {
   assert.equal((await service.rpc('state')).settings.modelEfforts['openai:gpt-ui-test'], 'high');
   await page.getByRole('button', { name: 'Claude default model', exact: true }).click();
   await page.getByRole('listbox', { name: 'Claude default model choices' }).getByRole('option', { name: 'claude-ui-test', exact: true }).click();
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   assert.equal(await page.locator('.composer-controls').getByRole('button', { name: 'AI model', exact: true }).count(), 1);
   assert.equal(await page.locator('.topbar').getByRole('button', { name: 'AI model', exact: true }).count(), 0);
   const modelButton = page.getByRole('button', { name: 'AI model', exact: true });
@@ -148,7 +148,7 @@ try {
   await page.getByRole('heading',{name:'Roblox Studio',exact:true}).waitFor();
   assert.equal(await page.getByText('Local bridge URL',{exact:true}).count(),0);
   await page.getByRole('button',{name:'+ Add',exact:true}).click();
-  await page.getByRole('button',{name:'Local',exact:true}).click();
+  await page.getByRole('tab',{name:'Local',exact:true}).click();
   await page.getByLabel('Connection name',{exact:true}).fill('Test MCP');
   await page.getByLabel('Executable',{exact:true}).fill(process.execPath);
   await page.getByLabel('Arguments · one per line').fill(path.resolve('tests/mcp-fixture.cjs'));
@@ -156,9 +156,9 @@ try {
   await page.waitForFunction(()=>!document.querySelector('.mcp-add-form'));
   assert.equal(service.state().mcpStatus[service.state().settings.mcp[0].id].tools.length,2);
   await page.screenshot({path:path.resolve('../Deylan-Connections.png'),animations:'disabled'});
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   if(await page.getByRole('button',{name:'Dismiss notification'}).count())await page.getByRole('button',{name:'Dismiss notification'}).click();
-  await page.getByRole('button',{name:'Approve everything',exact:true}).click();
+  await page.getByRole('button',{name:'Auto Approve',exact:true}).click();
   assert.equal(service.permissions.autoApprove,true);
   await page.getByLabel('Message',{exact:true}).fill('Create inventory file automatically');
   await page.getByRole('button',{name:'Send message',exact:true}).click();
@@ -172,5 +172,33 @@ try {
   await page.reload(); await page.getByRole('button', { name: 'Fighters RNG', exact: true }).click(); await page.getByText('Saved inventory.luau after approval. Studio testing has not run.', { exact: true }).last().waitFor();
   await page.getByRole('button',{name:'AI model',exact:true}).click();
   await page.screenshot({path:path.resolve('../Deylan-Model-Menu.png'),animations:'disabled'});
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Auto team progress and completion; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload. Provider responses and native dialogs were mocked.');
+  await page.keyboard.press('Escape');
+  // Themes: import an inline BetterDiscord-style fixture, switch live, Custom CSS on top, then reset.
+  const rootVar = name => page.evaluate(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+  const defaultBackground = await rootVar('--background-primary');
+  await page.getByRole('button',{name:'Themes',exact:true}).click();
+  await page.locator('.deylan-settings input[type=file]').setInputFiles({ name: 'ui-fixture.theme.css', mimeType: 'text/css', buffer: Buffer.from('/**\n * @name UI Fixture\n * @author Tests\n * @version 1.0\n */\n.theme-dark { --background-primary: #123456; --background-secondary: #234567; --background-tertiary: #010203; --text-normal: #fefefe; --header-primary: #ffffff; --brand-experiment: #ff00aa; }\n.sidebar_a4d4d9 { border-right: 2px solid rgb(255, 0, 170); }\n.onlyDiscord_abc123 { color: red; }') });
+  await page.getByRole('switch',{name:'Use UI Fixture',exact:true}).click();
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim().toLowerCase() === '#123456');
+  assert.equal(await page.locator('.deylan-sidebar').evaluate(el => getComputedStyle(el).borderRightColor), 'rgb(255, 0, 170)');
+  assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length > 0), true);
+  await page.getByRole('switch',{name:'Use Midnight',exact:true}).click();
+  await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim().toLowerCase() !== '#123456', null);
+  await page.getByRole('tab',{name:'Custom CSS',exact:true}).click();
+  await page.getByLabel('Custom CSS',{exact:true}).fill('.deylan-titlebar { border-bottom: 3px solid rgb(1, 2, 3); }');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.deylan-titlebar')).borderBottomColor === 'rgb(1, 2, 3)');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(() => document.querySelector('.css-status')?.textContent.includes('valid') && !document.querySelector('.css-status').textContent.includes('unsaved'));
+  assert.equal(service.themes.publicState().custom.enabled, true);
+  await page.getByLabel('Custom CSS',{exact:true}).fill('.broken { color: red;');
+  await page.getByText(/error.*fix before saving/).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Save',exact:true}).isDisabled(), true);
+  await page.getByRole('button',{name:'Revert',exact:true}).click();
+  await page.getByRole('switch',{name:'Enable Custom CSS',exact:true}).click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.deylan-titlebar')).borderBottomColor !== 'rgb(1, 2, 3)');
+  await page.getByRole('button',{name:'Close settings',exact:true}).click();
+  await page.keyboard.press('Control+Shift+Backspace');
+  await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
+  assert.equal(service.themes.publicState().activeId, 'deylan-default');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Auto team progress and completion; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; theme import, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }
