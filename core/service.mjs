@@ -19,6 +19,7 @@ import { transcribe, voiceProvider } from './voice.mjs';
 import { recordUsage } from './usage.mjs';
 import { usageTokens } from './streaming.mjs';
 import { ThemeManager } from './themes.mjs';
+import { ThemeStore } from './theme-store.mjs';
 
 export class AppService extends EventEmitter {
   constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions }) {
@@ -48,7 +49,7 @@ export class AppService extends EventEmitter {
     this.tools = new Tools({ store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
     // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
-    this.themes = new ThemeManager({ directory, emit: this.emitEvent, ...themesOptions });
+    this.themes = new ThemeManager({ directory, emit: this.emitEvent, ...themesOptions }); this.themeStore = new ThemeStore(this.themes);
   }
   async start() {
     await this.themes.start();
@@ -253,6 +254,12 @@ export class AppService extends EventEmitter {
       case 'importThemeURL': if (typeof p.url !== 'string' || p.url.length > 2000) throw new Error('Enter a theme link.'); return this.themes.importURL(p.url);
       case 'reloadTheme': return this.themes.reload(p.id);
       case 'removeTheme': return this.themes.remove(p.id);
+      case 'themeStore': return { themes: await this.themeStore.themes({ refresh: p.refresh === true }), installed: Object.fromEntries(this.themes.index.themes.filter(t => t.storeId).map(t => [t.storeId, { id: t.id, version: t.storeVersion }])) };
+      case 'themeStoreThumbnail': if (!Number.isInteger(p.id)) throw new Error('Invalid theme.'); return { url: await this.themeStore.thumbnail(p.id) };
+      case 'installStoreTheme': if (!Number.isInteger(p.id)) throw new Error('Invalid theme.'); return this.themeStore.install(p.id);
+      case 'themeOptions': return this.themes.options(p.id);
+      case 'setThemeOption': if (typeof p.name !== 'string' || (p.value !== null && typeof p.value !== 'string' && !p.image) || (p.image && (typeof p.image !== 'string' || p.image.length > 34_000_000))) throw new Error('Invalid theme option.'); return this.themes.setOption(p.id, { name: p.name, value: p.value, image: p.image });
+      case 'resetThemeOptions': return this.themes.resetOptions(p.id);
       case 'setCustomCSS': return this.themes.setCustomCSS({ source: p.source, enabled: p.enabled });
       case 'indexProject': {
         const project = this.store.project(p.id); await this.permissions.request(project.id, 'read_project', { folder: project.folder, purpose: 'Build a local text search index' });

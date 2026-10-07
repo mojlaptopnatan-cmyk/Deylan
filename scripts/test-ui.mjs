@@ -45,7 +45,16 @@ await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${provider.address().port}`;
 let claudeSignedIn = false;
 const subscriptionFixtures = { installer: { ensure: async () => 'fixture', exists: async () => false, binary: () => 'fixture' }, openExternal: async () => {}, spawnFn: (_binary, args, options) => { const isCodex = args[0] === 'app-server'; const child = spawn(process.execPath, [path.resolve(isCodex ? 'tests/agent-fixture.cjs' : 'tests/claude-login-fixture.cjs')], options); if (!isCodex) child.on('close', code => { if (code === 0) claudeSignedIn = true; }); return child; }, run: async (_binary, args) => { if (args[1] === 'logout') claudeSignedIn = false; return { exitCode: claudeSignedIn || args[1] === 'logout' ? 0 : 1, stdout: JSON.stringify({ loggedIn: claudeSignedIn, authMethod: claudeSignedIn ? 'claude.ai' : 'none', email: 'claude-fixture@example.test' }) }; } };
-const service = new AppService({ subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin, gemini: origin } }, integrationsDirectory: path.resolve('integrations') });
+// A stand-in for the BetterDiscord store: list, screenshot and theme file.
+const STORE_PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000010000000090802000000b4483b650000010549444154789c0dcba1b1a5300000c0eb0f13878cc0870298684c1c3202bf14c04463e2288002288002febdf5fbef2ff8823778823bb8823338823dd8823558823998823118827f7fd117bdd113ddd1159dd111edd116add112cdd1148dd1107f21f9923779923bb9923339923dd9923559923999923119d22f645ff6664f766757766647b6675bb6664b366753366643fe85e22bdee229eee22acee228f6622bd66229e6622ac66228bf507dd55b3dd55d5dd5591dd55e6dd55a2dd55c4dd5580df517f87879b8b93839d8d9585998991819fc42f3356ff3347773356773347bb3356bb3347333356333b45fe8beeeed9eeeeeaeeeec8e6eefb66eed966eeea66eec86ee3f18c40b40dc6b7afa0000000049454e44ae426082', 'hex');
+const STORE_THEME = '/**\n * @name Sakura Store\n * @author Store Author\n * @version 1.2.0\n */\n:root {\n  /* Accent color */\n  --accent: #ff77aa;\n  --panel-blur: 6px;\n}\n.theme-dark { --background-primary: #3a1f2b; }\n.sidebar_a4d4d9 { border-left: 3px solid var(--accent); }';
+const storeFetch = async href => {
+  if (href === 'https://api.betterdiscord.app/v3/store/themes') return new Response(JSON.stringify(['Sakura Store', 'Night Owl', 'Forest Glass'].map((name, i) => ({ id: 900 + i, type: 'theme', name, file_name: `${name.replace(/ /g, '')}.theme.css`, description: `${name} for Discord with soft colors and rounded panels.`, author: { display_name: 'Store Author', github_id: 1 }, likes: 1200 - i * 300, downloads: 54000 - i * 9000, tags: ['dark', i ? 'nature' : 'anime'], version: '1.2.0', thumbnail_url: `/resources/thumbnails/${900 + i}.png`, latest_source_url: `https://raw.githubusercontent.com/author/themes/abc/${name.replace(/ /g, '')}.theme.css`, latest_release_date: '2026-09-01T00:00:00Z', initial_release_date: '2025-01-01T00:00:00Z' }))), { headers: { 'content-type': 'application/json' } });
+  if (/^https:\/\/betterdiscord\.app\/resources\/thumbnails\//.test(href)) return new Response(STORE_PNG, { headers: { 'content-type': 'image/png' } });
+  if (href.startsWith('https://raw.githubusercontent.com/author/themes/')) return new Response(STORE_THEME, { headers: { 'content-type': 'text/plain' } });
+  return new Response('missing', { status: 404 });
+};
+const service = new AppService({ themesOptions: { fetchImpl: storeFetch, lookup: async () => [{ address: '93.184.216.34' }] }, subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin, gemini: origin } }, integrationsDirectory: path.resolve('integrations') });
 await service.start();
 const runtime = path.dirname(process.env.MYAI_BROWSER_EXE || '');
 const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { executablePath: process.env.MYAI_BROWSER_EXE } : {}), headless: true,
@@ -239,6 +248,19 @@ try {
   await page.waitForFunction(() => document.documentElement.classList.contains('theme-light') && !document.documentElement.classList.contains('theme-dark'));
   await page.getByLabel('Discord appearance').selectOption('dark');
   await page.waitForFunction(() => document.documentElement.classList.contains('theme-dark'));
+  // Browse the store, use a theme, then adjust one of its options.
+  await page.getByRole('tab',{name:'Browse',exact:true}).click();
+  const storeCard = page.getByRole('article',{name:'Sakura Store'}); await storeCard.locator('img').waitFor();
+  await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Theme-Store.png') }).catch(() => {});
+  await storeCard.getByRole('button',{name:'Use',exact:true}).click();
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim().toLowerCase() === '#3a1f2b');
+  await storeCard.getByText('Installed',{exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Installed',exact:true}).click();
+  await page.getByRole('button',{name:'Sakura Store theme options',exact:true}).click();
+  await page.getByRole('textbox',{name:'Accent color',exact:true}).fill('#00ff00'); await page.getByRole('textbox',{name:'Accent color',exact:true}).press('Enter');
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase() === '#00ff00');
+  assert.equal(await page.locator('.deylan-sidebar').evaluate(el => getComputedStyle(el).borderLeftColor), 'rgb(0, 255, 0)');
+  await page.getByRole('region',{name:'Sakura Store'}).screenshot({ path: path.resolve('../Deylan-Theme-Options.png') }).catch(() => {});
   await page.getByRole('switch',{name:'Use Midnight',exact:true}).click();
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim().toLowerCase() !== '#123456', null);
   await page.getByRole('tab',{name:'Custom CSS',exact:true}).click();
@@ -257,5 +279,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; search across chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; search across chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

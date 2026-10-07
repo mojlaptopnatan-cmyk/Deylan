@@ -125,3 +125,42 @@
 .approve-all { margin-top: 12px; }
 .criteria { margin: 0; padding-left: 20px; color: var(--header-secondary); line-height: 1.6; }
 .page-actions { margin-top: 16px; }
+
+/* Theme store */
+.deylan-store-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; }
+.deylan-store-toolbar > :first-child { flex: 1 1 220px; }
+.deylan-store-toolbar select { width: auto; }
+.deylan-store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 8px; }
+.deylan-store-card { display: flex; flex-direction: column; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); overflow: hidden; border: 1px solid var(--border-subtle, transparent); }
+.deylan-store-card .thumb { aspect-ratio: 16 / 9; background: var(--background-base-lowest, var(--background-tertiary)); }
+.deylan-store-card .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.deylan-store-card .placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; color: var(--text-muted); font-size: 12px; }
+.deylan-store-card .body { flex: 1; display: grid; align-content: start; gap: 4px; padding: 10px 12px 4px; }
+.deylan-store-card .title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.deylan-store-card .title strong { overflow: hidden; color: var(--header-primary); text-overflow: ellipsis; white-space: nowrap; }
+.deylan-store-card .title small, .deylan-store-card .author { color: var(--text-muted); font-size: 12px; }
+.deylan-store-card .description { margin: 2px 0; color: var(--text-default); font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.deylan-store-card .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.deylan-store-card footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 12px; }
+.deylan-store-card .stats { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 12px; }
+.deylan-store-card .stats svg:nth-of-type(2) { margin-left: 6px; }
+.deylan-store-card .actions { display: inline-flex; gap: 6px; }
+.deylan-store-more { display: flex; justify-content: center; margin: 16px 0; }
+
+/* Theme options */
+.deylan-theme-card .card-options { padding: 4px 16px 14px; border-top: 1px solid var(--border-subtle, var(--background-modifier-accent)); }
+.deylan-theme-options .options-toolbar { display: flex; align-items: center; gap: 10px; margin: 10px 0 6px; }
+.deylan-theme-options .options-toolbar > :first-child { flex: 1; }
+.deylan-theme-options .options-toolbar .subtext { margin: 0 0 0 auto; }
+.deylan-theme-options .option-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border-subtle, transparent); }
+.deylan-theme-options .option-row.changed .option-label strong::after { content: ' •'; color: var(--brand-experiment, var(--brand-500)); }
+.deylan-theme-options .option-label { display: grid; min-width: 0; }
+.deylan-theme-options .option-label strong { color: var(--header-primary); font-size: 14px; font-weight: 500; }
+.deylan-theme-options .option-label code { overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.deylan-theme-options .option-control { display: flex; flex: none; align-items: center; gap: 6px; }
+.deylan-theme-options .option-color, .deylan-theme-options .option-number, .deylan-theme-options .option-image { display: inline-flex; align-items: center; gap: 6px; }
+.deylan-theme-options .option-control input[type="text"], .deylan-theme-options .option-control .deylan-input, .deylan-theme-options .option-control > input { width: 180px; }
+.deylan-theme-options input[type="color"] { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.deylan-theme-options .option-number input[type="range"] { width: 140px; }
+.deylan-theme-options .option-number output { min-width: 56px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.deylan-theme-options .option-image small { color: var(--text-muted); font-size: 12px; }

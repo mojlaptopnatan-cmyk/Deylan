@@ -11,6 +11,8 @@ import { api, cleanError } from '../lib/api.js';
 import { validateCSS } from '../../core/theme-css.mjs';
 import { previewCustomCSS, restoreCustomCSS } from '../theme/engine.js';
 import { ThemeSwatch } from './AppearanceSection.jsx';
+import { ThemeStore } from './ThemeStore.jsx';
+import { ThemeOptions } from './ThemeOptions.jsx';
 
 export const THEME_TYPES = {
   builtin: ['Built-in', 'neutral'],
@@ -32,8 +34,8 @@ const MAX_FILE = 1_500_000;
 export function ThemesSection() {
   const [tab, setTab] = useState('installed');
   return <>
-    <Tabs label="Themes" value={tab} onChange={setTab} items={[{ value: 'installed', label: 'Installed' }, { value: 'custom', label: 'Custom CSS' }]}/>
-    {tab === 'installed' ? <InstalledThemes/> : <CustomCSS/>}
+    <Tabs label="Themes" value={tab} onChange={setTab} items={[{ value: 'installed', label: 'Installed' }, { value: 'browse', label: 'Browse' }, { value: 'custom', label: 'Custom CSS' }]}/>
+    {tab === 'installed' ? <InstalledThemes/> : tab === 'browse' ? <ThemeStore/> : <CustomCSS/>}
   </>;
 }
 
@@ -88,12 +90,13 @@ function InstalledThemes() {
 
 function ThemeCard({ theme }) {
   const { action, toast } = useApp(); const menu = useMenu(); const confirm = useConfirm();
-  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [options, setOptions] = useState(false);
   const [type, tone] = themeType(theme);
   const r = theme.report;
   async function reload() { setBusy(true); try { await action('reloadTheme', { id: theme.id }, `${theme.name} reloaded`); } catch {} finally { setBusy(false); } }
   async function remove() { if (await confirm({ title: `Remove ${theme.name}?`, body: theme.active ? 'This theme is active. Deylan switches back to Deylan Default.' : 'The theme file is deleted from Deylan’s themes folder.', confirmLabel: 'Remove theme', danger: true })) action('removeTheme', { id: theme.id }, 'Theme removed').catch(() => {}); }
   const items = () => [
+    theme.kind === 'imported' && { label: options ? 'Hide theme options' : 'Theme options', icon: 'sliders', onSelect: () => setOptions(o => !o) },
     { label: open ? 'Hide details' : 'View details', icon: 'info', onSelect: () => setOpen(o => !o) },
     theme.kind === 'imported' && { label: 'Reload', icon: 'refresh', hint: theme.sourceURL ? 'Downloads again' : 'From file', onSelect: reload },
     theme.sourceURL && { label: 'Copy source link', icon: 'link', onSelect: () => action('copyText', { text: theme.sourceURL }, 'Copied').catch(() => {}) },
@@ -109,11 +112,13 @@ function ThemeCard({ theme }) {
         {theme.description && <div className="card-description">{theme.description}</div>}
       </div>
       {busy && <span className="spinner" aria-label="Working"/>}
+      {theme.kind === 'imported' && <IconButton icon="sliders" label={`${theme.name} theme options`} active={options} aria-expanded={options} onClick={() => setOptions(o => !o)}/>}
       <IconButton icon="moreVertical" label={`${theme.name} options`} onClick={e => menu.open(e.currentTarget, items().filter(Boolean), { label: `${theme.name} options`, align: 'end' })}/>
       <Switch label={`Use ${theme.name}`} checked={theme.active} onChange={on => action('setTheme', { id: on ? theme.id : 'deylan-default' }).catch(() => {})}/>
     </div>
     {theme.lastError && <div className="card-error"><Notice tone="danger">This theme was turned off: {theme.lastError}</Notice></div>}
     {themeProblems(theme).length > 0 && <div className="card-error"><Notice tone="warning">{themeProblems(theme).length} image, font or import {themeProblems(theme).length === 1 ? 'file' : 'files'} could not be loaded: {themeProblems(theme)[0].reason} Fix the link in the theme and choose Reload.</Notice></div>}
+    {options && <div className="card-options"><ThemeOptions theme={theme}/></div>}
     {open && <div className="card-details">
       <dl>
         {theme.website && <><dt>Website</dt><dd>{theme.website}</dd></>}

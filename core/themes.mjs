@@ -11,6 +11,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { validateCSS, parseMetadata, serializeCSS, replaceURLs, importTarget, parseCSS, byteLength, LIMITS } from './theme-css.mjs';
 import { BUILTIN_THEMES } from './builtin-themes.mjs';
+import { themeOptions, validateOption, overrideCSS } from './theme-options.mjs';
 import { upgradeNodes, rootVariables, previewColors, cycleBreakers, renameLegacyTokens } from './theme-compat.mjs';
 
 export const DEFAULT_THEME = 'deylan-default';
@@ -167,7 +168,7 @@ export class ThemeManager {
   styles({ known = [] } = {}) {
     if (this.safeMode) return { themeId: DEFAULT_THEME, mode: this.mode(), theme: '', adapter: '', custom: '', assets: {}, safeMode: this.safeMode };
     const id = this.index.activeId; const theme = this.find(id) || this.find(DEFAULT_THEME);
-    const theme_css = theme.kind === 'builtin' ? theme.css : this.readCompiled(theme)?.css ?? '';
+    const theme_css = (theme.kind === 'builtin' ? theme.css : this.readCompiled(theme)?.css ?? '') + overrideCSS(theme.overrides);
     const adapter = theme.kind === 'builtin' ? '' : this.readCompiled(theme)?.adapter ?? '';
     const custom = this.index.custom.enabled ? this.index.custom.css : '';
     if (id !== DEFAULT_THEME || custom) { this.index.pending = { themeId: id, custom: Boolean(custom), at: Date.now() }; this.save(); }
@@ -202,7 +203,7 @@ export class ThemeManager {
   collectAssets() {
     const used = new Set();
     const note = css => { for (const [, id] of String(css || '').matchAll(ASSET_REFERENCE)) used.add(id); };
-    for (const theme of this.index.themes) note(this.readCompiled(theme)?.css);
+    for (const theme of this.index.themes) { note(this.readCompiled(theme)?.css); note(Object.values(theme.overrides || {}).join(' ')); }
     note(this.index.custom.css);
     for (const file of fs.readdirSync(this.assetsDirectory)) if (!used.has(file)) fs.rmSync(path.join(this.assetsDirectory, file), { force: true });
   }
@@ -259,7 +260,7 @@ export class ThemeManager {
     return normalizeThemeURL(new URL(link.replace(/&amp;/g, '&'), url).href);
   }
 
-  async install(source, { fileName, sourceURL = null, baseURL = null, existing = null, compiled = null }) {
+  async install(source, { fileName, sourceURL = null, baseURL = null, existing = null, compiled = null, store = null }) {
     // Images on this computer are allowed for themes the user imported from a file.
     compiled ??= await this.compile(source, { baseURL, allowLocal: !(sourceURL || existing?.sourceURL) });
     const meta = compiled.meta;
@@ -272,6 +273,8 @@ export class ThemeManager {
       name: meta.name || fileName.replace(/\.(theme\.)?css$/i, ''), author: meta.author || '', description: meta.description || '', version: meta.version || '',
       website: meta.website || '', source: meta.source || '', fileName, sourceURL: sourceURL || existing?.sourceURL || null,
       report: compiled.report, preview: compiled.preview, compiler: COMPILER_VERSION, installedAt: existing?.installedAt || Date.now(), updatedAt: Date.now(), lastError: null,
+      // Store link and the user's option overrides survive reloads and updates.
+      storeId: store?.storeId ?? existing?.storeId ?? null, storeVersion: store?.storeVersion ?? existing?.storeVersion ?? null, overrides: existing?.overrides || {},
     };
     if (existing) this.index.themes = this.index.themes.map(t => t.id === id ? entry : t);
     else this.index.themes.push(entry);
@@ -316,6 +319,33 @@ export class ThemeManager {
     this.save(); this.changed();
     return { enabled: custom.enabled, source: custom.source, updatedAt: custom.updatedAt, problems: problems || [] };
   }
+
+  /** A theme's adjustable variables with the user's current values. */
+  options(id) {
+    const theme = this.index.themes.find(t => t.id === id); if (!theme) throw new ThemeError('Options are available for installed themes.');
+    let source = ''; try { source = fs.readFileSync(path.join(this.directory, `${id}.theme.css`), 'utf8'); } catch {}
+    return themeOptions(source).map(o => ({ ...o, override: theme.overrides?.[o.name] ?? null }));
+  }
+
+  /** Sets (or with value null, clears) one option. Images arrive as data and go to the asset store. */
+  async setOption(id, { name, value, image }) {
+    const theme = this.index.themes.find(t => t.id === id); if (!theme) throw new ThemeError('That theme is not installed.');
+    const option = this.options(id).find(o => o.name === name); if (!option) throw new ThemeError('That option does not exist in this theme.');
+    const overrides = { ...theme.overrides };
+    if (value === null && !image) delete overrides[name];
+    else if (image) {
+      const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(image)); if (!match) throw new ThemeError('Choose a PNG, JPEG, WebP or GIF image.');
+      const buffer = Buffer.from(match[2], 'base64'); if (buffer.length > NETWORK.assetBytes) throw new ThemeError('The image is too large.');
+      const context = { assets: new Map(), report: { assetsBlocked: [] } };
+      const type = sniffAsset(buffer); if (!/^image\/(png|jpeg|webp|gif)$/.test(type || '')) throw new ThemeError('Choose a PNG, JPEG, WebP or GIF image.');
+      const reference = this.storeAsset(buffer, type, context); this.writeAssets(context.assets);
+      overrides[name] = validateOption('image', reference);
+    } else overrides[name] = validateOption(option.type, value);
+    theme.overrides = overrides; this.collectAssets(); this.save(); this.changed();
+    return this.options(id);
+  }
+
+  resetOptions(id) { const theme = this.index.themes.find(t => t.id === id); if (!theme) throw new ThemeError('That theme is not installed.'); theme.overrides = {}; this.collectAssets(); this.save(); this.changed(); return this.options(id); }
 
   readCompiled(theme) {
     try { return JSON.parse(fs.readFileSync(path.join(this.directory, `${theme.id}.compiled.json`), 'utf8')); } catch { return null; }
