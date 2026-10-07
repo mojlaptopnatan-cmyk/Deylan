@@ -205,3 +205,37 @@ select.deylan-select-native option { background: var(--background-surface-highes
 
 /* Inline code / pre in settings */
 pre.deylan-pre { margin: 0; padding: 10px; max-height: 260px; overflow: auto; border-radius: var(--radius-small); background: var(--background-base-lowest); color: var(--header-secondary); font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+
+/* Usage */
+.deylan-usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 16px 0 8px; }
+.deylan-usage-stats > div { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.deylan-usage-stats small { color: var(--header-secondary); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.deylan-usage-stats strong { color: var(--header-primary); font-size: 22px; font-variant-numeric: tabular-nums; }
+.deylan-usage-stats em { color: var(--text-muted); font-size: 12px; font-style: normal; }
+.deylan-usage-stats em.over { color: var(--text-feedback-critical, var(--status-danger)); }
+.usage-heading { display: flex; align-items: center; justify-content: space-between; }
+.deylan-usage-chart { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 140px; padding: 8px; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.deylan-usage-chart .day { flex: 1; display: flex; align-items: flex-end; height: 100%; min-width: 2px; }
+.deylan-usage-chart .bar { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-height: 0; border-radius: 3px 3px 0 0; background: var(--brand-experiment, var(--brand-500)); overflow: hidden; }
+.deylan-usage-chart .bar .out { display: block; width: 100%; background: var(--status-positive, #23a55a); }
+.deylan-usage-chart .day:hover .bar { filter: brightness(1.2); }
+.deylan-usage-chart .limit { position: absolute; left: 8px; right: 8px; border-top: 1px dashed var(--status-warning, #f0b232); pointer-events: none; }
+.deylan-usage-legend { display: flex; gap: 14px; margin: 6px 0 4px; color: var(--text-muted); font-size: 12px; }
+.deylan-usage-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--brand-experiment, var(--brand-500)); }
+.deylan-usage-legend .out::before { background: var(--status-positive, #23a55a); }
+.deylan-usage-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.deylan-usage-table th { padding: 6px 8px; color: var(--header-secondary); font-size: 12px; font-weight: 600; text-align: right; text-transform: uppercase; }
+.deylan-usage-table th:first-child, .deylan-usage-table td:first-child { text-align: left; }
+.deylan-usage-table td { padding: 8px; border-top: 1px solid var(--border-subtle, var(--background-modifier-accent)); color: var(--text-default); text-align: right; }
+.deylan-usage-table td strong { display: block; color: var(--header-primary); font-weight: 600; }
+.deylan-usage-table td small { color: var(--text-muted); font-size: 12px; }
+.deylan-usage-table .share { display: inline-block; width: 60px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--background-modifier-accent, rgba(255,255,255,.08)); overflow: hidden; vertical-align: middle; }
+.deylan-usage-table .share span { display: block; height: 100%; background: var(--brand-experiment, var(--brand-500)); }
+.deylan-usage-chats { display: grid; gap: 2px; }
+.deylan-usage-chats button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 0; border-radius: var(--radius-small, 4px); background: none; color: var(--text-default); font: inherit; text-align: left; cursor: pointer; }
+.deylan-usage-chats button:hover { background: var(--background-modifier-hover); }
+.deylan-usage-chats span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deylan-usage-chats small { flex: none; color: var(--text-muted); font-size: 12px; }
+.deylan-usage-budget { display: flex; gap: 8px; align-items: center; }
+.deylan-usage-budget input { width: 140px; }
+.usage-heading > :last-child { flex: none; width: 140px; }

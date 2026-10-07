@@ -69,6 +69,7 @@ export class AppService extends EventEmitter {
     const p = params;
     switch (method) {
       case 'state': return this.state();
+      case 'resetUsage': this.store.data.usage = { days: {}, chats: {} }; this.store.save(); return { reset: true };
       case 'setAutoApprove': return this.permissions.setAutoApprove(p.enabled);
       case 'createProject': return this.store.addProject(p.name, p.folder);
       case 'updateProject': {
@@ -123,7 +124,7 @@ export class AppService extends EventEmitter {
         if (p.categoryId !== undefined) { if (p.categoryId !== null && this.store.category(p.categoryId).projectId !== chat.projectId) throw new Error('That category belongs to another sidebar.'); chat.categoryId = p.categoryId; }
         this.store.save(); return publicChat(chat);
       }
-      case 'removeChat': { if (this.agent.runs.has(p.id)) throw new Error('Stop the task before deleting the chat.'); this.store.chat(p.id); this.store.data.chats = this.store.data.chats.filter(c => c.id !== p.id); this.store.save(); return { removed: true }; }
+      case 'removeChat': { if (this.agent.runs.has(p.id)) throw new Error('Stop the task before deleting the chat.'); this.store.chat(p.id); this.store.data.chats = this.store.data.chats.filter(c => c.id !== p.id); if (this.store.data.usage?.chats) delete this.store.data.usage.chats[p.id]; this.store.save(); return { removed: true }; }
       case 'send': {
         // Return promptly; errors and completion arrive as events.
         if (this.agent.runs.has(p.chatId)) throw new Error('This chat is busy.');
@@ -201,6 +202,7 @@ export class AppService extends EventEmitter {
         }
         if (p.policies !== undefined) settings.policies = validatePolicies(p.policies);
         if (p.semanticSearch !== undefined) { if (typeof p.semanticSearch !== 'boolean') throw new Error('Invalid semantic search setting.'); if (p.semanticSearch && !this.vault.status().openai) throw new Error('Semantic search needs an optional OpenAI API key; ChatGPT sign-in does not include embeddings.'); settings.semanticSearch = p.semanticSearch; }
+        if (p.dailyTokenLimit !== undefined) { if (!Number.isInteger(p.dailyTokenLimit) || p.dailyTokenLimit < 0 || p.dailyTokenLimit > 1e9) throw new Error('Invalid daily token budget.'); settings.dailyTokenLimit = p.dailyTokenLimit; }
         if (p.notifications !== undefined) { if (typeof p.notifications !== 'boolean') throw new Error('Invalid notification setting.'); settings.notifications = p.notifications; }
         if (p.embeddingModel !== undefined) { if (typeof p.embeddingModel !== 'string' || !p.embeddingModel.trim() || p.embeddingModel.length > 200) throw new Error('Invalid embedding model.'); settings.embeddingModel = p.embeddingModel; this.semantic.cache.clear(); }
         this.store.save(); return settings;

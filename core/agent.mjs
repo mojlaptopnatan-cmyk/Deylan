@@ -2,6 +2,7 @@ import { compactConversation } from './context.mjs';
 import { newId } from './store.mjs';
 import { PROVIDERS } from './vault.mjs';
 import { usageTokens, estimateTokens } from './streaming.mjs';
+import { recordUsage } from './usage.mjs';
 import { modelInfo, validateEffort, availableModels, rankModels, chooseEffort, assessPrompt, modelLock, isCreditError } from './models.mjs';
 import { Orchestrator, publicChat, ActionQueue } from './orchestrator.mjs';
 
@@ -91,6 +92,10 @@ export class Agent {
     } finally { this.runs.delete(chatId); this.runUsage.delete(chatId); this.emit({ type: 'run-end', chatId }); }
     return result;
   }
+  recordUsage(chatId, chosen, used) {
+    const { crossed } = recordUsage(this.store.data, { provider: chosen.provider, model: chosen.model, chatId, ...used });
+    if (crossed) this.emit({ type: 'usage-warning', limit: crossed.limit, used: crossed.used });
+  }
   changed(chat) { this.emit({ type: 'chat-updated', chat: publicChat(chat) }); }
   repairPending(messages) {
     const pending = new Map(); for (const m of messages) { for (const c of m.calls || []) pending.set(c.id, c); if (m.role === 'tool') pending.delete(m.callId); }
@@ -150,6 +155,7 @@ export class Agent {
       } finally { clearTimeout(timer); }
       const used = usageTokens(output.usage) || stepUsage || { input: 0, output: estimateTokens(output.text) };
       totals.input += used.input; totals.output += used.output;
+      this.recordUsage(chat.id, chosen, used);
       this.emit({ type: 'stream', chatId: chat.id, actor: options.actor || null, text: '', usage: { ...totals, live: false } });
       signal.throwIfAborted();
       const assistant = { id: newId(), role: 'assistant', ...output, text: this.vault.redact(output.text), tokens: used, provider: chosen.provider, model: chosen.model, effort: chosen.effort || 'default', at: Date.now() };

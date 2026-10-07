@@ -61,6 +61,7 @@ function Workspace() {
       if (event.type === 'run-start') { setState(s => s && ({ ...s, running: [...new Set([...s.running, event.chatId])] })); setActivity(a => ({ ...a, [event.chatId]: `${event.reason} · ${event.model}` })); }
       if (event.type === 'stream') live.set(event.chatId, { text: event.text, usage: event.usage, actor: event.actor });
       if (event.type === 'chat-updated') { const current = live.get(event.chat.id); if (current?.text) live.set(event.chat.id, { text: '' }); }
+      if (event.type === 'usage-warning') toast(`Today's usage passed your daily budget of ${event.limit.toLocaleString()} tokens.`, { tone: 'warning', action: { label: 'View usage', run: () => setSettings('Usage') } });
       if (event.type === 'open-chat') { const c = stateRef.current?.chats.find(x => x.id === event.chatId); if (c) setNav(n => ({ ...n, area: c.projectId ? 'project' : 'home', ...(c.projectId ? { projectId: c.projectId } : {}), chatId: c.id })); }
       if (event.type === 'run-end') { live.clear(event.chatId); }
       if (event.type === 'run-end') { setState(s => s && ({ ...s, running: s.running.filter(id => id !== event.chatId) })); setActivity(a => ({ ...a, [event.chatId]: '' })); }
