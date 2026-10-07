@@ -1,0 +1,69 @@
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { AppService } from '../core/service.mjs';
+import { Desktop } from './desktop.mjs';
+
+const root = app.getAppPath();
+const applicationId = 'local.myai.desktop.v2';
+app.setName('Deylan');
+if (process.platform === 'win32') app.setAppUserModelId(applicationId);
+if (process.env.MYAI_TEST_DATA_DIR && !app.isPackaged) app.setPath('userData', process.env.MYAI_TEST_DATA_DIR);
+// Windows uses the native singleton; Linux source previews can run independently.
+if (process.platform === 'win32' && !app.requestSingleInstanceLock()) app.exit(0);
+let window; let service; let shuttingDown = false;
+const startupLog = globalThis.myaiStartupLog || (() => {});
+app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus(); } });
+
+// Finish ESM evaluation before waiting for ready: Electron waits for entry
+// module evaluation before emitting ready, so top-level await would deadlock.
+app.whenReady().then(async () => {
+startupLog('Electron ready; opening window');
+try {
+  const uiURL = pathToFileURL(path.join(root, 'dist/index.html')).href;
+  window = new BrowserWindow({ width: 1260, height: 850, minWidth: 900, minHeight: 640, backgroundColor: '#17181b', title: 'Deylan', icon: path.join(root, 'assets', 'icon.png'), show: true,
+    webPreferences: { preload: path.join(root, 'app/preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: !app.isPackaged } });
+  window.setMenuBarVisibility(false);
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, url) => { if (url !== uiURL) event.preventDefault(); });
+  window.webContents.on('will-attach-webview', event => event.preventDefault());
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  window.webContents.on('render-process-gone', (_event, details) => {
+    startupLog(`Renderer stopped: ${details.reason}`);
+    dialog.showErrorBox('Deylan window stopped', `The app window stopped (${details.reason}). Close and reopen Deylan.`);
+    app.quit();
+  });
+  await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{background:#17181b;color:#eee;font:18px system-ui;padding:64px}p{color:#aaa}</style><h1>Deylan</h1><p>Starting your workspace…</p>'));
+  service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) } });
+  await service.start();
+  startupLog('Workspace started');
+  service.on('event', event => { if (window && !window.isDestroyed()) window.webContents.send('myai:event', event); });
+  ipcMain.handle('myai:rpc', async (event, method, params = {}) => {
+    if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== uiURL) throw new Error('Untrusted IPC source.');
+    try {
+      if (method === 'chooseFolder') { const result = await dialog.showOpenDialog(window, { title: 'Choose project folder', properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0]; }
+      if (method === 'revealProject') { const p = service.store.project(params.id); await shell.openPath(p.folder); return { opened: true }; }
+      if (method === 'openRecovery') { await fs.mkdir(service.tools.backups, { recursive: true }); await shell.openPath(service.tools.backups); return { opened: true }; }
+      if (method === 'copyText') { if (typeof params.text !== 'string' || params.text.length > 2000000) throw new Error('Invalid clipboard text.'); clipboard.writeText(params.text); return { copied: true }; }
+      return await service.rpc(method, params);
+    } catch (error) { throw new Error(service.vault.redact(error.message)); }
+  });
+  await window.loadURL(uiURL);
+  if (!window.isDestroyed()) window.show();
+  globalThis.myaiStartupComplete = true;
+  startupLog('Window loaded and shown');
+} catch (error) {
+  startupLog(`Startup failed: ${error.stack || error.message}`);
+  dialog.showErrorBox('Deylan could not start', `${error.message}\n\nExisting project data has been preserved.`); app.quit();
+}
+}).catch(error => {
+  startupLog(`Electron initialization failed: ${error.stack || error.message}`);
+  dialog.showErrorBox('Deylan could not start', error.message); app.quit();
+});
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', event => {
+  if (shuttingDown || !service) return;
+  event.preventDefault(); shuttingDown = true;
+  service.close().catch(() => {}).finally(() => app.quit());
+});

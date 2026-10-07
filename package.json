@@ -1,0 +1,76 @@
+{
+  "name": "deylan-desktop",
+  "productName": "Deylan",
+  "version": "0.4.0",
+  "description": "A local Windows AI workspace for Roblox, Blender, and computer work",
+  "author": "Deylan",
+  "license": "MIT",
+  "type": "module",
+  "main": "app/bootstrap.cjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:ui": "node scripts/build-ui.mjs",
+    "start": "npm run build:ui && npm run build:main && electron .",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "dist:win": "npm run build:ui && npm run build:main && npm test && npm run check && electron-builder --win nsis --x64 --publish never",
+    "dist:portable": "npm run build:ui && npm run build:main && npm test && npm run check && electron-builder --win portable --x64 --publish never",
+    "build:main": "node scripts/build-main.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "smol-toml": "1.6.0"
+  },
+  "devDependencies": {
+    "electron": "44.5.1",
+    "electron-builder": "26.15.3",
+    "esbuild": "0.28.2"
+  },
+  "build": {
+    "appId": "local.myai.desktop.v2",
+    "asar": true,
+    "asarUnpack": [
+      "integrations/desktop-action.ps1"
+    ],
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "app/**",
+      "core/**",
+      "dist/**",
+      "integrations/**",
+      "package.json",
+      "assets/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "Deylan",
+      "signAndEditExecutable": true,
+      "icon": "assets/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Deylan-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Deylan-${version}.${ext}"
+    }
+  }
+}

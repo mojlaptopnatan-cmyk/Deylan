@@ -1,0 +1,560 @@
+{
+  "openai:gpt-6-astra": {
+    "coding": 9.5,
+    "reasoning": 10,
+    "design": 9,
+    "speed": 3,
+    "relativeCost": 9,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium"
+  },
+  "openai:gpt-6.1-sol": {
+    "coding": 10,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 6,
+    "relativeCost": 5,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium"
+  },
+  "openai:gpt-6-sol": {
+    "coding": 9,
+    "reasoning": 9,
+    "design": 8,
+    "speed": 5,
+    "relativeCost": 6,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium"
+  },
+  "openai:gpt-6-luna": {
+    "coding": 7,
+    "reasoning": 7,
+    "design": 7,
+    "speed": 9,
+    "relativeCost": 2,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium"
+  },
+  "openai:gpt-5.6-sol": {
+    "coding": 8,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 6,
+    "relativeCost": 5,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium",
+    "apiContextWindow": 1050000
+  },
+  "openai:gpt-5.6-terra": {
+    "coding": 7,
+    "reasoning": 7,
+    "design": 7,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium",
+    "apiContextWindow": 1050000
+  },
+  "openai:gpt-5.6-luna": {
+    "coding": 6,
+    "reasoning": 6,
+    "design": 6,
+    "speed": 9,
+    "relativeCost": 2,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium",
+    "apiContextWindow": 1050000
+  },
+  "openai:gpt-5.5": {
+    "coding": 8,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 5,
+    "relativeCost": 6,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+    ],
+    "defaultEffort": "medium",
+    "apiContextWindow": 1050000
+  },
+  "openai:gpt-5.3-codex": {
+    "coding": 8,
+    "reasoning": 8,
+    "design": 7,
+    "speed": 6,
+    "relativeCost": 5,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+    ]
+  },
+  "anthropic:opus": {
+    "coding": 9,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 4,
+    "relativeCost": 8,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family."
+  },
+  "anthropic:claude-opus-4-5": {
+    "coding": 9,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 4,
+    "relativeCost": 8,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiThinking": "enabled",
+    "subscriptionThinking": "enabled",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high"
+    ]
+  },
+  "anthropic:claude-opus-4-6": {
+    "coding": 9,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 4,
+    "relativeCost": 8,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-opus-4-7": {
+    "coding": 9,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 4,
+    "relativeCost": 8,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-opus-4-8": {
+    "coding": 9,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 4,
+    "relativeCost": 8,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-opus-5": {
+    "coding": 9,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 4,
+    "relativeCost": 8,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-opus-5-5": {
+    "coding": 9,
+    "reasoning": 9.5,
+    "design": 9,
+    "speed": 4,
+    "relativeCost": 8,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:sonnet": {
+    "coding": 9,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family."
+  },
+  "anthropic:claude-sonnet-4-5": {
+    "coding": 9,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiThinking": "enabled",
+    "subscriptionThinking": "enabled"
+  },
+  "anthropic:claude-sonnet-4-6": {
+    "coding": 9,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-sonnet-4-7": {
+    "coding": 9,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-sonnet-4-8": {
+    "coding": 9,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-sonnet-5": {
+    "coding": 9,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:claude-sonnet-5-5": {
+    "coding": 9,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 7,
+    "relativeCost": 4,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive"
+  },
+  "anthropic:haiku": {
+    "coding": 6,
+    "reasoning": 6,
+    "design": 6,
+    "speed": 9,
+    "relativeCost": 2,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family."
+  },
+  "anthropic:claude-haiku-4-5": {
+    "coding": 6,
+    "reasoning": 6,
+    "design": 6,
+    "speed": 9,
+    "relativeCost": 2,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile based on the documented Claude model family.",
+    "apiThinking": "enabled",
+    "subscriptionThinking": "enabled"
+  },
+  "anthropic:claude-fable-5-1": {
+    "coding": 9.5,
+    "reasoning": 10,
+    "design": 9,
+    "speed": 3,
+    "relativeCost": 10,
+    "vision": true,
+    "tools": true,
+    "subscriptionEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "apiThinking": "adaptive",
+    "subscriptionThinking": "adaptive",
+    "description": "Estimated workload profile based on official Fable description."
+  },
+  "openai:gpt-5.6": {
+    "coding": 8,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 6,
+    "relativeCost": 5,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "defaultEffort": "medium",
+    "apiContextWindow": 1050000
+  },
+  "openai:gpt-5.5-pro": {
+    "coding": 8,
+    "reasoning": 8,
+    "design": 8,
+    "speed": 2,
+    "relativeCost": 10,
+    "vision": true,
+    "tools": true,
+    "description": "Estimated workload profile; actual access is checked by the provider.",
+    "apiEfforts": [
+      "medium",
+      "high",
+      "xhigh"
+    ],
+    "defaultEffort": "high"
+  }
+}

@@ -1,0 +1,202 @@
+# Validation record — 2026-10-07
+
+This is an implemented first build. It is not a fully validated Windows release.
+
+## Passed
+
+- 38 Node tests: project/history persistence; encrypted vault adapter and refusal
+  without protection; approvals/denial/session/project scopes; cancellation;
+  recovery copies; exact-match edits; non-overwriting moves; deletion boundaries;
+  symlink escapes; credential/private data blocking; text index exclusions;
+  conversation compaction; process timeout; configurable routing; authenticated
+  local bridge and place checking; bridge cancellation; owned-server lifecycle;
+  real stdio MCP fixture handshake/pagination/calls/reconnection; agent editing
+  a real fixture file after approval; Chat mode blocking actions; stopped-run
+  history repair; bounded second-provider review; RPC/settings validation;
+  embedding cache/vector lookup; semantic read-denial enforcement; tool argument
+  validation before approval.
+- Real OpenAI/Anthropic HTTP protocol adapters exercised against localhost mock
+  endpoints, including headers, tool shapes/results, reasoning-item replay,
+  pagination, provider error redaction, and invalid argument handling.
+- Built React bundle and source syntax checks.
+- Chromium browser UI test with the real React interface and AppService:
+  new project; both API accounts; discovered models; chat; Agent denial/approval;
+  real fixture-file creation; command rules; MCP fixture discovery; Blender
+  addon export; persisted history after reload. Native dialogs, crypto adapter,
+  and provider responses in this UI harness were controlled test fixtures.
+- Python addon syntax compilation.
+- Windows x64 Electron packaging and portable executable compilation completed.
+
+The native Electron startup/IPC smoke now passes under a Linux virtual display:
+actual desktop window shown, sandboxed preload/IPC working, unknown operations
+rejected, and projects/chats persisted. The prior startup entry used top-level
+await on app.whenReady(), which held ESM evaluation open while Electron waited
+for evaluation to finish before emitting ready. Version 0.1.1 uses a synchronous
+bootstrap and schedules initialization after ready, without blocking evaluation.
+Startup stages and failures are recorded in the app's startup.log.
+
+This is a Linux native test, not a genuine Windows launch test.
+
+## Not established by those tests
+
+- A successful launch of the delivered executable on genuine Windows hardware.
+- Actual Windows DPAPI credential roundtrip or SendInput/PowerShell automation.
+- Successful calls to paid OpenAI/Anthropic endpoints with a real account.
+- Roblox plugin behavior inside an actual Roblox Studio session, including
+  Studio plugin permission prompts, undo, and source/property mutation.
+- Blender addon registration, bpy edits, undo, or renders inside actual Blender.
+- End-to-end in-game equip testing, Play/Stop, or character navigation.
+- Code signing: the executable is unsigned.
+
+The packaged installer target was attempted on Linux and required Wine to
+generate its uninstaller. It was not completed. The delivered portable target
+compiled successfully and requires no installation/extraction by the user.
+
+These limitations are explicit rather than represented as working demo results.
+The application reports missing accounts, unsupported tools, disconnected
+integrations, approval denial, timeouts, and provider errors in the conversation.
+
+## Version 0.1.2 startup revision — 2026-10-07
+
+- Main process bundled as CommonJS; bootstrap uses synchronous require and no
+  runtime ESM loading.
+- Software rendering enabled before Electron readiness. Native window is shown
+  before workspace/bridge initialization. Startup errors and a 30-second startup
+  watchdog use built-in native error dialogs.
+- Chromium runtime/instance lock moved beneath the existing app data directory
+  to avoid an older background-only build holding the new app's instance lock.
+- The 28 backend tests and syntax checks passed after the startup revision.
+- Genuine Windows EXE launch and Windows graphics/crypto remain unverified here.
+
+- Version 0.1.2 packaged app.asar passed the native Electron window/IPC test on
+  Linux, including an explicit check that the window is visible. Project/chat
+  persistence and rejection of unknown renderer operations passed.
+
+## Version 0.2.0 account connection validation
+
+- Additional backend tests cover profile isolation and credential/environment
+  filtering; pinned package-integrity checks; safe exact-member extraction;
+  ChatGPT browser login, model discovery, inference, and logout protocol fixtures;
+  refusal to fall back to API billing after subscription disconnect;
+  Claude image input and disabled tools/settings; code entry and cancellation;
+  account RPC/model routing; and large stdin prompts without a shell.
+- React UI: ChatGPT browser sign-in and Claude code sign-in through real backend
+  with controlled agent fixtures; disconnect; both optional API connections;
+  project/chat/agent approval and denial; file creation; MCP; history reload.
+  One optional screenshot capture timed out; functional UI checks passed.
+- Actual official Linux binaries: Codex 0.160.1 initialize/account/model RPC,
+  environment-free read-only thread creation, browser login URL and cancellation;
+  Claude Code 2.1.292 account status, actual browser URL generation/cancellation,
+  and subscription-compatible streaming-input/structured-output flags accepted.
+  No real account signed in and no paid model request was performed.
+- Real Electron native window and sandboxed IPC smoke passed on Linux.
+- Windows native package SHA-512 integrity and expected executable members
+  verified; Windows packaging completed for version 0.2.0.
+
+Actual Windows execution, browser OAuth completion with a real account, provider
+refresh-token rotation, and signed-in subscription model replies remain
+unverified here. The app exposes connection errors and a Check connection
+button; these tests do not establish those account-authorized behaviors.
+
+## Version 0.2.1 UI and saved-account restoration
+
+- Neutral dark interface and cohesive sidebar/settings styles; existing model,
+  Chat/Agent and AUTO TEAM controls moved into the composer. No new product functions.
+- Composer model choices and settings default choices use compact styled menus.
+  Real React/AppService tests cover selection, keyboard navigation and Escape
+  focus return, a long model list with a scroll area, and bounds at 900x640.
+  Existing chat, agent approvals, file, MCP and history workflows still pass.
+- Native Electron window/IPC passes on Linux. Actual UI and model menu screenshots
+  were captured from the native app. The built Windows app.asar is also checked
+  using Linux Electron; that does not establish execution of the Windows EXE.
+- Fresh service instances restore both official-agent account profiles using
+  protocol fixtures, retain model defaults and can send through the restored
+  ChatGPT fixture without another browser login. Explicit API selection is retained.
+- Saved credentials stay in the existing application-data directory, independent
+  of EXE location. Real accounts were not accessed from this environment.
+- The reusable MyAI Updates folder stores MyAI.exe. It is a ChatGPT folder;
+  this session has no access to the user's Windows Desktop and cannot replace
+  the existing Desktop EXE or automatically sync future updates there.
+
+## Version 0.3.0 reasoning and orchestration
+
+- 49 backend tests pass. Saved-account restoration and catalog initialization
+  settle before service shutdown; closing cannot leave a background catalog write
+  racing profile removal. Manual requests retain exact model and supported effort;
+  preferences persist at provider, project and chat scope. API fixtures verify
+  OpenAI reasoning payloads, Claude adaptive output effort and legacy thinking
+  budgets. Native protocol fixtures verify Codex turn effort and Claude CLI flags.
+- Capability discovery reads Codex model metadata and Claude's initialization
+  control response. Unknown support stays at Default. Workload ratings are
+  estimates; uncertain context limits remain unspecified.
+- Auto uses structured dynamic planning and an acyclic task graph, shared
+  architecture and relevant dependency results. Model ranking uses capability
+  metadata. Parallel specialist inference retains serialized existing tools
+  and approvals. Each specialist is reviewed before its consumers run.
+- Fixture scenarios write actual files, reject/revise a weak result, wait for
+  QA dependencies, switch models, split a failed task and rerun downstream work
+  after a final-review failure. Cancellation, denied actions, global call and
+  revision limits remain incomplete rather than receiving a false completion.
+- React/AppService tests cover compact supported effort choices, saved defaults,
+  Auto progress, project/chat history and existing approval/denial workflows.
+  Provider responses, native dialogs and the encrypted vault adapter are fixtures.
+- Official Codex and Claude Linux binaries initialize and discover models;
+  Claude high-effort CLI flags are accepted. No real account was signed in and
+  no paid inference was performed.
+- Native Electron and Windows app.asar smoke checks use Linux Electron, showing
+  an actual visible window and verifying sandboxed IPC and persistence.
+  Screenshots of Auto Team use the fixture-backed React test, not real inference.
+
+Windows executable execution, authenticated inference, administrator effort
+restrictions and actual Roblox/Blender runtime work remain unverified. A director
+review is a model judgment, not an independent guarantee of correctness. The
+call limit counts MyAI provider requests, not provider-internal turns or billing.
+The existing MyAI Updates/MyAI.exe is replaced in place; no Windows Desktop
+automation or automatic download sync is established.
+
+## Version 0.3.1 unified assistant
+
+The Chat/Agent toggle is removed. Every conversation can answer questions and
+use the existing tool loop when work requires it. Old mode fields are removed
+from saved chats, preserving history, model choices, effort and account profiles.
+The assistant is instructed to answer questions directly and make changes only
+when requested; backend approvals remain enforced independently of that prompt.
+
+50 backend tests pass, including an answer and approved real-file edit in the
+same conversation without changing mode, legacy history migration, denial and
+cancellation. The React UI verifies no Chat/Agent buttons and transitions from
+an answer to a denied write and an approved write without switching modes.
+The current environment blocks X11 sockets, so the new native Electron smoke
+could not complete. Earlier 0.3.0 native startup checks passed on Linux; startup
+code is unchanged in 0.3.1. Packaged version and final bundled code are inspected.
+Current UI screenshots come from the real React/AppService browser harness.
+Actual Windows launch and authenticated inference remain unverified.
+
+## Deylan 0.4.0: branding, approvals and standard MCP
+
+62 backend tests pass. The SVG supplied by the user is copied unchanged into
+assets and used in the renderer, with a 1024px raster and multi-size Windows ICO
+for the native window/executable. Branding is Deylan while the existing MyAI
+profile directory is retained, including subscription profiles and project data.
+
+Approval tests exercise every category, Deny rules, pending requests, cancellation,
+turning the switch off and resetting it on a new session. No model tool can set
+approval mode. An unassigned specialist write is rejected even with the mode ON.
+
+MCP tests exercise real stdio, HTTP sessions, SSE endpoint events and headers,
+auth errors, JSON/TOML discovery, source-config preservation, encryption and
+redaction. App fixtures verify detection, health gating, multiple Studio windows,
+per-call IDs, stable tool aliases, owned-client repair and pinned upstream Blender
+addon-only setup. Live capabilities are discovered, rather than fabricated.
+
+The real React/AppService fixture harness checks Deylan branding/title and SVG,
+account sign-in/logout, saved defaults, model/effort menus and long-list bounds,
+Auto Team, unified answers/actions, denial/approval, automatically approved writes,
+standard Connections, additional local MCP and reloaded history. Provider/native
+replies are controlled fixtures. Current screenshots show this real renderer.
+
+Windows execution, live application response formats, Blender installation and
+account-authorized inference remain unverified here. App-side enable steps are
+shown when upstream installation cannot enable them automatically. MCP OAuth,
+sampling and elicitation are not implemented. Historical custom plugins are no
+longer shipped or used; unrelated user files are not deleted.

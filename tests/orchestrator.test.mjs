@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { AppService } from '../core/service.mjs';
+import { fixture } from './helpers.mjs';
+import { normalizeModel, rankModels, validateEffort } from '../core/models.mjs';
+import { validatePlan } from '../core/orchestrator.mjs';
+
+const json = d => ({ text: JSON.stringify(d), calls: [] });
+const task = (id, dependencies = [], overrides = {}) => ({ id, role: id, task: `Complete ${id}`, dependencies, difficulty: 3, skills: { coding: 1, reasoning: 1 }, access: 'work', toolNames:['write_file'], needsImages: false, model: 'rank', effort: 'default', acceptance: [`${id} works and has evidence`], ...overrides });
+const plan = tasks => ({ goal: 'Create and verify the requested systems', architecture: 'Use modules; UI depends on the server interfaces.', criteria: ['Required outputs exist and integrate'], tasks });
+const phase = system => /MYAI_DIRECTOR_([A-Z_]+)/.exec(system)?.[1];
+async function setup(t) {
+  const f = await fixture(t); const s = new AppService({ directory: f.directory, crypto: f.crypto, desktop: {}, integrationsDirectory: path.resolve('integrations') }); await s.start(); t.after(() => s.close());
+  s.vault.set('openai', 'test-key-openai'); s.vault.set('anthropic', 'test-key-claude');
+  s.store.data.settings.modelCatalog = { openai: [normalizeModel('openai', { id: 'boss', supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'], capabilities: { coding: 8, reasoning: 10, design: 7, speed: 4, tools: true } }), normalizeModel('openai', { id: 'coder', supportedReasoningEfforts: ['low', 'high'], capabilities: { coding: 10, reasoning: 8, design: 5, speed: 8, tools: true } })], anthropic: [normalizeModel('anthropic', { id: 'designer', supportedEffortLevels: ['low', 'medium', 'high'], capabilities: { coding: 6, reasoning: 7, design: 10, speed: 9, tools: true } })] };
+  s.store.data.settings.models = { openai: 'boss', anthropic: 'designer' };
+  const project = s.store.project(f.project.id); project.policies.read_project = 'allow'; const chat = s.store.addChat(project.id);
+  return { ...f, s, project, chat };
+}
+test('capabilities preserve provider effort restrictions, unknown support and workload ranking without model-name branches', () => {
+  const unknown = normalizeModel('openai', { id: 'future-model' }); assert.deepEqual(unknown.capabilities.supportedEfforts, []); assert.equal(unknown.capabilities.contextWindow, null);
+  const raw = normalizeModel('openai', { id: 'new-coder', supportedReasoningEfforts: [{ reasoningEffort: 'high' }], capabilities: { coding: 10, reasoning: 8, tools: true } });
+  const settings = { modelCatalog: { openai: [raw] } }; assert.equal(validateEffort(settings, 'openai:new-coder', 'high'), 'high'); assert.throws(() => validateEffort(settings, 'openai:new-coder', 'low'), /not supported/);
+  assert.throws(() => validateEffort(settings, 'AUTO', 'high'), /not supported/);
+  assert.equal(rankModels([{ ...unknown, selection: 'unknown' }, { ...raw, selection: 'new' }], { difficulty: 4, skills: { coding: 3 } })[0].selection, 'new');
+  const claude = normalizeModel('anthropic', { id: 'future-claude', capabilities: { reasoning_effort: { supported: true, low: { supported: true }, max: { supported: false } }, thinking: { types: { adaptive: { supported: true } } } } });
+  assert.deepEqual(claude.capabilities.supportedEfforts, ['low']); assert.equal(claude.capabilities.thinking, 'adaptive');
+});
+test('director DAG validation rejects cycles, missing dependencies and duplicate tasks before execution', () => {
+  assert.throws(() => validatePlan(plan([task('a', ['b']), task('b', ['a'])])), /cyclic/);
+  assert.throws(() => validatePlan(plan([task('a', ['missing'])])), /unknown/);
+  assert.throws(() => validatePlan(plan([task('a'), task('a')])), /duplicate/);
+});
+test('Auto executes independent specialists concurrently, serializes approved tools, revises specific failures and waits for QA dependencies', async t => {
+  const { s, chat, folder } = await setup(t); let concurrent = 0, peak = 0, writes = 0, peakWrites = 0, reviewRound = 0; const seen = []; let firstUI = true;
+  s.on('event', e => { if (e.type === 'permission') s.permissions.respond(e.id, 'once'); });
+  const toolsRun = s.tools.run.bind(s.tools); s.tools.run = async (...args) => { writes++; peakWrites = Math.max(peakWrites, writes); try { await new Promise(r => setTimeout(r, 5)); return await toolsRun(...args); } finally { writes--; } };
+  s.providers.complete = async o => {
+    const p = phase(o.system); seen.push({ p, model: o.model, effort: o.effort, system: o.system });
+    if (p) {
+      assert.equal(o.tools.length, 0);
+      if (p === 'PLAN') return json(plan([task('mechanics', [], { difficulty: 4, skills: { coding: 3 }, model: 'openai:coder' }), task('ui', [], { skills: { design: 3 }, model: 'anthropic:designer' }), task('qa', ['mechanics', 'ui'], { access: 'read', toolNames:['read_file'], skills: { reasoning: 3 } })]));
+      if (p === 'REVIEW') { reviewRound++; return json(reviewRound === 1 ? { passed: false, issues: [{ taskId: 'ui', feedback: 'Add stackable-item synchronization; preserve the existing panel.', strategy: 'revise' }] } : { passed: true, issues: [] }); }
+      if (p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+      if (p === 'INTEGRATION') return json({ text: 'Created mechanics and synchronized UI; QA inspected both files.' });
+    }
+    const role = /Role: (\w+)/.exec(o.system)[1]; const last = o.messages.at(-1);
+    if (last.role === 'tool') return { text: role === 'ui' && firstUI ? 'UI saved, stack synchronization is missing.' : `${role} saved and checked.`, calls: [] };
+    if (role === 'qa') {
+      assert.equal(chat.orchestration.agents.find(n => n.id === 'ui').status, 'Complete'); assert.equal(o.tools.some(x => x.name === 'write_file'), false);
+      return { text: 'Inspecting both systems.', calls: [{ id: 'qa-read', name: 'read_file', args: { path: 'ui.lua' } }] };
+    }
+    if (role === 'ui' && /Director feedback: Add stackable/.test(o.system)) { firstUI = false; assert.match(o.system, /Previous result: UI saved, stack synchronization is missing/); }
+    concurrent++; peak = Math.max(peak, concurrent); await new Promise(r => setTimeout(r, 20)); concurrent--;
+    return { text: 'Saving assignment output.', calls: [{ id: 'write-' + role + '-' + reviewRound, name: 'write_file', args: { path: `${role}.lua`, content: role === 'ui' && !firstUI ? 'synchronized stacks' : 'initial system' } }] };
+  };
+  await s.agent.send(chat.id, 'Create mechanics and inventory UI with QA');
+  assert.equal(chat.orchestration.status, 'Complete'); assert.equal(chat.orchestration.complete, true); assert.ok(peak >= 2); assert.equal(peakWrites, 1);
+  assert.equal(await fs.readFile(path.join(folder, 'ui.lua'), 'utf8'), 'synchronized stacks'); assert.equal(chat.orchestration.agents.find(n => n.id === 'ui').revisions, 1);
+  assert.equal(seen.find(x => /Role: mechanics/.test(x.system)).effort, 'high'); assert.equal(seen.find(x => /Role: ui/.test(x.system)).model, 'designer');
+  assert.equal(s.state().chats[0].orchestration.agents.some(n => 'messages' in n || 'execution' in n), false);
+  assert.match(chat.messages.at(-1).text, /QA inspected/);
+});
+test('final review invalidates downstream results and sends previous work plus actionable feedback for revision', async t => {
+  const { s, chat } = await setup(t); let final = 0; const order = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return json(plan([task('architecture'), task('ui', ['architecture'])]));
+    if (p === 'REVIEW') return json({ passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Integrated answer.' });
+    if (p === 'FINAL_REVIEW') return json(++final === 1 ? { passed: false, issues: [{ taskId: 'architecture', feedback: 'The persistence contract is missing; add it and update dependent UI.', strategy: 'switch' }] } : { passed: true, issues: [] });
+    const role = /Role: (\w+)/.exec(o.system)[1]; order.push({ role, model: o.model, system: o.system }); assert.ok(o.tools.some(tool => tool.name === 'write_file')); return { text: `${role} result`, calls: [] };
+  };
+  await s.agent.send(chat.id, 'Design architecture and dependent UI'); assert.equal(chat.orchestration.complete, true);
+  assert.deepEqual(order.map(x => x.role), ['architecture', 'ui', 'architecture', 'ui']); assert.notEqual(order[0].model, order[2].model);
+  assert.match(order[2].system, /Previous result: architecture result/); assert.match(order[3].system, /dependency was revised/i);
+});
+test('Auto cannot report completion when quality keeps failing or the global call budget is exhausted', async t => {
+  const { s, chat } = await setup(t); s.store.data.settings.autoMaxRevisions = 1;
+  s.providers.complete = async o => {
+    const p = phase(o.system); if (p === 'PLAN') return json(plan([task('worker')]));
+    if (p === 'REVIEW') return json({ passed: false, issues: [{ taskId: 'worker', feedback: 'The required implementation is absent. Implement it.', strategy: 'revise' }] });
+    return { text: 'Only a plan', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Implement a required system'); assert.equal(chat.orchestration.complete, false); assert.match(chat.messages.at(-1).text, /did not pass review/);
+  s.store.data.settings.autoMaxCalls = 2;
+  await s.agent.send(chat.id, 'Try again'); assert.equal(chat.orchestration.calls, 2); assert.equal(chat.orchestration.complete, false); assert.match(chat.messages.at(-1).text, /call limit/);
+});
+test('stopping a team at approval cancels all work, closes approvals and marks it incomplete', async t => {
+  const { s, chat, folder } = await setup(t);
+  s.on('event', e => { if (e.type === 'permission') s.agent.stop(chat.id); });
+  s.providers.complete = async o => phase(o.system) === 'PLAN' ? json(plan([task('writer')])) : { text: '', calls: [{ id: 'cancel-team', name: 'write_file', args: { path: 'cancelled.lua', content: 'no' } }] };
+  await s.agent.send(chat.id, 'Create a file'); assert.equal(chat.orchestration.status, 'Stopped'); assert.equal(chat.orchestration.complete, false); assert.equal(s.permissions.pending.size, 0); assert.equal(s.agent.runs.size, 0);
+  await assert.rejects(fs.stat(path.join(folder, 'cancelled.lua')), /ENOENT/); assert.ok(chat.orchestration.agents.find(n => n.id === 'writer').messages.some(m => m.role === 'tool' && m.result.error));
+});
+test('manual selection sends the exact model and effort, persists preferences, and rejects unsupported levels', async t => {
+  const { s, chat, directory } = await setup(t); await s.rpc('updateChat', { id: chat.id, model: 'openai:coder', effort: 'high' });
+  await assert.rejects(s.rpc('updateChat', { id: chat.id, effort: 'medium' }), /not supported/);
+  let called = 0; s.providers.complete = async o => { called++; assert.equal(o.model, 'coder'); assert.equal(o.effort, 'high'); assert.doesNotMatch(o.system, /MYAI_DIRECTOR/); return { text: 'Manual reply', calls: [] }; };
+  await s.agent.send(chat.id, 'Explain this'); assert.equal(called, 1); assert.equal(chat.messages.at(-1).effort, 'high');
+  await s.rpc('updateSettings', { modelEfforts: { 'openai:coder': 'low' } }); await s.rpc('updateProject', { id: chat.projectId, defaultModel: 'openai:coder', defaultEffort: 'high' });
+  assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'workspace.json'), 'utf8')).settings.modelEfforts['openai:coder'], 'low'); assert.equal((await s.rpc('createChat', { projectId: chat.projectId })).effort, 'high');
+});
+test('director falls back to another connected model after an unavailable model without changing account methods', async t => {
+  const { s, chat } = await setup(t); let first = true; const models = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system); if (p === 'PLAN') { models.push(o.model); if (first) { first = false; throw new Error('Model is unavailable for this account'); } return json(plan([task('worker')])); }
+    if (p === 'REVIEW' || p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Reviewed answer' });
+    return { text: 'Worker answer', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Explain the architecture'); assert.equal(chat.orchestration.complete, true); assert.equal(models.length, 2); assert.notEqual(models[0], models[1]); assert.deepEqual(s.store.data.settings.accountMethods, {});
+});
+test('a specialist denial is returned as evidence and cannot produce a file or a false completion when review fails', async t => {
+  const { s, chat, folder } = await setup(t); s.store.data.settings.autoMaxRevisions = 0;
+  s.on('event', e => { if (e.type === 'permission') s.permissions.respond(e.id, 'deny'); });
+  s.providers.complete = async o => {
+    const p = phase(o.system); if (p === 'PLAN') return json(plan([task('writer')]));
+    if (p === 'REVIEW') { const d = JSON.parse(o.messages.at(-1).text); assert.match(d.tasks[0].toolErrors[0].error, /denied/); return json({ passed: false, issues: [{ taskId: 'writer', feedback: 'The requested file was denied and was not created. Do not work around the denial.', strategy: 'revise' }] }); }
+    if (o.messages.at(-1).role === 'tool') return { text: 'Write denied; file not created.', calls: [] };
+    return { text: '', calls: [{ id: 'deny-team', name: 'write_file', args: { path: 'denied.lua', content: 'no' } }] };
+  };
+  await s.agent.send(chat.id, 'Create a file'); await assert.rejects(fs.stat(path.join(folder, 'denied.lua')), /ENOENT/); assert.equal(chat.orchestration.complete, false);
+});
+test('director can split a failed task into bounded independent child tasks before retrying its integration', async t => {
+  const { s, chat } = await setup(t); let reviews = 0; const order = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system); if (p === 'PLAN') return json(plan([task('system')]));
+    if (p === 'REVIEW') return json(++reviews === 1 ? { passed: false, issues: [{ taskId: 'system', feedback: 'Split persistence and UI, then integrate both results.', strategy: 'split', subtasks: [task('persistence'), task('ui', ['persistence'])] }] } : { passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Integrated system' }); if (p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    order.push(/Role: (\w+)/.exec(o.system)[1]); return { text: 'Assignment result', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Design the system'); assert.equal(chat.orchestration.complete, true); assert.deepEqual(order, ['system', 'persistence', 'ui', 'system']);
+});
+test('a specialist cannot execute an unassigned tool when approve everything is on',async t=>{
+ const{s,chat,folder}=await setup(t);s.permissions.setAutoApprove(true);s.providers.complete=async o=>{const p=phase(o.system);if(p==='PLAN')return json(plan([task('reader',[],{toolNames:['read_file']})]));if(p==='REVIEW'||p==='FINAL_REVIEW')return json({passed:true,issues:[]});if(p==='INTEGRATION')return json({text:'Unavailable write rejected.'});assert.deepEqual(o.tools.map(t=>t.name),['read_file']);if(o.messages.at(-1).role==='tool'){assert.match(o.messages.at(-1).result.error,/not available/);return{text:'Write rejected',calls:[]};}return{text:'',calls:[{id:'unassigned',name:'write_file',args:{path:'unassigned.txt',content:'no'}}]};};await s.agent.send(chat.id,'Inspect the project');await assert.rejects(fs.stat(path.join(folder,'unassigned.txt')),/ENOENT/);assert.equal(s.permissions.pending.size,0);
+});

@@ -1,0 +1,42 @@
+// Synchronous entry lets Electron finish module loading and emit ready.
+const { app, dialog } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+app.setName('Deylan');
+const directory = process.env.MYAI_TEST_DATA_DIR && !app.isPackaged
+  ? process.env.MYAI_TEST_DATA_DIR : path.join(app.getPath('appData'), 'MyAI');
+// Separate Chromium's runtime/instance lock from older background-only builds.
+// Workspace files remain at the existing directory.
+globalThis.myaiDataDirectory = directory;
+const runtimeDirectory = process.env.MYAI_TEST_DATA_DIR && !app.isPackaged
+  ? directory : path.join(directory, 'desktop-runtime-v2');
+fs.mkdirSync(runtimeDirectory, { recursive: true });
+app.setPath('userData', runtimeDirectory);
+app.disableHardwareAcceleration();
+const logFile = path.join(directory, 'startup.log');
+function log(message) {
+  try {
+    fs.mkdirSync(directory, { recursive: true });
+    const safe = String(message).replace(/\bsk-[A-Za-z0-9_-]+/g, '[API key removed]');
+    fs.appendFileSync(logFile, `${new Date().toISOString()} ${safe}\n`);
+  } catch { /* Diagnostics must not prevent startup. */ }
+}
+globalThis.myaiStartupLog = log;
+log(`Starting Deylan ${app.getVersion()} on ${process.platform}/${process.arch}`);
+app.on('child-process-gone', (_event, details) => log(`Child process stopped: ${details.type} ${details.reason}`));
+function fail(error) {
+  log(`Startup failed: ${error.stack || error.message}`);
+  const message = String(error.message || error).replace(/\bsk-[A-Za-z0-9_-]+/g, '[API key removed]');
+  dialog.showErrorBox('Deylan could not start', `${message}\n\nYour existing projects have been preserved.`);
+  app.exit(1);
+}
+process.on('uncaughtException', fail);
+process.on('unhandledRejection', fail);
+const watchdog = setTimeout(() => {
+  if (!globalThis.myaiStartupComplete) fail(new Error('Startup did not finish within 30 seconds. Deylan has stopped instead of remaining hidden in the background.'));
+}, 30000);
+watchdog.unref();
+try {
+  require('./main.cjs');
+  log('Bundled startup module loaded');
+} catch (error) { fail(error); }

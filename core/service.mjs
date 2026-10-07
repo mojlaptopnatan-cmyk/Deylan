@@ -1,0 +1,180 @@
+import { EventEmitter } from 'node:events';
+import { Store, newId } from './store.mjs';
+import { Vault, checkProvider } from './vault.mjs';
+import { Providers } from './providers.mjs';
+import { Permissions, CATEGORIES, ALWAYS_ASK } from './permissions.mjs';
+import { Connections } from './connections.mjs';
+import { ContextIndex } from './context.mjs';
+import { Tools } from './tools.mjs';
+import { Servers } from './servers.mjs';
+import { Agent } from './agent.mjs';
+import { Subscriptions } from './subscriptions.mjs';
+import { SemanticSearch } from './semantic.mjs';
+import { validateEffort, normalizeModel } from './models.mjs';
+import { publicChat } from './orchestrator.mjs';
+
+export class AppService extends EventEmitter {
+  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions }) {
+    super(); this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
+    this.store = new Store(directory); this.vault = new Vault(directory, crypto);
+    let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
+    for (const provider of ['openai', 'anthropic']) this.store.data.settings.modelCatalog[provider] = (this.store.data.settings.modelCatalog[provider] || []).map(m => m.capabilities ? m : normalizeModel(provider, m, this.store.data.settings.accountMethods[provider] === 'subscription' ? 'subscription' : 'api'));
+    this.emitEvent = event => {
+      // Redact all events crossing into the renderer, including third-party logs.
+      this.emit('event', this.vault.publicValue(event));
+    };
+    this.permissions = new Permissions(this.store, this.emitEvent);
+    this.subscriptions = new Subscriptions(directory, subscriptionsOptions);
+    this.subscriptions.on('change', event => this.emitEvent({ type: 'account-status', ...event }));
+    const activate = provider => {
+      if (this.closed) return;
+      const task = this.activateSubscription(provider).catch(error => { if (!this.closed) this.emitEvent({ type: 'error', text: error.message }); }).finally(() => this.accountTasks.delete(task));
+      this.accountTasks.add(task);
+    };
+    this.subscriptions.on('restored', provider => {
+      if (this.store.data.settings.accountMethods[provider] !== 'api') activate(provider);
+    });
+    this.subscriptions.on('connected', activate);
+    this.providers = new Providers(this.vault, { ...providersOptions, subscriptions: this.subscriptions, accountMethods: () => this.store.data.settings.accountMethods }); this.index = new ContextIndex({ privateDirectory: this.store.directory }); this.mcp = new Map();
+    this.semantic = new SemanticSearch({ store: this.store, providers: this.providers, permissions: this.permissions, index: this.index });
+    this.connections = new Connections({store:this.store,vault:this.vault,mcp:this.mcp,permissions:this.permissions,emit:this.emitEvent,...connectionsOptions}); this.servers = new Servers(this.emitEvent);
+    this.tools = new Tools({ store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault });
+    this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
+  }
+  async start() {
+    this.restoreTask = this.subscriptions.restore().catch(() => {});
+  }
+
+  async activateSubscription(provider) {
+    this.store.data.settings.accountMethods[provider] = 'subscription'; this.store.save();
+    try {
+      const models = await this.subscriptions.models(provider); if (this.closed) return; this.store.data.settings.modelCatalog[provider] = models;
+      if (!models.some(m => m.id === this.store.data.settings.models[provider])) this.store.data.settings.models[provider] = models[0]?.id || '';
+      this.store.save();
+    } finally { this.emitEvent({ type: 'accounts-updated' }); }
+  }
+  state() {
+    return { ...structuredClone(this.store.data), chats: this.store.data.chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(),
+      connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
+      autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform };
+  }
+  async rpc(method, params = {}) {
+    if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Invalid request.');
+    const p = params;
+    switch (method) {
+      case 'state': return this.state();
+      case 'setAutoApprove': return this.permissions.setAutoApprove(p.enabled);
+      case 'createProject': return this.store.addProject(p.name, p.folder);
+      case 'updateProject': {
+        const project = this.store.project(p.id);
+        if (p.defaultModel !== undefined) validateModel(p.defaultModel);
+        if (p.defaultEffort !== undefined) validateEffort(this.store.data.settings, p.defaultModel ?? project.defaultModel, p.defaultEffort);
+        if (p.name !== undefined) { if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 120) throw new Error('Invalid project name.'); project.name = p.name.trim(); }
+        for (const field of ['instructions', 'memory']) if (p[field] !== undefined) { if (typeof p[field] !== 'string' || p[field].length > 16000) throw new Error(`${field} must be under 16,000 characters.`); project[field] = p[field]; }
+        if (p.defaultModel !== undefined) { validateModel(p.defaultModel); project.defaultModel = p.defaultModel; project.defaultEffort = this.store.data.settings.modelEfforts[p.defaultModel] || 'default'; }
+        if (p.defaultEffort !== undefined) project.defaultEffort = validateEffort(this.store.data.settings, project.defaultModel, p.defaultEffort);
+        if (p.mcpIds !== undefined) { if (!Array.isArray(p.mcpIds) || p.mcpIds.some(id => !this.store.data.settings.mcp.some(c => c.id === id))) throw new Error('Invalid MCP selection.'); project.mcpIds = p.mcpIds; }
+        if (p.robloxPlaceId !== undefined) { if (!/^\d*$/.test(String(p.robloxPlaceId))) throw new Error('Place ID must contain digits.'); project.robloxPlaceId = String(p.robloxPlaceId); }
+        if (p.policies !== undefined) project.policies = validatePolicies(p.policies);
+        this.store.save(); return project;
+      }
+      case 'removeProject': {
+        this.store.project(p.id);
+        if (this.store.data.chats.some(c => c.projectId === p.id && this.agent.runs.has(c.id))) throw new Error('Stop this project’s active tasks first.');
+        this.store.data.projects = this.store.data.projects.filter(x => x.id !== p.id);
+        for (const chat of this.store.data.chats) if (chat.projectId === p.id) chat.projectId = null;
+        this.index.indexes.delete(p.id); this.store.save(); return { removed: true };
+      }
+      case 'createChat': return this.store.addChat(p.projectId || null);
+      case 'updateChat': {
+        if (p.mode !== undefined) throw new Error('Deylan has one unified assistant; mode switching is no longer supported.');
+        const chat = this.store.chat(p.id); if (this.agent.runs.has(p.id)) throw new Error('Stop the task before changing chat settings.');
+        if (p.model !== undefined) validateModel(p.model);
+        if (p.effort !== undefined) validateEffort(this.store.data.settings, p.model ?? chat.model, p.effort);
+        if (p.model !== undefined) { validateModel(p.model); chat.model = p.model; chat.effort = this.store.data.settings.modelEfforts[p.model] || 'default'; if (p.model !== 'AUTO') chat.team = false; }
+        if (p.effort !== undefined) chat.effort = validateEffort(this.store.data.settings, chat.model, p.effort);
+        if (p.team !== undefined) { if (typeof p.team !== 'boolean') throw new Error('Invalid team mode.'); chat.team = p.team; }
+        if (p.title !== undefined) { if (typeof p.title !== 'string' || !p.title.trim() || p.title.length > 120) throw new Error('Invalid title.'); chat.title = p.title; }
+        this.store.save(); return publicChat(chat);
+      }
+      case 'removeChat': { if (this.agent.runs.has(p.id)) throw new Error('Stop the task before deleting the chat.'); this.store.chat(p.id); this.store.data.chats = this.store.data.chats.filter(c => c.id !== p.id); this.store.save(); return { removed: true }; }
+      case 'send': {
+        // Return promptly; errors and completion arrive as events.
+        if (this.agent.runs.has(p.chatId)) throw new Error('This chat is busy.');
+        this.agent.send(p.chatId, p.text, p.images || []).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
+      }
+      case 'stop': this.agent.stop(p.chatId); return { stopped: true };
+      case 'respondPermission': this.permissions.respond(p.id, p.choice); return { accepted: true };
+      case 'signInAccount': return this.subscriptions.startLogin(p.provider);
+      case 'cancelAccountSignIn': await this.subscriptions.cancelLogin(p.provider); return { cancelled: true };
+      case 'submitSignInCode': return this.subscriptions.submitCode(p.provider, p.code);
+      case 'openAccountSignIn': await this.subscriptions.reopenLogin(p.provider); return { opened: true };
+      case 'checkAccountConnection': {
+        const account = await this.subscriptions.refresh(p.provider);
+        if (account.connected) await this.activateSubscription(p.provider);
+        return { connected: account.connected };
+      }
+      case 'connectAccount': {
+        checkProvider(p.provider);
+        // Validate before replacing a working key. The temporary key stays in memory.
+        if (typeof p.key !== 'string' || p.key.length < 10 || p.key.length > 4096 || /[\r\n]/.test(p.key)) throw new Error('Enter a valid API key.');
+        if (!this.vault.available()) throw new Error('Secure operating-system credential storage is unavailable. No key was saved.');
+        const testVault = { get: () => p.key.trim(), redact: text => String(text).split(p.key.trim()).join('[API key removed]') };
+        const temporary = new Providers(testVault, { fetchFn: this.providers.fetch, origins: this.providers.origins });
+        const models = await temporary.models(p.provider);
+        this.vault.set(p.provider, p.key); this.store.data.settings.accountMethods[p.provider] = 'api'; this.store.data.settings.modelCatalog[p.provider] = models;
+        if (!models.some(m => m.id === this.store.data.settings.models[p.provider])) this.store.data.settings.models[p.provider] = models[0]?.id || '';
+        this.store.save(); return { connected: true, models };
+      }
+      case 'disconnectAccount': { checkProvider(p.provider); if (this.providers.usesSubscription(p.provider)) await this.subscriptions.logout(p.provider); else this.vault.remove(p.provider); this.store.data.settings.accountMethods[p.provider] = 'subscription'; this.store.save(); return { disconnected: true }; }
+      case 'refreshModels': {
+        checkProvider(p.provider); const models = await this.providers.models(p.provider); this.store.data.settings.modelCatalog[p.provider] = models; this.store.save(); return models;
+      }
+      case 'updateSettings': {
+        const settings = this.store.data.settings;
+        if (p.modelEfforts !== undefined) {
+          if (!p.modelEfforts || typeof p.modelEfforts !== 'object' || Array.isArray(p.modelEfforts) || Object.keys(p.modelEfforts).length > 200) throw new Error('Invalid model effort preferences.');
+          for (const [selection, effort] of Object.entries(p.modelEfforts)) { validateModel(selection); validateEffort(settings, selection, effort); }
+          Object.assign(settings.modelEfforts, p.modelEfforts);
+        }
+        if (p.models !== undefined) {
+          for (const provider of ['openai', 'anthropic']) if (p.models[provider] !== undefined) { if (typeof p.models[provider] !== 'string' || p.models[provider].length > 200) throw new Error('Invalid model ID.'); settings.models[provider] = p.models[provider]; }
+        }
+        if (p.autoFallback !== undefined) { checkProvider(p.autoFallback); settings.autoFallback = p.autoFallback; }
+        if (p.routing !== undefined) { if (!Array.isArray(p.routing) || p.routing.length > 30 || p.routing.some(r => typeof r.keywords !== 'string' || r.keywords.length > 500 || !['openai', 'anthropic'].includes(r.provider))) throw new Error('Invalid routing rules.'); settings.routing = p.routing.map(({ keywords, provider }) => ({ keywords, provider })); }
+        for (const [key, min, max] of [['maxSteps', 1, 50], ['maxOutputTokens', 512, 16000], ['contextChars', 10000, 120000], ['teamBudget', 0, 3], ['autoMaxCalls', 6, 120], ['autoMaxAgents', 1, 12], ['autoMaxRevisions', 0, 4], ['autoParallel', 1, 4]]) {
+          if (p[key] !== undefined) { if (!Number.isInteger(p[key]) || p[key] < min || p[key] > max) throw new Error(`${key} must be ${min}–${max}.`); settings[key] = p[key]; }
+        }
+        if (p.policies !== undefined) settings.policies = validatePolicies(p.policies);
+        if (p.semanticSearch !== undefined) { if (typeof p.semanticSearch !== 'boolean') throw new Error('Invalid semantic search setting.'); if (p.semanticSearch && !this.vault.status().openai) throw new Error('Semantic search needs an optional OpenAI API key; ChatGPT sign-in does not include embeddings.'); settings.semanticSearch = p.semanticSearch; }
+        if (p.embeddingModel !== undefined) { if (typeof p.embeddingModel !== 'string' || !p.embeddingModel.trim() || p.embeddingModel.length > 200) throw new Error('Invalid embedding model.'); settings.embeddingModel = p.embeddingModel; this.semantic.cache.clear(); }
+        this.store.save(); return settings;
+      }
+      case 'addMCP': return this.connections.add(p);
+      case 'discoverMCP': return this.connections.discover();
+      case 'importMCP': return this.connections.import(p.key);
+      case 'connectIntegration': return this.connections.connect(p.kind,{install:p.install===true,repair:p.repair===true,projectId:p.projectId});
+      case 'selectStudio': return this.connections.selectStudio(p.id);
+      case 'startMCP': return this.connections.start(p.id);
+      case 'stopMCP': await this.connections.stop(p.id); return {stopped:true};
+      case 'removeMCP': await this.connections.remove(p.id); return {removed:true};
+      case 'indexProject': {
+        const project = this.store.project(p.id); await this.permissions.request(project.id, 'read_project', { folder: project.folder, purpose: 'Build a local text search index' });
+        const result = await this.index.index(project); if (this.store.data.settings.semanticSearch) return { ...result, semantic: await this.semantic.build(project) }; return result;
+      }
+      default: throw new Error('This operation is not supported.');
+    }
+  }
+  async close() { this.closed = true; this.agent.close(); this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await this.connections.close(); await this.servers.close(); }
+}
+function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !/^(openai|anthropic):[^\s]+$/.test(model))) throw new Error('Invalid model selection.'); }
+function validatePolicies(policies) {
+  if (!policies || typeof policies !== 'object' || Array.isArray(policies)) throw new Error('Invalid permission settings.');
+  const output = {};
+  for (const [category, value] of Object.entries(policies)) {
+    if (!Object.hasOwn(CATEGORIES, category) || !['ask', 'allow', 'deny'].includes(value)) throw new Error('Invalid permission policy.');
+    if (ALWAYS_ASK.has(category) && value === 'allow') throw new Error(`${CATEGORIES[category]} always requires approval.`);
+    output[category] = value;
+  }
+  return output;
+}
