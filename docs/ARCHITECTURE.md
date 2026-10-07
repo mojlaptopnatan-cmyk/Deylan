@@ -8,7 +8,10 @@ Its React bundle loads directly from the executable's packaged resources.
 | `app/bootstrap.cjs` | Synchronous bundled startup entry, native startup failures, 30-second watchdog |
 | `app/main.mjs` (bundled to `app/main.cjs`) | Electron lifecycle, window, native folder/export dialogs, trusted-frame IPC allowlist |
 | `app/preload.cjs` | Minimal isolated renderer bridge; Node is disabled in the renderer |
-| `ui/App.jsx` | Projects, unified chat, models, permissions, settings, integrations |
+| `ui/App.jsx` | Workspace state and navigation; see [DESIGN.md](DESIGN.md) for the component layout |
+| `ui/theme/engine.js` | Adopts theme layers as constructable stylesheets, renderer self-check, Custom CSS preview |
+| `core/themes.mjs` | Theme storage, import, compile, download limits, startup recovery |
+| `core/theme-css.mjs`, `core/theme-compat.mjs` | CSS validation/parsing; BetterDiscord selector and variable translation |
 | `core/service.mjs` | Validated app operations; API keys stay in the main process |
 | `core/store.mjs` | Atomic local project/chat/settings JSON persistence |
 | `core/vault.mjs` | OS encryption and secret redaction; no plaintext fallback |
