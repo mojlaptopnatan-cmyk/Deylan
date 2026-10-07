@@ -16,9 +16,19 @@ export function routeModel(selection, text, settings, accounts) {
 }
 export class Agent {
   constructor({ store, providers, vault, tools, permissions, index, semantic, emit }) { Object.assign(this, { store, providers, vault, tools, permissions, index, semantic, emit }); this.runs = new Map(); this.runUsage = new Map(); this.actionQueue = new ActionQueue(); }
-  async send(chatId, text, images = []) {
+  /**
+   * Answers `text` in a chat. With `resume`, the chat already ends with the
+   * prompt (an edit or retry) and it is answered again; `model` overrides the
+   * chat's model for this one answer ("retry with another model").
+   */
+  async send(chatId, text, images = [], { resume = false, model: override = null } = {}) {
     const chat = this.store.chat(chatId);
     if (this.runs.has(chatId)) throw new Error('This chat already has a running task.');
+    if (resume) {
+      const prompt = chat.messages.at(-1);
+      if (prompt?.role !== 'user') throw new Error('There is no prompt to answer.');
+      text = prompt.text; images = prompt.images || [];
+    }
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new Error('Enter a message under 20,000 characters.');
     if (!Array.isArray(images) || images.length > 4 || images.some(i => typeof i.url !== 'string' || i.url.length > 12000000 || !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(i.url))) throw new Error('Attach up to four supported images.');
     const controller = new AbortController(); this.runs.set(chatId, controller);
@@ -29,8 +39,9 @@ export class Agent {
       const accounts = this.providers.accounts ? this.providers.accounts() : this.vault.status();
       // Dev Mode runs the Director and specialists; otherwise one assistant answers,
       // on the selected model or, with Auto, on a model picked for this prompt.
-      const team = Boolean(chat.team);
-      const auto = chat.model === 'AUTO';
+      const selection = override || chat.model;
+      const team = Boolean(chat.team) && !override;
+      const auto = selection === 'AUTO';
       const assessment = auto && !team ? assessPrompt(text, { images: images.length, turns: chat.messages.filter(m => m.role === 'user').length }) : null;
       const pick = exclude => {
         if (team) { const lead = rankModels(availableModels(settings, accounts), { difficulty: 5, skills: { reasoning: 3, coding: 1 }, vision: images.length > 0 })[0]; return lead && { ...lead, effort: chooseEffort(lead, 5), reason: 'Dev Mode director' }; }
@@ -38,12 +49,13 @@ export class Agent {
           const ranked = rankModels(availableModels(settings, accounts).filter(m => !exclude.has(m.selection)), { difficulty: assessment.difficulty, skills: assessment.skills, vision: images.length > 0, tools: Boolean(project) })[0];
           return ranked && { ...ranked, effort: chooseEffort(ranked, assessment.difficulty), reason: `Auto · ${assessment.label}` };
         }
-        const lock = modelLock(settings, chat.model); if (lock) throw new Error(`${chat.model.split(':').slice(1).join(':')}: ${lock}`);
-        return { ...routeModel(chat.model, text, settings, accounts), ...modelInfo(settings, chat.model), effort: validateEffort(settings, chat.model, chat.effort || settings.modelEfforts?.[chat.model] || 'default') };
+        const lock = modelLock(settings, selection); if (lock) throw new Error(`${selection.split(':').slice(1).join(':')}: ${lock}`);
+        const effort = override ? settings.modelEfforts?.[selection] || 'default' : chat.effort || settings.modelEfforts?.[selection] || 'default';
+        return { ...routeModel(selection, text, settings, accounts), ...modelInfo(settings, selection), effort: validateEffort(settings, selection, effort) };
       };
       let chosen = pick(new Set());
       if (!chosen) throw new Error(auto || team ? 'Sign in to an account and make sure at least one model is available before using Auto.' : 'Select an available model.');
-      chat.messages.push({ id: newId(), role: 'user', text: this.vault.redact(text), images, at: Date.now() });
+      if (!resume) chat.messages.push({ id: newId(), role: 'user', text: this.vault.redact(text), images, at: Date.now() });
       if (chat.title === 'New chat') chat.title = text.slice(0, 60);
       chat.updatedAt = Date.now(); this.store.save();
       this.emit({ type: 'run-start', chatId, ...chosen }); this.changed(chat);

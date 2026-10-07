@@ -12,6 +12,7 @@ import { Subscriptions } from './subscriptions.mjs';
 import { SemanticSearch } from './semantic.mjs';
 import { validateEffort, normalizeModel, listModels, modelLock } from './models.mjs';
 import { publicChat } from './orchestrator.mjs';
+import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { ThemeManager } from './themes.mjs';
 
 export class AppService extends EventEmitter {
@@ -128,6 +129,25 @@ export class AppService extends EventEmitter {
         if (this.agent.runs.has(p.chatId)) throw new Error('This chat is busy.');
         this.agent.send(p.chatId, p.text, p.images || []).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
       }
+      case 'retryMessage': case 'editMessage': {
+        // Keeps the earlier answer as a version of the prompt, then answers again.
+        const chat = this.store.chat(p.chatId); if (this.agent.runs.has(p.chatId)) throw new Error('This chat is busy.');
+        if (p.model !== undefined && p.model !== null) { validateModel(p.model); const lock = modelLock(this.store.data.settings, p.model); if (lock) throw new Error(lock); }
+        let text;
+        if (method === 'editMessage') { if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 20000) throw new Error('Enter a message under 20,000 characters.'); text = this.vault.redact(p.text); }
+        if (chat.team) throw new Error('Retry and edit are not available in Dev Mode chats.');
+        forkPrompt(chat, promptIndex(chat, p.messageId), { text, meta: p.model ? { requested: p.model } : {} });
+        chat.updatedAt = Date.now(); this.store.save(); this.agent.changed(chat);
+        this.agent.send(p.chatId, null, [], { resume: true, model: p.model || null }).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
+      }
+      case 'switchVersion': {
+        const chat = this.store.chat(p.chatId); if (this.agent.runs.has(p.chatId)) throw new Error('Stop the task before switching versions.');
+        switchVersion(chat, p.messageId, p.index); this.store.save(); return publicChat(chat);
+      }
+      case 'branchChat': {
+        const source = this.store.chat(p.chatId); const chat = branchChat(source, p.messageId);
+        const at = this.store.data.chats.indexOf(source); this.store.data.chats.splice(at, 0, chat); this.store.save(); return publicChat(chat);
+      }
       case 'stop': this.agent.stop(p.chatId); return { stopped: true };
       case 'respondPermission': this.permissions.respond(p.id, p.choice); return { accepted: true };
       case 'signInAccount': return this.subscriptions.startLogin(p.provider);
@@ -211,7 +231,7 @@ export class AppService extends EventEmitter {
   }
   async close() { this.closed = true; this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); }
 }
-function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !/^(openai|anthropic):[^\s]+$/.test(model))) throw new Error('Invalid model selection.'); }
+function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {
   if (!policies || typeof policies !== 'object' || Array.isArray(policies)) throw new Error('Invalid permission settings.');
   const output = {};

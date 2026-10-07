@@ -79,6 +79,20 @@
 .deylan-message:hover .message-actions, .message-actions:focus-within { display: flex; }
 .message-actions .deylan-icon-button { width: 30px; height: 28px; }
 
+/* Edit, versions */
+.deylan-edit-prompt { margin: 4px 0 2px; }
+.deylan-edit-prompt textarea { display: block; width: 100%; min-height: 44px; max-height: 400px; padding: 11px 16px; border: 0; border-radius: var(--radius-small); background: var(--channeltextarea-background, var(--background-base-lower)); color: var(--text-default); font: inherit; line-height: 1.375; resize: none; outline: none; }
+.deylan-edit-prompt small { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12px; }
+.deylan-edit-prompt .link { padding: 0; border: 0; background: none; color: var(--text-link); font: inherit; cursor: pointer; }
+.deylan-edit-prompt .link:hover { text-decoration: underline; }
+.deylan-edited { margin-left: 4px; color: var(--text-muted); font-size: 10px; }
+.deylan-versions { display: flex; align-items: center; gap: 2px; margin-top: 2px; color: var(--text-muted); font-size: 12px; }
+.deylan-versions .deylan-icon-button { width: 24px; height: 24px; }
+.deylan-versions .previous svg { transform: rotate(90deg); }
+.deylan-versions .deylan-icon-button:not(.previous) svg { transform: none; }
+.deylan-versions .count { min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
+.deylan-versions .model { margin-left: 6px; }
+
 /* Code */
 .deylan-code { margin: 6px 0; max-width: 90%; border-radius: var(--radius-small); border: 1px solid var(--background-base-lowest); background: var(--background-base-lower); overflow: hidden; }
 .deylan-code > header { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 4px 0 10px; background: var(--background-base-lowest); color: var(--text-muted); font-size: 12px; font-weight: 600; text-transform: lowercase; }

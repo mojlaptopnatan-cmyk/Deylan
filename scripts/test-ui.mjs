@@ -38,6 +38,7 @@ const provider = http.createServer(async (req, res) => {
     const text = latest?.content?.[0]?.text || '';
     output = [{ type: 'function_call', call_id: 'ui_call_' + nextCall, name: 'write_file', arguments: JSON.stringify({ path: text.includes('denied') ? 'denied.luau' : 'inventory.luau', content: 'return { equipped = true }' }) }];
   } else output = [{ type: 'message', content: [{ type: 'output_text', text: 'I can help you inspect your inventory system. This is a mocked provider reply for the interface test.' }] }];
+  if (req.url.includes('enerateContent')) { res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: output.filter(m => m.type === 'message').flatMap(m => m.content.map(c => ({ text: c.text }))) }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 42, candidatesTokenCount: 10 } })); return; }
   res.end(JSON.stringify(req.headers['x-api-key'] ? { content: output.filter(m => m.type === 'message').flatMap(m => m.content.map(c => ({ type: 'text', text: c.text }))), usage: { input_tokens: 42, output_tokens: 10 } } : { output, usage: { input_tokens: 42, output_tokens: 10 } }));
 });
 await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
@@ -154,6 +155,24 @@ try {
   await page.getByLabel('Message', { exact: true }).fill('Create inventory file'); await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await page.getByRole('heading', { name: 'Create or edit project files' }).waitFor(); await page.getByRole('button', { name: 'Allow once', exact: true }).click();
   await page.getByText('Saved inventory.luau after approval. Studio testing has not run.', { exact: true }).waitFor(); assert.equal(await fs.readFile(path.join(folder, 'inventory.luau'), 'utf8'), 'return { equipped = true }');
+  // Retry keeps both answers as versions; edit resends; branch opens a copy.
+  await page.getByRole('button', { name: /^New chat/ }).click();
+  await page.getByLabel('Message', { exact: true }).fill('Tell me about inventories'); await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  const reply = page.locator('.deylan-message.assistant').last(); await reply.getByText(/This is a mocked provider reply/).waitFor();
+  await page.getByRole('button', { name: 'Send message', exact: true }).waitFor();
+  await reply.hover(); await reply.getByRole('button', { name: 'Retry', exact: true }).click();
+  await page.getByRole('group', { name: 'Versions of this prompt' }).getByText('2 / 2', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Send message', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Previous version', exact: true }).click();
+  await page.getByRole('group', { name: 'Versions of this prompt' }).getByText('1 / 2', { exact: true }).waitFor();
+  const prompt = page.locator('.deylan-message.user').last(); await prompt.hover(); await prompt.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('Edit message', { exact: true }).fill('Tell me about saving inventories'); await page.getByLabel('Edit message', { exact: true }).press('Enter');
+  await page.getByRole('group', { name: 'Versions of this prompt' }).getByText('3 / 3', { exact: true }).waitFor();
+  await page.getByText('(edited)', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Send message', exact: true }).waitFor();
+  const before = service.store.data.chats.length;
+  await reply.hover(); await reply.getByRole('button', { name: 'More message actions', exact: true }).click(); await page.getByRole('menuitem', { name: 'Branch from here' }).click();
+  await page.getByText('Branched into a new chat').first().waitFor(); assert.equal(service.store.data.chats.length, before + 1);
+  await page.getByRole('status').filter({ hasText: 'Branched into a new chat' }).getByLabel('Dismiss notification').click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Permissions', exact: true }).click();
   assert.equal(await page.getByLabel('Run a command', { exact: true }).locator('option').count(), 2);
   await page.getByRole('button',{name:'Connections',exact:true}).click();
@@ -181,7 +200,7 @@ try {
   assert.equal(await page.locator('.brand .deylan-mark').count(),1);
   await page.locator('.conversation').evaluate(el => el.scrollTop = el.scrollHeight);
   await page.screenshot({ path: path.resolve('../Deylan-UI-Preview.png'), animations: 'disabled', timeout: 10000 }).catch(() => console.log('Optional UI screenshot unavailable.'));
-  await page.reload(); await page.getByRole('button', { name: 'Fighters RNG', exact: true }).click(); await page.getByText('Saved inventory.luau after approval. Studio testing has not run.', { exact: true }).last().waitFor();
+  await page.reload(); await page.getByRole('button', { name: 'Fighters RNG', exact: true }).click(); await page.getByRole('button', { name: /^Explain the inventory system/ }).first().click(); await page.getByText('Saved inventory.luau after approval. Studio testing has not run.', { exact: true }).last().waitFor();
   await page.getByRole('button',{name:'AI model',exact:true}).click();
   await page.screenshot({path:path.resolve('../Deylan-Model-Menu.png'),animations:'disabled'});
   await page.keyboard.press('Escape');
@@ -222,5 +241,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

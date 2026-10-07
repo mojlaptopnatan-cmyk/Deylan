@@ -1,9 +1,11 @@
+import { withoutVersions, versionSummary } from './history.mjs';
 import { newId } from './store.mjs';
 import { availableModels, chooseEffort, rankModels } from './models.mjs';
 
 const plain = (value, limit = 8000) => String(value || '').slice(0, limit);
 export function publicChat(chat) {
   const copy = { ...chat };
+  if (chat.messages?.some(m => m.versions)) copy.messages = chat.messages.map(m => m.versions ? { ...withoutVersions([m])[0], versions: versionSummary(m) } : m);
   if (chat.orchestration) copy.orchestration = { ...chat.orchestration, agents: chat.orchestration.agents.map(({ messages, execution, ...node }) => node) };
   return copy;
 }
