@@ -15,6 +15,9 @@ import { validateEffort, normalizeModel, listModels, modelLock } from './models.
 import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
+import { transcribe, voiceProvider } from './voice.mjs';
+import { recordUsage } from './usage.mjs';
+import { usageTokens } from './streaming.mjs';
 import { ThemeManager } from './themes.mjs';
 
 export class AppService extends EventEmitter {
@@ -71,6 +74,11 @@ export class AppService extends EventEmitter {
     const p = params;
     switch (method) {
       case 'state': return this.state();
+      case 'transcribe': {
+        const result = await transcribe({ vault: this.vault, providers: this.providers, settings: this.store.data.settings, audio: p.audio, mimeType: p.mimeType });
+        const used = usageTokens(result.usage); if (used) { recordUsage(this.store.data, { provider: result.provider, model: result.model, ...used }); this.store.save(); }
+        return { text: this.vault.redact(result.text), provider: result.provider };
+      }
       case 'resetUsage': this.store.data.usage = { days: {}, chats: {} }; this.store.save(); return { reset: true };
       case 'setAutoApprove': return this.permissions.setAutoApprove(p.enabled);
       case 'createProject': return this.store.addProject(p.name, p.folder);

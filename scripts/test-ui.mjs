@@ -49,7 +49,7 @@ const service = new AppService({ subscriptionsOptions: subscriptionFixtures, dir
 await service.start();
 const runtime = path.dirname(process.env.MYAI_BROWSER_EXE || '');
 const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { executablePath: process.env.MYAI_BROWSER_EXE } : {}), headless: true,
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   env: { ...process.env, ...(process.env.MYAI_BROWSER_EXE ? { LD_LIBRARY_PATH: runtime, FONTCONFIG_PATH: path.join(runtime, 'fonts') } : {}) } });
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
 const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -173,6 +173,12 @@ try {
   await reply.hover(); await reply.getByRole('button', { name: 'More message actions', exact: true }).click(); await page.getByRole('menuitem', { name: 'Branch from here' }).click();
   await page.getByText('Branched into a new chat').first().waitFor(); assert.equal(service.store.data.chats.length, before + 1);
   await page.getByRole('status').filter({ hasText: 'Branched into a new chat' }).getByLabel('Dismiss notification').click();
+  // Voice input records from the microphone and adds the transcript to the draft.
+  await page.getByRole('button', { name: 'Voice input', exact: true }).click();
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).waitFor(); await page.waitForTimeout(1300);
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
+  await page.waitForFunction(() => /mocked provider reply/.test(document.querySelector('textarea[aria-label="Message"]')?.value || ''));
+  await page.getByLabel('Message', { exact: true }).fill('');
   // Ctrl F searches every chat and jumps to the message.
   await page.keyboard.press('Control+f'); await page.keyboard.type('denied file');
   const results = page.getByRole('listbox', { name: 'Search results' }); await results.getByRole('option').first().waitFor();
@@ -251,5 +257,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; search across chats; usage view; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; search across chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

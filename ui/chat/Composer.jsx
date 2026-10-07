@@ -10,6 +10,7 @@ import { useApp } from '../AppContext.js';
 import { api, cleanError, anySignedIn } from '../lib/api.js';
 import { dc } from '../theme/discord.js';
 import { useLive, formatTokens } from '../lib/live.js';
+import { VoiceButton } from './VoiceButton.jsx';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
@@ -85,6 +86,7 @@ export function Composer() {
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape' && running) safely(action('stop', { chatId: chat.id })); }}/>
           </div>
           <div className={dc('textAreaButtons') + ' composer-buttons'}>
+            <VoiceButton state={state} disabled={busy} toast={toast} openSettings={openSettings} onText={text => { setDraft(current => current.trim() ? `${current.replace(/\s+$/, '')} ${text}` : text); composer.current?.focus(); }}/>
             {running ? <Tooltip text="Stop" detail="Esc"><button type="button" className="send-button stop" aria-label="Stop task" onClick={() => safely(action('stop', { chatId: chat.id }))}><Icon name="stop" size={16}/></button></Tooltip>
               : <Tooltip text="Send" detail="Enter"><button type="button" className="send-button" aria-label="Send message" disabled={!draft.trim() || busy} onClick={send}><Icon name="send" size={18}/></button></Tooltip>}
           </div>

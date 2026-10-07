@@ -31,7 +31,10 @@ try {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => { if (url !== uiURL) event.preventDefault(); });
   window.webContents.on('will-attach-webview', event => event.preventDefault());
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  // Only the microphone, only for Deylan's own page (voice input); every other permission is refused.
+  const microphoneOnly = (contents, permission, mediaTypes, url) => contents === window?.webContents && permission === 'media' && Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every(type => type === 'audio') && String(url || '').split('#')[0] === uiURL;
+  window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details = {}) => callback(microphoneOnly(contents, permission, details.mediaTypes, details.requestingUrl)));
+  window.webContents.session.setPermissionCheckHandler((contents, permission, _origin, details = {}) => microphoneOnly(contents, permission, details.mediaType ? [details.mediaType] : [], details.requestingUrl));
   window.webContents.on('render-process-gone', (_event, details) => {
     startupLog(`Renderer stopped: ${details.reason}`);
     dialog.showErrorBox('Deylan window stopped', `The app window stopped (${details.reason}). Close and reopen Deylan.`);
