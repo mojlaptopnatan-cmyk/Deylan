@@ -164,3 +164,8 @@
 .deylan-theme-options .option-number input[type="range"] { width: 140px; }
 .deylan-theme-options .option-number output { min-width: 56px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .deylan-theme-options .option-image small { color: var(--text-muted); font-size: 12px; }
+
+/* Updates */
+.update-progress { height: 6px; margin: 0 0 10px; border-radius: 3px; background: var(--background-modifier-accent, rgba(255,255,255,.08)); overflow: hidden; }
+.update-progress span { display: block; height: 100%; background: var(--brand-experiment, var(--brand-500)); transition: width .2s; }
+.update-notes { max-height: 240px; overflow: auto; margin: 8px 0 0; padding: 10px; border-radius: 4px; background: var(--background-base-lowest, var(--background-tertiary)); color: var(--text-default); font-size: 13px; white-space: pre-wrap; }

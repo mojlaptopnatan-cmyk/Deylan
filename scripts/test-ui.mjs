@@ -65,7 +65,7 @@ const errors = []; page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|violates.*policy/i.test(m.text())) errors.push(m.text()); });
 await page.exposeFunction('nativeCall', async (method, params) => {
   if (method === 'chooseFolder') return folder;
-  if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome', 'openLink', 'openURL'].includes(method)) return { ok: true };
+  if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome', 'openLink', 'openURL', 'installUpdate'].includes(method)) return { ok: true };
 
   return service.rpc(method, params);
 });

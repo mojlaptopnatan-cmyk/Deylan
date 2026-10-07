@@ -5,6 +5,9 @@ import { pathToFileURL } from 'node:url';
 import { AppService } from '../core/service.mjs';
 import { Desktop } from './desktop.mjs';
 import { RunNotifier } from '../core/notify.mjs';
+import { swapScript } from '../core/updater.mjs';
+import { spawn } from 'node:child_process';
+import packageInfo from '../package.json' with { type: 'json' };
 
 const root = app.getAppPath();
 const applicationId = 'local.myai.desktop.v2';
@@ -41,7 +44,9 @@ try {
     app.quit();
   });
   await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{background:#1e1f22;color:#eee;font:18px system-ui;padding:64px}p{color:#aaa}</style><h1>Deylan</h1><p>Starting your workspace…</p>'));
-  service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) } });
+  service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) },
+    // Packaged builds update from GitHub Releases; the portable EXE can replace itself.
+    updates: app.isPackaged && packageInfo.deylan?.updates ? { repository: packageInfo.deylan.updates, current: app.getVersion(), auto: true, portable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE) && process.platform === 'win32' } : null });
   await service.start();
   startupLog('Workspace started');
   // Long tasks and approvals notify Windows while Deylan is in the background; clicking opens the chat.
@@ -71,6 +76,16 @@ try {
       if (method === 'openLink') { const links = { 'gemini-key': 'https://aistudio.google.com/apikey' }; if (!links[params.link]) throw new Error('Unknown link.'); await shell.openExternal(links[params.link]); return { opened: true }; }
       // Links in messages open in the user's browser; only web addresses are allowed.
       if (method === 'openURL') { let url; try { url = new URL(String(params.url)); } catch { throw new Error('Invalid link.'); } if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Only web links can be opened.'); await shell.openExternal(url.href); return { opened: true }; }
+      // Restart into a downloaded, verified update: a helper waits for Deylan to exit, swaps the EXE and starts it.
+      if (method === 'installUpdate') {
+        const file = service.update.file; const target = process.env.PORTABLE_EXECUTABLE_FILE;
+        if (!file || service.update.status !== 'ready') throw new Error('Download the update first.');
+        if (process.platform !== 'win32' || !target) { shell.showItemInFolder(file); return { installed: false, shown: true }; }
+        const script = path.join(path.dirname(file), 'apply-update.ps1');
+        await fs.writeFile(script, swapScript({ pid: process.pid, source: file, target }), 'utf8');
+        spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+        setTimeout(() => app.quit(), 200); return { installed: true };
+      }
       if (method === 'copyText') { if (typeof params.text !== 'string' || params.text.length > 2000000) throw new Error('Invalid clipboard text.'); clipboard.writeText(params.text); return { copied: true }; }
       return await service.rpc(method, params);
     } catch (error) { throw new Error(service.vault.redact(error.message)); }

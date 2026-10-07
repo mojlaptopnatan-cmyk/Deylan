@@ -20,10 +20,12 @@ import { recordUsage } from './usage.mjs';
 import { usageTokens } from './streaming.mjs';
 import { ThemeManager } from './themes.mjs';
 import { ThemeStore } from './theme-store.mjs';
+import { checkForUpdate, downloadUpdate } from './updater.mjs';
+import path from 'node:path';
 
 export class AppService extends EventEmitter {
-  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions }) {
-    super(); this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
+  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, updates = null }) {
+    super(); this.updates = updates && { fetchFn: fetch, ...updates, directory: path.join(directory, 'updates') }; this.update = { status: 'idle', current: updates?.current || null }; this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
     this.store = new Store(directory); this.vault = new Vault(directory, crypto);
     let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
     for (const provider of PROVIDERS) this.store.data.settings.modelCatalog[provider] = (this.store.data.settings.modelCatalog[provider] || []).map(m => m.capabilities ? m : normalizeModel(provider, m, this.store.data.settings.accountMethods[provider] === 'subscription' ? 'subscription' : 'api'));
@@ -54,6 +56,35 @@ export class AppService extends EventEmitter {
   async start() {
     await this.themes.start();
     this.restoreTask = this.subscriptions.restore().catch(() => {});
+    // Look for a new release shortly after start and every six hours; a failed check stays quiet.
+    if (this.updates?.auto) {
+      const check = () => { if (this.store.data.settings.autoUpdateCheck !== false) this.checkUpdate().catch(() => {}); };
+      this.updateTimers = [setTimeout(check, this.updates.firstCheckDelay ?? 20000), setInterval(check, 6 * 3600 * 1000)];
+      for (const timer of this.updateTimers) timer.unref?.();
+    }
+  }
+  updateToken() { try { return this.vault.getConnection('updater').headers?.Authorization || null; } catch { return null; } }
+  publicUpdate() { const { asset, checksum, file, ...rest } = this.update; return { ...rest, downloaded: Boolean(file), configured: Boolean(this.updates), repository: this.updates?.repository || null, hasToken: Boolean(this.updateToken()), portable: Boolean(this.updates?.portable) }; }
+  setUpdate(patch) { this.update = { ...this.update, ...patch }; this.emitEvent({ type: 'update-status', update: this.publicUpdate() }); return this.publicUpdate(); }
+  async checkUpdate() {
+    if (!this.updates) throw new Error('Updates are available in the installed app.');
+    if (['checking', 'downloading'].includes(this.update.status)) return this.publicUpdate();
+    this.setUpdate({ status: 'checking', error: null });
+    try {
+      const found = await checkForUpdate({ fetchFn: this.updates.fetchFn, repository: this.updates.repository, current: this.updates.current, token: this.updateToken() });
+      if (this.update.file && this.update.version === found.version) return this.setUpdate({ status: 'ready' });
+      return this.setUpdate({ ...found, status: found.available ? 'available' : 'current', checkedAt: Date.now(), file: null });
+    } catch (error) { this.setUpdate({ status: 'error', error: error.message }); throw error; }
+  }
+  async downloadUpdate() {
+    if (this.update.status === 'ready') return this.publicUpdate();
+    if (this.update.status !== 'available') throw new Error('Check for updates first.');
+    this.setUpdate({ status: 'downloading', progress: 0, error: null }); let last = 0;
+    try {
+      const { file } = await downloadUpdate({ fetchFn: this.updates.fetchFn, update: this.update, token: this.updateToken(), directory: this.updates.directory,
+        progress: p => { if (p !== null && (p - last >= 0.02 || p === 1)) { last = p; this.setUpdate({ progress: p }); } } });
+      return this.setUpdate({ status: 'ready', file, progress: 1 });
+    } catch (error) { this.setUpdate({ status: 'available', error: error.message }); throw error; }
   }
 
   async activateSubscription(provider) {
@@ -65,7 +96,7 @@ export class AppService extends EventEmitter {
     } finally { this.emitEvent({ type: 'accounts-updated' }); }
   }
   state() {
-    return { ...structuredClone(this.store.data), chats: this.store.data.chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(),
+    return { ...structuredClone(this.store.data), chats: this.store.data.chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(), update: this.publicUpdate(),
       connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
       autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState(),
       modelLocks: Object.fromEntries(listModels(this.store.data.settings, this.providers.accounts()).filter(m => m.locked).map(m => [m.selection, m.locked])) };
@@ -75,6 +106,14 @@ export class AppService extends EventEmitter {
     const p = params;
     switch (method) {
       case 'state': return this.state();
+      case 'updateStatus': return this.publicUpdate();
+      case 'checkForUpdate': return this.checkUpdate();
+      case 'downloadUpdate': return this.downloadUpdate();
+      case 'setUpdateToken': {
+        if (p.token === null || p.token === '') { this.vault.removeConnection('updater'); return this.setUpdate({}); }
+        if (typeof p.token !== 'string' || !/^(gh[pousr]_[A-Za-z0-9_]{20,255}|github_pat_[A-Za-z0-9_]{20,255})$/.test(p.token.trim())) throw new Error('Paste a GitHub token (it starts with github_pat_ or ghp_).');
+        this.vault.setConnection('updater', { headers: { Authorization: p.token.trim() } }); return this.setUpdate({});
+      }
       case 'transcribe': {
         const result = await transcribe({ vault: this.vault, providers: this.providers, settings: this.store.data.settings, audio: p.audio, mimeType: p.mimeType });
         const used = usageTokens(result.usage); if (used) { recordUsage(this.store.data, { provider: result.provider, model: result.model, ...used }); this.store.save(); }
@@ -233,6 +272,7 @@ export class AppService extends EventEmitter {
         if (p.ollamaAuto !== undefined) { if (typeof p.ollamaAuto !== 'boolean') throw new Error('Invalid local model setting.'); settings.ollama = { ...settings.ollama, auto: p.ollamaAuto }; }
         if (p.autoJudge !== undefined) { if (typeof p.autoJudge !== 'boolean') throw new Error('Invalid Auto setting.'); settings.autoJudge = p.autoJudge; }
         if (p.resetAutoLearning === true) settings.autoLearning = {};
+        if (p.autoUpdateCheck !== undefined) { if (typeof p.autoUpdateCheck !== 'boolean') throw new Error('Invalid update setting.'); settings.autoUpdateCheck = p.autoUpdateCheck; }
         if (p.notifications !== undefined) { if (typeof p.notifications !== 'boolean') throw new Error('Invalid notification setting.'); settings.notifications = p.notifications; }
         if (p.embeddingModel !== undefined) { if (typeof p.embeddingModel !== 'string' || !p.embeddingModel.trim() || p.embeddingModel.length > 200) throw new Error('Invalid embedding model.'); settings.embeddingModel = p.embeddingModel; this.semantic.cache.clear(); }
         this.store.save(); return settings;
@@ -268,7 +308,7 @@ export class AppService extends EventEmitter {
       default: throw new Error('This operation is not supported.');
     }
   }
-  async close() { this.closed = true; this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); }
+  async close() { this.closed = true; for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

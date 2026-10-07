@@ -17,6 +17,9 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
+    # Writing is needed only to publish a release from main.
+    permissions:
+      contents: write
     timeout-minutes: 30
     env:
       ELECTRON_BUILDER_COMPRESSION_LEVEL: '5'
@@ -57,3 +60,15 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+      - name: Publish a release for a new version
+        # Each version in package.json is released once, from main; Deylan's updater reads the latest release.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "v$version"
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag already exists."; exit 0 }
+          gh release create $tag artifacts/Deylan.exe artifacts/Deylan.exe.sha256 --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Deylan $version" --generate-notes
