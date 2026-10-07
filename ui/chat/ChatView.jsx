@@ -7,6 +7,7 @@ import { Tooltip } from '../components/Tooltip.jsx';
 import { useApp } from '../AppContext.js';
 import { MessageList, StreamingReply } from './Messages.jsx';
 import { Composer } from './Composer.jsx';
+import { SearchBox } from './SearchBox.jsx';
 import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence } from '../lib/format.js';
 import { dc } from '../theme/discord.js';
@@ -75,10 +76,26 @@ function AgentList({ chat, forced }) {
 function readPanelPreference() { try { return localStorage.getItem('deylan.agentList') !== 'hidden'; } catch { return true; } }
 
 export function ChatView() {
-  const { state, chat, project, running, openSettings, navigate } = useApp();
+  const { state, chat, project, running, openSettings, navigate, nav } = useApp();
+  const search = useRef();
   const [showAgents, setShowAgents] = useState(readPanelPreference); const [forced, setForced] = useState(false);
   const bottom = useRef();
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [chat?.messages.length, running, chat?.id]);
+  useEffect(() => { if (!nav.focusMessage) bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [chat?.messages.length, running, chat?.id]);
+  // A search result: scroll to its message and flash it.
+  useEffect(() => {
+    if (!nav.focusMessage) return;
+    const timer = setTimeout(() => {
+      const item = document.querySelector(`[data-message-id="${CSS.escape(nav.focusMessage)}"]`);
+      if (item) { item.scrollIntoView({ block: 'center' }); item.classList.remove('deylan-flash'); void item.offsetWidth; item.classList.add('deylan-flash'); }
+      navigate({ focusMessage: null });
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [nav.focusMessage, chat?.id]);
+  // Ctrl F searches every chat, like Discord's search.
+  useEffect(() => {
+    const handler = event => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'f') { event.preventDefault(); search.current?.focus(); search.current?.select(); } };
+    window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler);
+  }, []);
   const toggleAgents = () => {
     const narrow = window.innerWidth <= 1180;
     if (narrow) { setForced(f => !f); return; }
@@ -100,6 +117,7 @@ export function ChatView() {
           <span className="toolbar-divider" aria-hidden="true"/>
           <IconButton icon="users" label={showAgents || forced ? 'Hide agent list' : 'Show agent list'} side="bottom" aria-pressed={showAgents || forced} onClick={toggleAgents}/>
           {project && <IconButton icon="settings" label="Project settings" side="bottom" onClick={() => openSettings('Projects')}/>}
+          <SearchBox ref={search}/>
         </div>
       </div>
     </header>

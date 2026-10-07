@@ -201,3 +201,24 @@
 .token-meter .total { color: var(--header-secondary); font-weight: 600; }
 .deylan-message.streaming .deylan-markup > :last-child::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; background: var(--brand-experiment); animation: deylan-caret 1s steps(2) infinite; }
 @keyframes deylan-caret { 50% { opacity: 0; } }
+
+/* Search (header, Ctrl F) */
+.deylan-search { position: relative; display: flex; align-items: center; width: 160px; height: 24px; margin-left: 8px; border-radius: var(--radius-small); background: var(--background-base-lowest, var(--background-tertiary)); transition: width .2s ease; }
+.deylan-search:focus-within, .deylan-search.has-query { width: 240px; }
+.deylan-search input { flex: 1; min-width: 0; height: 100%; padding: 0 26px 0 8px; border: 0; background: transparent; color: var(--text-default); font: inherit; font-size: 14px; outline: none; }
+.deylan-search input::-webkit-search-cancel-button { display: none; }
+.deylan-search input::placeholder { color: var(--text-muted); }
+.deylan-search .glass, .deylan-search .clear { position: absolute; right: 5px; color: var(--interactive-normal, var(--text-muted)); }
+.deylan-search .clear { display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.deylan-search-results { position: fixed; z-index: 1002; display: flex; flex-direction: column; max-height: min(520px, calc(100vh - 80px)); border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-floating, 0 8px 16px rgba(0,0,0,.24)); overflow: hidden; }
+.deylan-search-results > header { padding: 10px 14px; color: var(--header-secondary); font-size: 12px; font-weight: 600; text-transform: uppercase; border-bottom: 1px solid var(--border-subtle); }
+.deylan-search-results .list { overflow-y: auto; padding: 6px; }
+.deylan-search-results .result { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-small, 4px); background: none; color: var(--text-default); text-align: left; font: inherit; cursor: pointer; }
+.deylan-search-results .result.active { background: var(--background-modifier-hover); }
+.deylan-search-results .where { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--text-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deylan-search-results .where time { margin-left: auto; padding-left: 8px; }
+.deylan-search-results .who { color: var(--header-primary); font-size: 13px; font-weight: 600; }
+.deylan-search-results .text { color: var(--text-normal, var(--text-default)); font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.deylan-search-results mark { padding: 0 1px; border-radius: 2px; background: var(--status-warning-background, rgba(250, 168, 26, .3)); color: inherit; }
+@keyframes deylan-flash { from { background: var(--background-mentioned, rgba(250, 168, 26, .12)); } to { background: transparent; } }
+.deylan-flash > .deylan-message { animation: deylan-flash 1.6s ease-out; }

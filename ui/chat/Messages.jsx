@@ -79,7 +79,7 @@ function ChatMessage({ message: m, start, copy, chat, running }) {
     m.tokens && { label: `${m.tokens.input.toLocaleString()} in · ${m.tokens.output.toLocaleString()} out tokens`, icon: 'bolt', disabled: true },
   ].filter(Boolean);
   const context = useContextMenu(items, 'Message');
-  return <li className={dc('messageListItem') + ' deylan-message-item'}>
+  return <li className={dc('messageListItem') + ' deylan-message-item'} data-message-id={m.id}>
     <div ref={article} role="article" className={dc('message', start && 'groupStart') + ' deylan-message ' + m.role + (start ? ' group-start' : '') + (editing ? ' editing' : '')} data-deylan-message-role={m.role} onContextMenu={context.onContextMenu}>
       <div className={dc('messageContents') + ' message-contents'}>
         <div className="gutter">{start ? <Avatar kind={user ? 'user' : 'deylan'} name={name} size={0} icon={user && m.toolCapture ? 'image' : undefined} className={dc('messageAvatar')}/> : <time dateTime={new Date(m.at || 0).toISOString()}>{shortTime(m.at)}</time>}</div>
