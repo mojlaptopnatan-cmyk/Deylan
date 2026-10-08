@@ -44,7 +44,7 @@ import { ThemeStore } from './theme-store.mjs';
 import { checkForUpdate, downloadUpdate } from './updater.mjs';
 import path from 'node:path';
 
-const SYNCED = new Set(['addMember', 'updateMember', 'removeMember', 'addTeam', 'saveSkill', 'removeSkill', 'saveCommand', 'removeCommand', 'importPack']);
+const SYNCED = new Set(['addMember', 'updateMember', 'removeMember', 'addTeam', 'saveAgent', 'removeAgent', 'addAgentToProject', 'saveMemberAsAgent', 'agentFromPreset', 'addTeamToLibrary', 'saveSkill', 'removeSkill', 'saveCommand', 'removeCommand', 'importPack']);
 export class AppService extends EventEmitter {
   constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, schedulerOptions = {}, proOptions = {}, assetOptions = {}, studioSyncOptions = null, updates = null }) {
     super(); this.updates = updates && { fetchFn: fetch, ...updates, directory: path.join(directory, 'updates') }; this.update = { status: 'idle', current: updates?.current || null }; this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
@@ -193,7 +193,12 @@ export class AppService extends EventEmitter {
       }
       case 'resetUsage': this.store.data.usage = { days: {}, chats: {} }; this.store.save(); return { reset: true };
       case 'setAutoApprove': return this.permissions.setAutoApprove(p.enabled);
-      case 'createProject': return this.store.addProject(p.name, p.folder);
+      case 'createProject': {
+        const project = this.store.addProject(p.name, p.folder);
+        // Agents marked "join every new project" start on its team.
+        for (const agent of (this.store.data.settings.agents || []).filter(a => a.autoJoin)) { try { await this.rpc('addAgentToProject', { agentId: agent.id, projectId: project.id }); } catch { /* Free limits or a name clash: skip that agent. */ } }
+        return project;
+      }
       case 'updateProject': {
         const project = this.store.project(p.id);
         if (p.defaultModel !== undefined) validateModel(p.defaultModel);

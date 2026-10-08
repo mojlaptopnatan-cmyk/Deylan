@@ -6,6 +6,7 @@ import { PRESETS, TEAM_TEMPLATES } from './library/presets.mjs';
 import { FREE } from './pro.mjs';
 import { recordDeleted } from './sync.mjs';
 import { buildPack, readPack, importPack } from './packs.mjs';
+import { AGENT_LIMIT, cleanAgent, memberFromAgent, syncLinked, usesOf } from './agent-library.mjs';
 
 const UNHANDLED = undefined;
 
@@ -18,6 +19,7 @@ export function teamState(service) {
     skillLibrary: service.tools.skills().map(({ instructions, templates, ...s }) => ({ ...s, templates: (templates || []).map(t => t.name), instructions: s.locked ? '' : instructions })),
     freeLimits: FREE,
     activeMembers: [...(service.agent.activeMembers?.values() || [])],
+    agents: (service.store.data.settings.agents || []).map(a => ({ ...a, uses: usesOf(service.store.data.projects, a.id) })),
   };
 }
 
@@ -45,6 +47,8 @@ export async function teamRPC(service, method, p) {
     case 'updateMember': {
       const target = project(service, p.projectId); const members = target.members || [];
       const existing = members.find(m => m.id === p.id); if (!existing) throw new Error('That member is no longer on the team.');
+      const linked = existing.agentId && (service.store.data.settings.agents || []).find(a => a.id === existing.agentId);
+      if (linked && p.scope !== 'project') { await teamRPC(service, 'saveAgent', { agent: { ...linked, ...p.member, id: linked.id } }); return existing; }
       const next = cleanMember({ ...existing, ...p.member, id: existing.id, createdAt: existing.createdAt }, { others: members.filter(m => m !== existing), skills: service.tools.skills() });
       Object.assign(existing, next); changed(service, target); return existing;
     }
@@ -69,6 +73,57 @@ export async function teamRPC(service, method, p) {
       const members = canAdd(service, target, missing.length); const skills = service.tools.skills();
       const added = missing.map(id => { const m = memberFromPreset(id, members, skills); members.push(m); return m; });
       changed(service, target); return { added };
+    }
+    // ---- the agent library ----
+    case 'saveAgent': {
+      const settings = service.store.data.settings; const agents = settings.agents ||= []; const skills = service.tools.skills();
+      const existing = p.agent?.id ? agents.find(a => a.id === p.agent.id) : null;
+      if (!existing && agents.length >= AGENT_LIMIT) throw new Error(`The library holds up to ${AGENT_LIMIT} agents.`);
+      const agent = cleanAgent({ ...existing, ...p.agent, id: existing?.id, createdAt: existing?.createdAt }, { others: agents.filter(a => a !== existing), skills });
+      if (existing) Object.assign(existing, agent); else agents.push(agent);
+      const updated = syncLinked(service.store.data.projects, agent, skills);
+      service.store.save(); service.emitEvent({ type: 'members-updated' });
+      return { agent: existing || agent, updatedMembers: updated };
+    }
+    case 'removeAgent': {
+      const settings = service.store.data.settings; const agents = settings.agents || [];
+      const agent = agents.find(a => a.id === p.id); if (!agent) throw new Error('That agent is no longer in your library.');
+      settings.agents = agents.filter(a => a !== agent);
+      // Projects keep their member (now on its own) unless asked to remove it everywhere.
+      for (const project of service.store.data.projects) for (const member of [...(project.members || [])]) {
+        if (member.agentId !== agent.id) continue;
+        if (p.fromProjects === true) await teamRPC(service, 'removeMember', { projectId: project.id, id: member.id }); else member.agentId = null;
+      }
+      service.store.save(); service.emitEvent({ type: 'members-updated' }); return { removed: true };
+    }
+    case 'addAgentToProject': {
+      const agent = (service.store.data.settings.agents || []).find(a => a.id === p.agentId); if (!agent) throw new Error('That agent is no longer in your library.');
+      const target = project(service, p.projectId);
+      if ((target.members || []).some(m => m.agentId === agent.id) && p.again !== true) throw new Error(`${agent.name} is already on ${target.name}.`);
+      const members = canAdd(service, target); const member = memberFromAgent(agent, members, service.tools.skills());
+      members.push(member); changed(service, target); return member;
+    }
+    case 'saveMemberAsAgent': {
+      // A project's member goes into the library and stays linked to it.
+      const target = project(service, p.projectId); const member = (target.members || []).find(m => m.id === p.memberId);
+      if (!member) throw new Error('That member is no longer on the team.');
+      if (member.agentId && (service.store.data.settings.agents || []).some(a => a.id === member.agentId)) throw new Error(`${member.name} is already in your library.`);
+      const { agent } = await teamRPC(service, 'saveAgent', { agent: { ...member, id: undefined, agentId: null } });
+      member.agentId = agent.id; changed(service, target); return agent;
+    }
+    case 'agentFromPreset': {
+      const preset = PRESETS.find(x => x.id === p.presetId); if (!preset) throw new Error('Unknown preset.');
+      if (!preset.free) service.license.require('presets');
+      const agents = service.store.data.settings.agents || []; const skills = service.tools.skills();
+      let name = preset.name; for (let i = 2; agents.some(a => a.name.toLowerCase() === name.toLowerCase()); i++) name = `${preset.name} ${i}`;
+      return (await teamRPC(service, 'saveAgent', { agent: { ...preset, id: undefined, name, presetId: preset.id, skills: preset.skills.filter(id => skills.some(s => s.id === id && !s.locked)) } })).agent;
+    }
+    case 'addTeamToLibrary': {
+      const template = TEAM_TEMPLATES.find(t => t.id === p.templateId); if (!template) throw new Error('Unknown team template.');
+      if (!template.free) service.license.require('teams');
+      const have = new Set((service.store.data.settings.agents || []).map(a => a.presetId));
+      const added = []; for (const id of template.presets) if (!have.has(id)) added.push(await teamRPC(service, 'agentFromPreset', { presetId: id }));
+      return { added };
     }
     case 'memberChat': {
       // A direct chat with one member, like a Discord DM: reuse the latest one.

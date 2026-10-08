@@ -65,7 +65,10 @@ export class Agent {
           return ranked && { ...ranked, effort: chooseEffort(ranked, assessment.difficulty), reason: `Auto · ${assessment.label}`, auto: { difficulty: assessment.difficulty } };
         }
         const lock = modelLock(settings, selection); if (lock) throw new Error(`${selection.split(':').slice(1).join(':')}: ${lock}`);
-        const effort = override || selection !== chat.model ? settings.modelEfforts?.[selection] || 'default' : chat.effort || settings.modelEfforts?.[selection] || 'default';
+        // A member set to its own model can also carry its own reasoning effort.
+        const memberEffort = member && member.effort && member.effort !== 'default' && selection === member.model ? member.effort : null;
+        const effort = memberEffort || (override || selection !== chat.model ? settings.modelEfforts?.[selection] || 'default' : chat.effort || settings.modelEfforts?.[selection] || 'default');
+        if (memberEffort) { try { validateEffort(settings, selection, memberEffort); } catch { return { ...routeModel(selection, text, settings, accounts), ...modelInfo(settings, selection), effort: validateEffort(settings, selection, settings.modelEfforts?.[selection] || 'default') }; } }
         return { ...routeModel(selection, text, settings, accounts), ...modelInfo(settings, selection), effort: validateEffort(settings, selection, effort) };
       };
       let chosen = pick(new Set());

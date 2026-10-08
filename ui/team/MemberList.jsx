@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Avatar, Badge } from '../components/Display.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { ScrollArea } from '../components/Navigation.jsx';
+import { Icon } from '../components/Icon.jsx';
 import { useFloating } from '../components/floating.js';
 import { useApp } from '../AppContext.js';
 import { EFFORT_LABELS } from '../../core/models.mjs';
@@ -85,12 +86,14 @@ export function MemberPopout({ member, anchor, close }) {
   const mention = () => { setDraft(d => `${d.trim() ? d.replace(/\s*$/, ' ') : ''}@${member.name} `); close(); setTimeout(() => composer.current?.focus(), 0); };
   const remove = () => { setRemoving(true); safely(action('removeMember', { projectId: project.id, id: member.id }, `${member.name} left the team`).then(close, () => setRemoving(false))); };
   const running = state.chats.filter(c => c.memberId === member.id && state.running.includes(c.id)).length;
+  const linked = member.agentId && (state.agents || []).some(a => a.id === member.agentId);
   return createPortal(<section ref={ref} className="deylan-member-popout" style={{ ...style, '--banner': member.color }} role="dialog" aria-label={`${member.name}'s profile`}>
     <div className="banner"/>
     <div className="popout-avatar"><MemberAvatar member={member} size={80}/></div>
     <div className="popout-body">
       <h2>{member.name}</h2>
       <span className="role-pill"><i style={{ background: member.color }}/>{member.role}</span>
+      {linked && <span className="from-library"><Icon name="users" size={12}/>From your agents · edits apply in every project</span>}
       {member.about && <div className="popout-section"><h3>Who they are</h3><p>{member.about}</p></div>}
       {skills.length > 0 && <div className="popout-section"><h3>Skills</h3><div className="chips">{skills.map(s => <button key={s.id} type="button" onClick={() => openTeamDialog({ kind: 'skill', id: s.id })}>{s.name}{s.locked && <Badge tone="accent">Pro · inactive</Badge>}</button>)}</div></div>}
       <div className="popout-section"><h3>Permissions</h3><p>Files {ACCESS[member.access.files]} · Studio {ACCESS[member.access.roblox]} · Blender {ACCESS[member.access.blender]}{member.access.commands ? ' · commands' : ''}{member.access.images ? ' · images' : ''}{member.access.web ? ' · web' : ''}{member.access.desktop ? ' · desktop' : ''}</p></div>
@@ -98,6 +101,7 @@ export function MemberPopout({ member, anchor, close }) {
       <div className="popout-actions">
         <Button size="sm" icon="chat" onClick={message}>Message</Button>
         <Button size="sm" variant="secondary" onClick={mention}>@Mention</Button>
+        {!linked && <IconButton icon="download" size="sm" label={`Save ${member.name} to my agents`} onClick={() => safely(action('saveMemberAsAgent', { projectId: project.id, memberId: member.id }, `${member.name} saved to your agents`))}/>}
         <IconButton icon="edit" size="sm" label={`Edit ${member.name}`} onClick={() => { close(); openTeamDialog({ kind: 'edit', member }); }}/>
         <IconButton icon="trash" size="sm" danger label={`Remove ${member.name}`} onClick={() => setConfirming(true)}/>
       </div>

@@ -20,6 +20,16 @@ export function cleanAccess(input = {}) {
 }
 
 /** Checks a member from the profile editor; `others` are the project's other members. */
+export const RESPONSE_STYLES = ['concise', 'balanced', 'detailed'];
+/** Options an agent carries beyond who they are: extra rules, reply style, effort, specialties, its library link. */
+function agentOptions(input) {
+  const instructions = String(input.instructions || '').trim(); if (instructions.length > 4000) throw new Error('Keep the extra instructions under 4,000 characters.');
+  const description = String(input.description || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  const tags = [...new Set((Array.isArray(input.tags) ? input.tags : []).map(t => String(t).replace(/\s+/g, ' ').trim().slice(0, 24)).filter(Boolean))].slice(0, 8);
+  const effort = typeof input.effort === 'string' && /^[a-z]{2,12}$/.test(input.effort) ? input.effort : 'default';
+  return { instructions, description, tags, effort, responseStyle: RESPONSE_STYLES.includes(input.responseStyle) ? input.responseStyle : 'balanced', agentId: typeof input.agentId === 'string' && /^[\w-]{4,60}$/.test(input.agentId) ? input.agentId : null };
+}
+
 export function cleanMember(input, { others = [], skills = [] } = {}) {
   if (!input || typeof input !== 'object') throw new Error('Invalid member.');
   const name = String(input.name || '').replace(/\s+/g, ' ').trim();
@@ -32,7 +42,7 @@ export function cleanMember(input, { others = [], skills = [] } = {}) {
   const equipped = [...new Set((Array.isArray(input.skills) ? input.skills : []).filter(id => known.has(id)))].slice(0, 12);
   if (input.model !== undefined && input.model !== null && (typeof input.model !== 'string' || input.model.length > 250)) throw new Error('Invalid model.');
   const icon = typeof input.icon === 'string' && [...input.icon].length <= 4 && input.icon.trim() ? input.icon.trim() : '';
-  return { id: input.id || newId(), name, role, color: COLOR.test(input.color || '') ? input.color : '#5865f2', icon, about, skills: equipped, access: cleanAccess(input.access), model: input.model || 'AUTO', presetId: typeof input.presetId === 'string' ? input.presetId.slice(0, 40) : null, createdAt: input.createdAt || Date.now(), updatedAt: Date.now(), voice: typeof input.voice === 'string' && input.voice.length <= 200 ? input.voice : null, dailyTokenLimit: Number.isInteger(Number(input.dailyTokenLimit)) && Number(input.dailyTokenLimit) > 0 ? Math.min(Number(input.dailyTokenLimit), 1e10) : 0 };
+  return { id: input.id || newId(), name, role, color: COLOR.test(input.color || '') ? input.color : '#5865f2', icon, about, skills: equipped, access: cleanAccess(input.access), model: input.model || 'AUTO', presetId: typeof input.presetId === 'string' ? input.presetId.slice(0, 40) : null, createdAt: input.createdAt || Date.now(), updatedAt: Date.now(), voice: typeof input.voice === 'string' && input.voice.length <= 200 ? input.voice : null, dailyTokenLimit: Number.isInteger(Number(input.dailyTokenLimit)) && Number(input.dailyTokenLimit) > 0 ? Math.min(Number(input.dailyTokenLimit), 1e10) : 0, ...agentOptions(input) };
 }
 
 /** A free name for a preset's suggested name ("Kai", then "Kai 2"). */
@@ -127,6 +137,9 @@ export function memberPrompt(member, library) {
   return [
     `You are ${member.name}, the ${member.role} on this project's team. Speak as ${member.name}, in first person, and stay in your role. Your teammates and the user can see your name next to your replies.`,
     member.about ? `Who you are (written by the user):\n${member.about}` : '',
+    member.tags?.length ? `Your specialties: ${member.tags.join(', ')}.` : '',
+    member.instructions ? `Rules the user set for you (always follow them):\n${member.instructions}` : '',
+    member.responseStyle === 'concise' ? 'Keep replies short: the result, the key detail, nothing extra.' : member.responseStyle === 'detailed' ? 'Give thorough replies: explain what you did, why, and what to check.' : '',
     `Your permissions: ${describeAccess(member.access)}. If a task needs something you are not allowed to do, say which teammate (or the user) should do it.`,
     usable.length ? `Your skills (follow them):\n${usable.map(s => `## ${s.name}\n${s.instructions}${s.templates?.length ? `\nTemplate modules available through use_skill("${s.id}"): ${s.templates.map(t => t.name).join(', ')}` : ''}`).join('\n\n')}` : '',
     skills.length > usable.length ? `Skills that need Deylan Pro and are not active: ${skills.filter(s => s.locked).map(s => s.name).join(', ')}.` : '',
@@ -134,7 +147,7 @@ export function memberPrompt(member, library) {
 }
 
 /** The short form the Dev Mode lead sees when assigning tasks. */
-export const memberCard = (member, library) => ({ id: member.id, name: member.name, role: member.role, about: member.about.slice(0, 400), skills: member.skills.map(id => library.find(s => s.id === id && !s.locked)?.name).filter(Boolean), permissions: describeAccess(member.access), model: member.model });
+export const memberCard = (member, library) => ({ id: member.id, name: member.name, role: member.role, about: member.about.slice(0, 400), ...(member.tags?.length ? { specialties: member.tags } : {}), skills: member.skills.map(id => library.find(s => s.id === id && !s.locked)?.name).filter(Boolean), permissions: describeAccess(member.access), model: member.model });
 
 export const publicMember = (member) => ({ ...member });
 

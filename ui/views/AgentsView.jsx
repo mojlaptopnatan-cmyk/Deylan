@@ -7,18 +7,36 @@ import { DevRun } from '../chat/DevRun.jsx';
 import { NativeSelect } from '../components/Controls.jsx';
 import { useApp } from '../AppContext.js';
 import { timestamp } from '../lib/format.js';
+import { AgentLibrary } from './AgentLibrary.jsx';
+
+/** The Agents section: your saved agents (default) and Dev Mode runs. */
+export function AgentsView() {
+  const { nav, navigate, state } = useApp();
+  const tab = nav.agentsTab || (nav.runChatId ? 'runs' : 'library');
+  const tabs = <div className="agents-tabs" role="tablist" aria-label="Agents">
+    <button type="button" role="tab" aria-selected={tab === 'library'} className={tab === 'library' ? 'on' : ''} onClick={() => navigate({ agentsTab: 'library', runChatId: null })}><Icon name="users" size={16}/>My agents<span className="count">{(state.agents || []).length}</span></button>
+    <button type="button" role="tab" aria-selected={tab === 'runs'} className={tab === 'runs' ? 'on' : ''} onClick={() => navigate({ agentsTab: 'runs', addTo: null })}><Icon name="bot" size={16}/>Dev Mode runs</button>
+  </div>;
+  if (tab === 'library') return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Agents">
+    <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name="users" size={22}/><h1>Agents</h1><span className="divider" aria-hidden="true"/><span className="topic">Create agents once, customise them and add them to any project</span></header>
+    {tabs}
+    <ScrollArea variant="auto" className="deylan-page" data-deylan-region="page"><AgentLibrary/></ScrollArea>
+  </section>;
+  return <RunsView tabs={tabs}/>;
+}
 
 /** Dev Mode runs: the Director and its specialists for one chat at a time. */
-export function AgentsView() {
+function RunsView({ tabs }) {
   const { state, nav, navigate, openChat, createChat, safely } = useApp();
   const runs = state.chats.filter(c => c.orchestration).sort((a, b) => (b.orchestration.startedAt || 0) - (a.orchestration.startedAt || 0));
   const chat = runs.find(c => c.id === nav.runChatId) || runs[0];
   const header = <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name="bot" size={22}/><h1>{chat ? chat.title : 'Agents'}</h1><span className="divider" aria-hidden="true"/><span className="topic">Director and specialist agents in Auto Mode</span></header>;
-  if (!chat) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Agents">{header}<EmptyState icon="bot" title="No Dev Mode runs yet" action={<Button icon="spark" onClick={() => safely(createChat({ team: true }))}>Start a Dev Mode chat</Button>}>Dev Mode lets a Director plan the task, pick models and reasoning effort, assign specialists, review their work and integrate the result.</EmptyState></section>;
+  if (!chat) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Agents">{header}{tabs}<EmptyState icon="bot" title="No Dev Mode runs yet" action={<Button icon="spark" onClick={() => safely(createChat({ team: true }))}>Start a Dev Mode chat</Button>}>Dev Mode lets a Director plan the task, pick models and reasoning effort, assign specialists, review their work and integrate the result.</EmptyState></section>;
   const all = [chat.orchestration, ...[...(chat.runs || [])].reverse()];
   const run = all.find(r => r.id === nav.runId) || all[0];
   return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Agents">
     {header}
+    {tabs}
     <ScrollArea variant="auto" className="deylan-page" data-deylan-region="page">
       <div className="page-inner dev-page">
         <div className="button-row page-actions">

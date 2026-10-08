@@ -164,7 +164,7 @@ function Workspace() {
 
   const context = useMemo(() => state && ({
     state, refresh, action, safely, nav, navigate, chat, project, running, activity, draft, setDraft, images, setImages, composer,
-    createChat, openProject, openChat, configureChat, openSettings: setSettings, settingsOpen: Boolean(settings), openNewProject: () => setNewProject(true), toast,
+    createChat, openProject, openChat, configureChat, openSettings: setSettings, closeSettings: () => setSettings(null), settingsOpen: Boolean(settings), openNewProject: () => setNewProject(true), toast,
   }), [state, nav, chat, project, running, activity, draft, images, settings]);
 
   if (!state) return <div className={dc('app') + ' deylan-app deylan-loading'}><Mark/><p>{loadError || 'Opening your workspace…'}</p></div>;

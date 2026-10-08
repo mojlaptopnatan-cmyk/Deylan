@@ -334,21 +334,29 @@ try {
   // Team: presets, the free limit and Deylan Pro, team templates, the profile card, a direct chat, @mentions and editing.
   if (await page.getByRole('button', { name: 'Show member list' }).count()) await page.getByRole('button', { name: 'Show member list' }).click();
   const memberList = page.getByRole('complementary', { name: 'Members' });
+  // "Add members" opens the Agents section with this project chosen: presets are saved to your agents and added here.
   await memberList.getByRole('button', { name: 'Add members' }).click();
-  const addDialog = page.getByRole('dialog', { name: /Add members to/ });
-  await addDialog.locator('.preset-card').filter({ hasText: 'Lead Developer' }).getByRole('button', { name: 'Add' }).click();
-  await memberList.getByRole('button', { name: 'Alex, Lead Developer' }).waitFor();
-  await addDialog.locator('.preset-card').filter({ hasText: 'Veteran Scripter' }).getByRole('button', { name: 'Add' }).click();
-  await addDialog.locator('.preset-card').filter({ hasText: 'Security Reviewer' }).getByRole('button', { name: 'Add' }).click();
+  const library = page.locator('.agent-library');
+  await library.getByRole('status').getByText('Fighters RNG').waitFor();
+  const preset = role => library.locator('.preset-card').filter({ hasText: role }).getByRole('button', { name: /Save and add to Fighters RNG/ });
+  await preset('Lead Developer').click();
+  await library.getByRole('list', { name: 'Your agents' }).getByRole('listitem', { name: 'Alex' }).waitFor();
+  for (let i = 0; i < 40 && !service.state().projects[0].members?.some(m => m.name === 'Alex'); i++) await new Promise(r => setTimeout(r, 50));
+  await preset('Veteran Scripter').click();
+  for (let i = 0; i < 40 && !service.state().projects[0].members?.some(m => m.name === 'Kai'); i++) await new Promise(r => setTimeout(r, 50));
+  await preset('Security Reviewer').click();
   await page.getByRole('status').filter({ hasText: 'All member presets needs Deylan Pro' }).getByRole('button', { name: 'Get Pro' }).click();
   await page.getByRole('heading', { name: 'Deylan Pro', level: 2 }).waitFor();
   await page.locator('[data-deylan-region=settings], .deylan-settings').first().screenshot({ path: path.resolve('../Deylan-Pro.png') }).catch(() => {});
   await page.getByLabel('License key').fill('DEYLAN-UI-TEST-LICENSE-KEY'); await page.getByRole('button', { name: 'Activate' }).click();
   await page.getByText('Pro monthly · m…@example.test').waitFor(); assert.equal(service.state().pro.active, true);
   await page.keyboard.press('Escape');
-  await page.getByRole('tab', { name: 'Team templates' }).click();
-  await addDialog.locator('.team-template').filter({ hasText: 'Combat / round-based team' }).getByRole('button', { name: 'Add team' }).click();
-  await addDialog.waitFor({ state: 'detached' });
+  await library.locator('.team-template').filter({ hasText: 'Combat / round-based team' }).getByRole('button', { name: 'Add team to Fighters RNG' }).click();
+  for (let i = 0; i < 60 && (service.state().projects[0].members || []).length < 5; i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(service.state().agents.length >= 5, 'the team is saved to your agents');
+  await page.screenshot({ path: path.resolve('../Deylan-Agent-Library.png'), animations: 'disabled' }).catch(() => {});
+  await library.getByRole('status').getByRole('button', { name: 'Done' }).click();
+  if (await page.getByRole('button', { name: 'Show member list' }).count()) await page.getByRole('button', { name: 'Show member list' }).click();
   await memberList.getByRole('button', { name: 'Vex, Security Reviewer' }).waitFor();
   assert.deepEqual(service.state().projects[0].members.map(m => m.name), ['Alex', 'Kai', 'Odin', 'Vex', 'Rin']);
   await page.screenshot({ path: path.resolve('../Deylan-Team.png'), animations: 'disabled' }).catch(() => {});
@@ -609,5 +617,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode in its own #dev- text channel (pinned stats, plan, reports, answer, details) and the in-chat link; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; the prompt improver (Improve, Ctrl+I, compare, keep mine, use it); scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions, removing a member from a layered confirmation and Deylan Pro; #tasks board and stand-up; history and revert; the optional review gate; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode in its own #dev- text channel (pinned stats, plan, reports, answer, details) and the in-chat link; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; the prompt improver (Improve, Ctrl+I, compare, keep mine, use it); scheduled tasks; team members added from the Agents library (presets and team templates saved to your agents), profiles, direct chats, @member mentions, removing a member from a layered confirmation and Deylan Pro; #tasks board and stand-up; history and revert; the optional review gate; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

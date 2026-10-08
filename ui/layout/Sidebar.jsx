@@ -1,4 +1,5 @@
 import { channelName, useDeleteDevChannel } from '../views/DevChannelView.jsx';
+import { openTeamDialog } from '../team/TeamDialogs.jsx';
 import { GameSection } from '../game/GameTree.jsx';
 import { useIconSets, setsEvents } from '../views/AssetsView.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -254,13 +255,19 @@ function WorkChannels({ project }) {
 
 function AgentsSidebar() {
   const { state, nav, navigate, createChat, safely } = useApp();
+  const tab = nav.agentsTab || (nav.runChatId ? 'runs' : 'library');
+  const agents = state.agents || [];
   const runs = state.chats.filter(c => c.orchestration).sort((a, b) => (b.orchestration.startedAt || 0) - (a.orchestration.startedAt || 0));
   const active = runs.filter(c => state.running.includes(c.id)); const past = runs.filter(c => !state.running.includes(c.id));
-  const row = c => <SidebarItem key={c.id} icon="bot" label={c.title} detail={`${c.orchestration.agents.length} agents · ${c.orchestration.status}`} selected={(nav.runChatId || runs[0]?.id) === c.id}
-    onClick={() => navigate({ runChatId: c.id })} trailing={<Presence status={state.running.includes(c.id) ? 'working' : agentPresence(c.orchestration.status)} label={c.orchestration.status}/>}/>;
-  return <nav className={dc('guildChannels') + ' deylan-sidebar-nav'} aria-label="Agent runs">
+  const row = c => <SidebarItem key={c.id} icon="bot" label={c.title} detail={`${c.orchestration.agents.length} agents · ${c.orchestration.status}`} selected={tab === 'runs' && (nav.runChatId || runs[0]?.id) === c.id}
+    onClick={() => navigate({ agentsTab: 'runs', runChatId: c.id })} trailing={<Presence status={state.running.includes(c.id) ? 'working' : agentPresence(c.orchestration.status)} label={c.orchestration.status}/>}/>;
+  return <nav className={dc('guildChannels') + ' deylan-sidebar-nav'} aria-label="Agents">
     <SidebarHeader>Agents</SidebarHeader>
     <ScrollArea discord="channelScroller" className="sidebar-content">
+      <Category label={`My agents — ${agents.length}`} action={<IconButton icon="plus" size="sm" iconSize={16} label="New agent" onClick={() => openTeamDialog({ kind: 'agent', agent: {}, addTo: nav.addTo || undefined })}/>}/>
+      <SidebarItem compact icon="users" label="All agents" selected={tab === 'library'} onClick={() => navigate({ agentsTab: 'library', runChatId: null })}/>
+      {agents.map(a => <SidebarItem key={a.id} compact icon="bot" label={a.name} detail={a.role} onClick={() => openTeamDialog({ kind: 'agent', agent: a })}/>)}
+      {!agents.length && <p className="sidebar-hint">Agents you create are saved here and can join any project.</p>}
       <Category label="Dev Mode" action={<IconButton icon="plus" size="sm" iconSize={16} label="New Dev Mode chat" onClick={() => safely(createChat({ team: true }))}/>}/>
       {active.length > 0 && <><Category label={`Running — ${active.length}`}/>{active.map(row)}</>}
       <Category label={`Runs — ${past.length}`}/>
