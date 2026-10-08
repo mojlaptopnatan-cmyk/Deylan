@@ -60,8 +60,34 @@ function TestResults({ message: m }) {
   </details>;
 }
 
+/** Creator Store results with thumbnails; Insert puts the model in the open place (scripts disabled). */
+function MarketplaceResults({ message: m, chatId }) {
+  const { action, safely } = useApp(); const [busy, setBusy] = useState(null); const items = m.ui.items || [];
+  const insert = item => { setBusy(item.id); safely(action('robloxInsertAsset', { assetId: item.id, name: item.name, chatId }, `Inserted ${item.name}`).finally(() => setBusy(null))); };
+  return <div className="deylan-marketplace" role="group" aria-label={`Creator Store results for ${m.result?.query}`}>
+    <header><Icon name="search" size={14}/>Creator Store: <strong>{m.result?.query}</strong><small>{items.length} of {m.result?.total || items.length}</small></header>
+    {items.length ? <div className="grid">{items.map(item => <article key={item.id} className="item" aria-label={item.name}>
+      <div className="thumb">{item.thumbnail ? <img src={item.thumbnail} alt=""/> : <Icon name="cube" size={28}/>}</div>
+      <strong title={item.name}>{item.name}</strong><small>by {item.creator || 'unknown'} · {item.id}</small>
+      <Button size="sm" variant="secondary" busy={busy === item.id} disabled={busy !== null} onClick={() => insert(item)}>Insert</Button>
+    </article>)}</div> : <p className="subtext">No free models matched.</p>}
+    <p className="note">Inserted models have their scripts turned off and checked for backdoors.</p>
+  </div>;
+}
+
+/** What an inserted model contains, with any scripts flagged as possible backdoors. */
+function InsertResult({ message: m }) {
+  const r = m.result; const flagged = (r.scripts || []).filter(s => s.flags?.length);
+  return <details className={'deylan-tool-result ' + (flagged.length ? 'failed' : '')} open={flagged.length > 0 || undefined}>
+    <summary><Icon name={flagged.length ? 'warning' : 'cube'} size={16}/><span>Inserted <strong>{r.inserted}</strong></span><small>{r.parts} parts · {(r.scripts || []).length} scripts{r.scriptsDisabled ? ' (disabled)' : ''}{flagged.length ? ` · ${flagged.length} flagged` : ''}</small><Icon name="chevron" size={16}/></summary>
+    {(r.scripts || []).length > 0 && <ul className="insert-scripts">{r.scripts.map(s => <li key={s.path} className={s.flags?.length ? 'flagged' : ''}><code>{s.path}</code><small>{s.class} · {s.lines} lines{s.disabled ? ' · disabled' : ''}</small>{s.flags?.length > 0 && <span className="flags">Possible backdoor: {s.flags.join(', ')}</span>}</li>)}</ul>}
+  </details>;
+}
+
 function ToolResult({ message: m, chatId, running }) {
   if (m.name === 'roblox_run_tests' && Array.isArray(m.result?.results)) return <TestResults message={m}/>;
+  if (m.ui?.kind === 'marketplace' && !m.result?.error) return <MarketplaceResults message={m} chatId={chatId}/>;
+  if (m.name === 'roblox_insert_asset' && m.result?.inserted) return <InsertResult message={m}/>;
   const failed = Boolean(m.result?.error); const undo = useUndo(chatId); const u = m.undo;
   return <details className={'deylan-tool-result ' + (failed ? 'failed' : '') + (u?.undoneAt ? ' undone' : '')}>
     <summary><Icon name={failed ? 'close' : 'wrench'} size={16}/>{u ? <span className="change">{CHANGE[u.kind]} <code>{u.kind === 'move' ? `${u.fromPath} → ${u.path}` : u.path}</code></span> : m.name.replaceAll('_', ' ')}<small>{failed ? 'Declined or failed' : u?.undoneAt ? 'Undone' : 'Tool result'} · {shortTime(m.at)}</small>

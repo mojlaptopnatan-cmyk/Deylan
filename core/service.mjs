@@ -16,6 +16,8 @@ import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
 import { undoChange } from './undo.mjs';
+import { insertAsset } from './marketplace.mjs';
+import { robloxClient } from './playtest.mjs';
 import { cleanCommand } from './commands.mjs';
 import { projectFiles, cleanFiles } from './attachments.mjs';
 import { enumerate } from './context.mjs';
@@ -241,6 +243,14 @@ export class AppService extends EventEmitter {
         this.store.save(); return command;
       }
       case 'removeCommand': { const list = this.store.data.settings.commands || []; const index = list.findIndex(c => c.name === p.name); if (index < 0) throw new Error('That command no longer exists.'); list.splice(index, 1); this.store.save(); return { removed: true }; }
+      case 'robloxInsertAsset': {
+        // The user picked a result in the chat: insert it (scripts disabled) and note it in the chat.
+        const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+        if (!Number.isInteger(p.assetId)) throw new Error('Invalid asset.');
+        const result = await insertAsset(client, { assetId: p.assetId, name: typeof p.name === 'string' ? p.name.slice(0, 60) : undefined });
+        if (p.chatId) { const chat = this.store.chat(p.chatId); const scripts = result.scripts?.length || 0; chat.messages.push({ id: newId(), role: 'notice', undoNote: true, text: `Inserted ${result.inserted} (Creator Store asset ${p.assetId}) into the place.${scripts ? ` ${scripts} script${scripts === 1 ? ' was' : 's were'} disabled${result.flagged ? `, ${result.flagged} flagged as possible backdoors` : ''}.` : ''} Undo with Ctrl+Z in Studio.`, at: Date.now() }); this.store.save(); this.agent.changed(chat); }
+        return result;
+      }
       case 'addMemory': { const entry = addMemory(memoryList(this.store.data, p.projectId || null), p.text, { source: 'user' }); this.store.save(); return entry; }
       case 'updateMemory': { const entry = updateMemory(memoryList(this.store.data, p.projectId || null), p.id, { text: p.text, pinned: p.pinned }); this.store.save(); return entry; }
       case 'removeMemory': { removeMemory(memoryList(this.store.data, p.projectId || null), p.id); this.store.save(); return { removed: true }; }

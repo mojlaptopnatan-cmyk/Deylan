@@ -6,6 +6,7 @@ import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
 import { hashText } from './undo.mjs';
 import { RENDER_TOOL, RENDER_ROUNDS, renderCheck, blenderClient } from './blender-loop.mjs';
+import { SEARCH_TOOL, INSERT_TOOL, codeRunner, searchMarketplace, insertAsset } from './marketplace.mjs';
 import { IMAGE_TOOL, generateImage, imageProvider } from './images.mjs';
 import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient, RUN_TESTS_TOOL, TESTS_FOLDER, runSavedTests } from './playtest.mjs';
@@ -57,7 +58,7 @@ export class Tools {
     // Image generation needs a Gemini or OpenAI API key.
     if (this.providers && this.vault?.status && imageProvider(this.vault)) tools.push(IMAGE_TOOL);
     // The playtest loop is offered while Roblox Studio is connected.
-    const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) { tools.push(PLAYTEST_TOOL); if (project && studio.tools.some(t => t.name === 'run_script_in_play_mode')) tools.push(RUN_TESTS_TOOL); }
+    const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) { tools.push(PLAYTEST_TOOL); if (codeRunner(studio)) tools.push(SEARCH_TOOL, INSERT_TOOL); if (project && studio.tools.some(t => t.name === 'run_script_in_play_mode')) tools.push(RUN_TESTS_TOOL); }
     const blender = blenderClient(this.mcp); if (blender && (project?.mcpIds?.includes(blender.config.id) || blender.config.enabledGlobally)) tools.push(RENDER_TOOL);
     this.routes = new Map();
     for(const[id,client]of this.mcp){
@@ -79,7 +80,7 @@ export class Tools {
     if (Array.isArray(names) && names.length) { const wanted = new Set(names.map(String)); tests = tests.filter(t => wanted.has(t.name)); if (!tests.length) throw new Error(`No saved tests named ${names.join(', ')}.`); }
     return tests.sort((a, b) => a.name.localeCompare(b.name));
   }
-  isReadOnly(name) {if(['roblox_playtest','roblox_run_tests','remember','blender_render','generate_image'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  isReadOnly(name) {if(name==='roblox_marketplace_search')return true;if(['roblox_playtest','roblox_run_tests','remember','blender_render','generate_image','roblox_insert_asset'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -117,6 +118,14 @@ export class Tools {
       if (args.action === 'forget') { const removed = removeMemory(list, String(args.id || '')); this.store.save(); return { forgotten: removed.text }; }
       const entry = addMemory(list, args.text, { source: 'deylan', chatId: chatId || null }); this.store.save();
       return { remembered: entry.text, id: entry.id, scope: project ? 'project' : 'personal' };
+    }
+    if (name === SEARCH_TOOL.name || name === INSERT_TOOL.name) {
+      validateArguments(args, name === SEARCH_TOOL.name ? SEARCH_TOOL.schema : INSERT_TOOL.schema);
+      const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+      // Searching runs a fixed, read-only script; inserting changes the place, so it is approved first.
+      if (name === SEARCH_TOOL.name) return searchMarketplace(client, args, { signal, fetchFn: this.providers?.fetch || fetch });
+      await this.permissions.request(project?.id, 'external_tool', { server: client.config.name, tool: 'Insert a Creator Store model', arguments: { assetId: args.assetId, ...(args.name ? { name: args.name } : {}), scripts: args.allowScripts ? 'keep running' : 'disabled' } }, signal);
+      return insertAsset(client, args, { signal });
     }
     if (name === IMAGE_TOOL.name) {
       validateArguments(args, IMAGE_TOOL.schema);
