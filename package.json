@@ -8,7 +8,12 @@
   "type": "module",
   "main": "app/bootstrap.cjs",
   "deylan": {
-    "updates": "mojlaptopnatan-cmyk/Deylan"
+    "updates": "mojlaptopnatan-cmyk/Deylan",
+    "store": {
+      "lemonSqueezyStoreId": null,
+      "productIds": [],
+      "checkoutURL": null
+    }
   },
   "engines": {
     "node": ">=22"

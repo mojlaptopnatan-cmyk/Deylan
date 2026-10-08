@@ -9,6 +9,7 @@ import { RENDER_TOOL, RENDER_ROUNDS, renderCheck, blenderClient } from './blende
 import { SEARCH_TOOL, INSERT_TOOL, codeRunner, searchMarketplace, insertAsset } from './marketplace.mjs';
 import { IMAGE_TOOL, generateImage, imageProvider } from './images.mjs';
 import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
+import { USE_SKILL_TOOL, useSkill, skillLibrary } from './members.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient, RUN_TESTS_TOOL, TESTS_FOLDER, runSavedTests } from './playtest.mjs';
 
 const s = description => ({ type: 'string', description });
@@ -49,12 +50,12 @@ async function canonical(file) {
   }
 }
 export class Tools {
-  constructor({ store, permissions, mcp, desktop, servers, index, semantic, vault, providers }) {
-    Object.assign(this, { store, permissions, mcp, desktop, servers, index, semantic, vault, providers });
+  constructor({ store, permissions, mcp, desktop, servers, index, semantic, vault, providers, license }) {
+    Object.assign(this, { store, permissions, mcp, desktop, servers, index, semantic, vault, providers, license });
     this.backups = path.join(store.directory, 'recovery');
   }
   definitions(project) {
-    const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL];
+    const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL, USE_SKILL_TOOL];
     // Image generation needs a Gemini or OpenAI API key.
     if (this.providers && this.vault?.status && imageProvider(this.vault)) tools.push(IMAGE_TOOL);
     // The playtest loop is offered while Roblox Studio is connected.
@@ -80,7 +81,9 @@ export class Tools {
     if (Array.isArray(names) && names.length) { const wanted = new Set(names.map(String)); tests = tests.filter(t => wanted.has(t.name)); if (!tests.length) throw new Error(`No saved tests named ${names.join(', ')}.`); }
     return tests.sort((a, b) => a.name.localeCompare(b.name));
   }
-  isReadOnly(name) {if(name==='roblox_marketplace_search')return true;if(['roblox_playtest','roblox_run_tests','remember','blender_render','generate_image','roblox_insert_asset'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  /** Built-in and custom skills, marked locked when the free version can't use them. */
+  skills() { return skillLibrary(this.store.data.settings, Boolean(this.license?.active)); }
+  isReadOnly(name) {if(name==='roblox_marketplace_search'||name==='use_skill')return true;if(['roblox_playtest','roblox_run_tests','remember','blender_render','generate_image','roblox_insert_asset'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -110,6 +113,7 @@ export class Tools {
       if(client.config.integration==='roblox'&&tool.name!=='list_roblox_studios'&&tool.inputSchema?.properties?.studio_id){if(input.studio_id!==undefined&&input.studio_id!==client.config.studioId)throw new Error('This tool targets a different Studio window. Select it in Connections first.');input.studio_id=client.config.studioId;}
       validateArguments(input,tool.inputSchema||{type:'object'});await this.permissions.request(project?.id,'external_tool',{server:client.config.name,tool:tool.name,arguments:input},signal);return client.call(tool.name,input,signal);
     }
+    if (name === USE_SKILL_TOOL.name) { validateArguments(args, USE_SKILL_TOOL.schema); return useSkill(this.skills(), args.id); }
     if (name === REMEMBER_TOOL.name) {
       // No approval: memory is context only, and every save is shown in the chat with a Forget button.
       validateArguments(args, REMEMBER_TOOL.schema);
