@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Autocomplete, rank, composerDrops } from './Autocomplete.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { IconButton } from '../components/Button.jsx';
 import { ComposerControl } from '../components/Navigation.jsx';
@@ -13,6 +14,10 @@ import { useLive, formatTokens } from '../lib/live.js';
 import { VoiceButton } from './VoiceButton.jsx';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+// Text and code files Deylan can read when attached.
+const TEXT_FILE = /\.(lua|luau|py|js|jsx|ts|tsx|mjs|cjs|json|jsonc|md|txt|csv|tsv|xml|rbxmx|rbxlx|html|css|scss|toml|ya?ml|ini|cfg|conf|log|sh|ps1|bat|c|cpp|h|hpp|cs|java|go|rs|rb|php|sql|glsl|hlsl|shader|gd|osl|blend1?\.py|env\.example)$/i;
+const FILE_LIMIT = 200_000;
+const fileSize = n => n >= 1000 ? `${Math.round(n / 1000)} KB` : `${n} B`;
 
 /**
  * Message composer: one integrated surface holding the input, attachments,
@@ -21,7 +26,8 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 export function Composer() {
   const app = useApp(); const menu = useMenu();
   const { state, chat, project, running, activity, draft, setDraft, images, setImages, composer, action, safely, configureChat, navigate, toast, openSettings, nav } = app;
-  const [busy, setBusy] = useState(false); const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false); const [dragging, setDragging] = useState(false); const [files, setFiles] = useState([]);
+  const [caret, setCaret] = useState(0); const [pick, setPick] = useState(0); const [closedAt, setClosedAt] = useState(null); const [projectFileList, setProjectFileList] = useState(null);
   const fileInput = useRef(); const attachButton = useRef();
   const selection = chat?.model || project?.defaultModel || 'AUTO';
   const effort = chat?.effort || project?.defaultEffort || 'default';
@@ -38,16 +44,40 @@ export function Composer() {
     try {
       let current = chat;
       if (!current) { current = await action('createChat', { projectId: project?.id || null }); navigate({ chatId: current.id }); }
-      await api.call('send', { chatId: current.id, text: draft, images }); setDraft(''); setImages([]);
+      await api.call('send', { chatId: current.id, text: draft, images, files: files.map(({ name, text }) => ({ name, text })) }); setDraft(''); setImages([]); setFiles([]);
     } catch (error) { toast(cleanError(error), { tone: 'danger' }); } finally { setBusy(false); }
   }
-  async function attach(files) {
-    for (const file of files) {
-      if (!IMAGE_TYPES.includes(file.type) || file.size > 8000000) { toast('Use PNG, JPEG, WebP, or GIF images under 8 MB.', { tone: 'warning' }); continue; }
+  async function attach(list) {
+    for (const file of list) {
+      if (!IMAGE_TYPES.includes(file.type) && (TEXT_FILE.test(file.name) || /^text\//.test(file.type))) {
+        if (file.size > FILE_LIMIT) { toast(`${file.name} is larger than 200 KB; mention a smaller part or use @ to let Deylan read it from the project.`, { tone: 'warning' }); continue; }
+        const text = await file.text(); if (text.includes('\0')) { toast(`${file.name} is not a text file.`, { tone: 'warning' }); continue; }
+        setFiles(current => current.length < 10 && !current.some(f => f.name === file.name && f.text === text) ? [...current, { name: file.name, text, size: text.length }] : current); continue;
+      }
+      if (!IMAGE_TYPES.includes(file.type)) { toast(`${file.name}: Deylan can read images (PNG, JPEG, WebP, GIF) and text or code files.`, { tone: 'warning' }); continue; }
+      if (file.size > 8000000) { toast(`${file.name} is larger than 8 MB.`, { tone: 'warning' }); continue; }
       const url = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
       setImages(current => current.length < 4 ? [...current, { url, name: file.name }] : current);
     }
   }
+  // Files dropped anywhere on the conversation.
+  useEffect(() => { const listener = e => attach(e.detail).catch(err => toast(err.message, { tone: 'danger' })); composerDrops.addEventListener('files', listener); return () => composerDrops.removeEventListener('files', listener); }, []);
+
+  // Autocomplete: @ for project files, / for commands.
+  const before = draft.slice(0, caret);
+  const mention = project ? /(?:^|\s)@([^\s@]*)$/.exec(before) : null;
+  const trigger = closedAt === caret ? null : mention ? { kind: 'file', query: mention[1], start: caret - mention[1].length - 1 } : null;
+  useEffect(() => { if (trigger?.kind === 'file' && project && !projectFileList) api.call('projectFiles', { id: project.id }).then(setProjectFileList, () => setProjectFileList([])); }, [trigger?.kind, project?.id]);
+  useEffect(() => setProjectFileList(null), [project?.id]);
+  const suggestions = useMemo(() => !trigger ? [] : rank(projectFileList || [], trigger.query).slice(0, 30).map(f => ({ id: f, label: f.split('/').pop(), detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '', icon: 'files', value: f })), [trigger?.kind, trigger?.query, projectFileList]);
+  useEffect(() => setPick(0), [trigger?.kind, trigger?.query]);
+  function choose(item) {
+    const insert = `@${item.value} `;
+    const next = draft.slice(0, trigger.start) + insert + draft.slice(caret);
+    setDraft(next); const position = trigger.start + insert.length; setCaret(position);
+    requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(position, position); });
+  }
+  const popupOpen = Boolean(trigger) && (suggestions.length > 0 || projectFileList !== null);
   function setModel(value) {
     if (chat) safely(action('updateChat', { id: chat.id, model: value }));
     else if (project) safely(action('updateProject', { id: project.id, defaultModel: value }));
@@ -59,7 +89,8 @@ export function Composer() {
   function openAttachMenu() {
     const connected = ['roblox', 'blender'].filter(kind => state.connections[kind].status === 'connected');
     menu.open(attachButton.current, [
-      { label: 'Upload images', icon: 'image', hint: 'PNG · JPG · WebP · GIF', onSelect: () => fileInput.current.click() },
+      { label: 'Upload files', icon: 'upload', hint: 'Images, code, text', onSelect: () => fileInput.current.click() },
+      ...(project ? [{ label: 'Mention a project file', icon: 'files', hint: 'Type @', onSelect: () => { setDraft(d => `${d}${d && !/\s$/.test(d) ? ' ' : ''}@`); requestAnimationFrame(() => { const el = composer.current; el.focus(); const end = el.value.length; el.setSelectionRange(end, end); setCaret(end); }); } }] : []),
       { separator: true },
       { heading: 'Tools & MCP' },
       ...['roblox', 'blender'].map(kind => ({ label: state.connections[kind].name, icon: kind === 'roblox' ? 'code' : 'cube', hint: connected.includes(kind) ? 'Connected' : 'Connect', onSelect: () => navigate({ area: 'connections', connection: kind }) })),
@@ -72,18 +103,26 @@ export function Composer() {
   const status = activity[nav.chatId];
   return <div className={dc('form') + ' deylan-composer-area'} data-deylan-region="composer-area"
     onDragOver={e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) { e.preventDefault(); setDragging(true); } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
-    onDrop={e => { e.preventDefault(); setDragging(false); attach([...e.dataTransfer.files]).catch(err => toast(err.message, { tone: 'danger' })); }}>
+    onDrop={e => { e.preventDefault(); e.stopPropagation(); setDragging(false); attach([...e.dataTransfer.files]).catch(err => toast(err.message, { tone: 'danger' })); }}>
     <div className={dc('channelTextArea') + ' deylan-composer'} data-deylan-region="composer">
-      {dragging && <div className="drop-overlay">Drop images to attach</div>}
+      {dragging && <div className="drop-overlay">Drop images or text files to attach</div>}
+      {popupOpen && <Autocomplete title={`Project files matching “${trigger.query}”`} items={suggestions} active={pick} onPick={choose} onHover={setPick} empty="No matching files in this project."/>}
+      {files.length > 0 && <div className="file-attachments" aria-label="Attached files">{files.map((f, i) => <span className="file-chip" key={i}><Icon name="files" size={14}/><span>{f.name}</span><small>{fileSize(f.size)}</small><IconButton icon="close" size="sm" iconSize={12} label={`Remove ${f.name}`} onClick={() => setFiles(current => current.filter((_, n) => n !== i))}/></span>)}</div>}
       {images.length > 0 && <div className="attachments">{images.map((image, i) => <div className="attachment" key={i}><img src={image.url} alt={image.name}/><small>{image.name}</small><IconButton icon="trash" size="sm" label="Remove image" onClick={() => setImages(current => current.filter((_, n) => n !== i))}/></div>)}</div>}
       <div className={dc('scrollableContainer') + ' composer-scrollable'}>
         <div className={dc('textAreaInner') + ' composer-input-row'}>
-          <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={e => { attach([...e.target.files]).catch(err => toast(err.message, { tone: 'danger' })); e.target.value = ''; }}/>
-          <Tooltip text="Attach images or tools" className={dc('attachWrapper')}><button ref={attachButton} type="button" className={dc('attachButton') + ' deylan-icon-button composer-attach'} aria-label="Attach image" aria-haspopup="menu" onClick={openAttachMenu}><Icon name="plus" size={20}/></button></Tooltip>
+          <input ref={fileInput} type="file" multiple hidden onChange={e => { attach([...e.target.files]).catch(err => toast(err.message, { tone: 'danger' })); e.target.value = ''; }}/>
+          <Tooltip text="Attach files or tools" className={dc('attachWrapper')}><button ref={attachButton} type="button" className={dc('attachButton') + ' deylan-icon-button composer-attach'} aria-label="Attach files" aria-haspopup="menu" onClick={openAttachMenu}><Icon name="plus" size={20}/></button></Tooltip>
           <div className={dc('textArea') + ' composer-text'}>
-            <textarea ref={composer} rows={1} aria-label="Message" placeholder={placeholder} value={draft} disabled={busy} onChange={e => setDraft(e.target.value)}
-              onPaste={e => { const files = [...e.clipboardData.files].filter(f => IMAGE_TYPES.includes(f.type)); if (files.length) { e.preventDefault(); attach(files).catch(() => {}); } }}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape' && running) safely(action('stop', { chatId: chat.id })); }}/>
+            <textarea ref={composer} rows={1} aria-label="Message" placeholder={placeholder} value={draft} disabled={busy} onChange={e => { setDraft(e.target.value); setCaret(e.target.selectionStart); setClosedAt(null); }} onSelect={e => setCaret(e.currentTarget.selectionStart)}
+              onPaste={e => { const pasted = [...e.clipboardData.files]; if (pasted.length) { e.preventDefault(); attach(pasted).catch(() => {}); } }}
+              onKeyDown={e => {
+                if (popupOpen) {
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick(p => suggestions.length ? (p + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length : 0); return; }
+                  if ((e.key === 'Enter' || e.key === 'Tab') && suggestions[pick] && !e.nativeEvent.isComposing) { e.preventDefault(); choose(suggestions[pick]); return; }
+                  if (e.key === 'Escape') { e.preventDefault(); setClosedAt(caret); return; }
+                }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape' && running) safely(action('stop', { chatId: chat.id })); }}/>
           </div>
           <div className={dc('textAreaButtons') + ' composer-buttons'}>
             <VoiceButton state={state} disabled={busy} toast={toast} openSettings={openSettings} onText={text => { setDraft(current => current.trim() ? `${current.replace(/\s+$/, '')} ${text}` : text); composer.current?.focus(); }}/>

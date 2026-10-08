@@ -264,3 +264,27 @@
 .deylan-test-results .failed-count { color: var(--text-feedback-critical, var(--status-danger)); }
 .deylan-test-results > summary > svg:first-child { color: var(--status-positive); }
 .deylan-test-results.failed > summary > svg:first-child { color: var(--status-danger); }
+
+/* Files: chips, drop zone, autocomplete */
+.file-attachments, .message-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.file-attachments { padding: 10px 12px 0; }
+.message-files { margin-top: 6px; }
+.file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 4px 6px 4px 8px; border-radius: var(--radius-small); background: var(--background-base-lower); border: 1px solid var(--border-subtle, transparent); color: var(--text-default); font-size: 13px; }
+.file-chip > svg { flex: none; color: var(--brand-experiment); }
+.file-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-chip small { flex: none; color: var(--text-muted); font-size: 11px; }
+.file-chip .deylan-icon-button { width: 20px; height: 20px; }
+.deylan-chat-view { position: relative; }
+.deylan-drop-overlay { position: absolute; inset: 8px; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed var(--brand-experiment); border-radius: var(--radius-medium, 12px); background: color-mix(in srgb, var(--background-base-low, #313338) 88%, transparent); color: var(--header-primary); pointer-events: none; }
+.deylan-drop-overlay > svg { color: var(--brand-experiment); }
+.deylan-drop-overlay span { color: var(--text-muted); font-size: 13px; }
+.deylan-composer { position: relative; }
+.deylan-autocomplete { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; display: flex; flex-direction: column; max-height: 320px; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-floating, 0 8px 16px rgba(0,0,0,.24)); overflow: hidden; }
+.deylan-autocomplete > header { padding: 8px 12px; color: var(--header-secondary); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.deylan-autocomplete .list { overflow-y: auto; padding: 0 6px 6px; }
+.deylan-autocomplete .option { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-small, 4px); background: none; color: var(--text-default); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.deylan-autocomplete .option.active { background: var(--background-modifier-selected, var(--background-modifier-hover)); color: var(--interactive-active, var(--header-primary)); }
+.deylan-autocomplete .option > svg { flex: none; color: var(--text-muted); }
+.deylan-autocomplete .option .label { flex: none; font-weight: 500; }
+.deylan-autocomplete .option .detail { min-width: 0; margin-left: auto; overflow: hidden; color: var(--text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.deylan-autocomplete .empty { margin: 0; padding: 6px 8px 8px; color: var(--text-muted); font-size: 13px; }

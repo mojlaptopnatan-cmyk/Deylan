@@ -8,6 +8,7 @@ import { useApp } from '../AppContext.js';
 import { MessageList, StreamingReply } from './Messages.jsx';
 import { Composer } from './Composer.jsx';
 import { SearchBox } from './SearchBox.jsx';
+import { composerDrops } from './Autocomplete.jsx';
 import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence } from '../lib/format.js';
 import { dc } from '../theme/discord.js';
@@ -78,7 +79,7 @@ function readPanelPreference() { try { return localStorage.getItem('deylan.agent
 export function ChatView() {
   const { state, chat, project, running, openSettings, navigate, nav } = useApp();
   const search = useRef();
-  const [showAgents, setShowAgents] = useState(readPanelPreference); const [forced, setForced] = useState(false);
+  const [showAgents, setShowAgents] = useState(readPanelPreference); const [forced, setForced] = useState(false); const [dropping, setDropping] = useState(false);
   const bottom = useRef();
   useEffect(() => { if (!nav.focusMessage) bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [chat?.messages.length, running, chat?.id]);
   // A search result: scroll to its message and flash it.
@@ -103,7 +104,14 @@ export function ChatView() {
   };
   // Discord's chat: title bar (header), then content › chatContent (messages and
   // form) beside the member list.
-  return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Conversation">
+  // Files dropped anywhere on the conversation are attached to the message being written.
+  const drop = {
+    onDragOver: e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true); } },
+    onDragLeave: e => { if (!e.currentTarget.contains(e.relatedTarget)) setDropping(false); },
+    onDrop: e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDropping(false); composerDrops.dispatchEvent(new CustomEvent('files', { detail: [...e.dataTransfer.files] })); },
+  };
+  return <section className={dc('chat') + ' deylan-chat-view' + (dropping ? ' dropping' : '')} aria-label="Conversation" {...drop}>
+    {dropping && <div className="deylan-drop-overlay" aria-hidden="true"><Icon name="upload" size={36}/><strong>Drop to attach</strong><span>Images, code and text files</span></div>}
     <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header">
       <div className={dc('upperContainer') + ' header-upper'}>
         <div className={dc('headerChildren') + ' header-children'}>

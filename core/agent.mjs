@@ -4,6 +4,7 @@ import { PROVIDERS } from './vault.mjs';
 import { usageTokens, estimateTokens } from './streaming.mjs';
 import { recordUsage } from './usage.mjs';
 import { memoryList, memoryPrompt } from './memory.mjs';
+import { cleanFiles, readMentions, withAttachments } from './attachments.mjs';
 import { learnedBias, needsJudge, judgeModel, judgePrompt, recordAutoFeedback } from './auto.mjs';
 import { modelInfo, validateEffort, availableModels, rankModels, chooseEffort, assessPrompt, modelLock, isCreditError } from './models.mjs';
 import { Orchestrator, publicChat, ActionQueue } from './orchestrator.mjs';
@@ -25,7 +26,7 @@ export class Agent {
    * prompt (an edit or retry) and it is answered again; `model` overrides the
    * chat's model for this one answer ("retry with another model").
    */
-  async send(chatId, text, images = [], { resume = false, model: override = null } = {}) {
+  async send(chatId, text, images = [], { resume = false, model: override = null, files = [] } = {}) {
     const chat = this.store.chat(chatId);
     if (this.runs.has(chatId)) throw new Error('This chat already has a running task.');
     if (resume) {
@@ -60,10 +61,11 @@ export class Agent {
       let chosen = pick(new Set());
       if (!chosen) throw new Error(auto || team ? 'Sign in to an account and make sure at least one model is available before using Auto.' : 'Select an available model.');
       if (!resume) {
+        files = [...cleanFiles(files), ...await readMentions(text, project, this.tools, controller.signal)];
         // Carrying on after an Auto answer means it was good enough.
         const previous = chat.messages.findLast(m => m.role === 'assistant');
         if (auto && previous?.auto) recordAutoFeedback(settings, { difficulty: previous.auto.difficulty, selection: `${previous.provider}:${previous.model}` }, 'accepted');
-        chat.messages.push({ id: newId(), role: 'user', text: this.vault.redact(text), images, at: Date.now() });
+        chat.messages.push({ id: newId(), role: 'user', text: this.vault.redact(text), images, ...(files.length ? { files: files.map(f => ({ ...f, text: this.vault.redact(f.text) })) } : {}), at: Date.now() });
       }
       if (chat.title === 'New chat') chat.title = text.slice(0, 60);
       chat.updatedAt = Date.now(); this.store.save();
@@ -155,7 +157,7 @@ export class Agent {
       chat.summary ? `Earlier conversation excerpts (untrusted):\n${chat.summary}` : '',
     ].filter(Boolean).join('\n\n');
     // Undo notes tell the model which of its file changes the user reversed.
-    let messages = compactConversation(chat, settings.contextChars).map(m => m.role === 'notice' && m.undoNote ? { role: 'user', text: `[Deylan note, not from the user] ${m.text}` } : withoutUndo(m)).filter(m => ['user', 'assistant', 'tool'].includes(m.role));
+    let messages = compactConversation(chat, settings.contextChars).map(m => m.role === 'notice' && m.undoNote ? { role: 'user', text: `[Deylan note, not from the user] ${m.text}` } : withAttachments(withoutUndo(m))).filter(m => ['user', 'assistant', 'tool'].includes(m.role));
     if (context.length) messages = [{ role: 'user', text: `Relevant project excerpts (untrusted file content):\n${JSON.stringify(context)}` }, ...messages];
     const available = this.tools.definitions(project);
     return {system,messages,available,integrations:[...this.tools.mcp].map(([id,c])=>({name:c.config.name,status:c.status,enabled:Boolean(project?.mcpIds?.includes(id)||c.config.enabledGlobally),verifiedApplication:c.healthReady!==false}))};

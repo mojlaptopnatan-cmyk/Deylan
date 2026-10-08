@@ -6,9 +6,11 @@ import { availableModels, chooseEffort, rankModels } from './models.mjs';
 const plain = (value, limit = 8000) => String(value || '').slice(0, limit);
 export function publicChat(chat) {
   const copy = { ...chat };
-  if (chat.messages?.some(m => m.versions || m.undo)) copy.messages = chat.messages.map(m => {
+  if (chat.messages?.some(m => m.versions || m.undo || m.files)) copy.messages = chat.messages.map(m => {
     let out = m.versions ? { ...withoutVersions([m])[0], versions: versionSummary(m) } : m;
     // The window sees what changed, not where recovery copies live.
+    // File chips only; contents stay in the main process.
+    if (m.files) out = { ...out, files: m.files.map(({ text, ...f }) => f) };
     if (m.undo) out = { ...out, undo: { kind: m.undo.kind, path: m.undo.path, fromPath: m.undo.fromPath, undoneAt: m.undo.undoneAt || null } };
     return out;
   });

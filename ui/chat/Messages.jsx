@@ -128,6 +128,7 @@ function ChatMessage({ message: m, start, copy, chat, running }) {
           {start && <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('messageHeaderText')}><span className={dc('username') + ' author'}>{name}</span></span>{!user && m.model && <Badge tone="subtle">{m.model}{m.effort && m.effort !== 'default' ? ` · ${EFFORT_LABELS[m.effort] || m.effort}` : ''}</Badge>}<span className={dc('timestamp')}><time>{timestamp(m.at)}</time></span></h3>}
           {editing ? <EditPrompt message={m} chatId={chat.id} close={() => setEditing(false)}/> : <>{<Markup text={m.text} copy={copy}/>}{m.edited && <span className="deylan-edited">(edited)</span>}</>}
           {m.images?.map((image, i) => <img className="message-image" key={i} src={image.url} alt={image.name || 'Attached image'}/>)}
+          {m.files?.length > 0 && <div className="message-files">{m.files.map((f, i) => <span className="file-chip" key={i} title={f.path || f.name}><Icon name="files" size={14}/><span>{f.path || f.name}</span><small>{f.source === 'mention' ? 'from project' : `${Math.max(1, Math.round(f.size / 1000))} KB`}</small></span>)}</div>}
           {m.calls?.length > 0 && <div>{m.calls.map(call => <span className="tool-intent" key={call.id}><Icon name="wrench" size={13}/>Requested {call.name.replaceAll('_', ' ')}</span>)}</div>}
           {m.versions && <VersionSwitcher message={m} chatId={chat.id} disabled={running}/>}
         </div>

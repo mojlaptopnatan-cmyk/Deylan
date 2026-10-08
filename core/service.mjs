@@ -16,6 +16,8 @@ import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
 import { undoChange } from './undo.mjs';
+import { projectFiles, cleanFiles } from './attachments.mjs';
+import { enumerate } from './context.mjs';
 import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
 import { memoryList, addMemory, updateMemory, removeMemory } from './memory.mjs';
 import { within } from './tools.mjs';
@@ -206,12 +208,14 @@ export class AppService extends EventEmitter {
         for (const id of ids) if (this.store.data.usage?.chats) delete this.store.data.usage.chats[id];
         this.store.save(); return { removed: ids.size };
       }
+      case 'projectFiles': { const project = this.store.project(p.id); return projectFiles(project, enumerate, this.store.directory); }
       case 'chatMarkdown': { const chat = this.store.chat(p.id); return { markdown: chatToMarkdown(chat, { projectName: chat.projectId ? this.store.data.projects.find(x => x.id === chat.projectId)?.name : null }), fileName: exportFileName(chat.title) }; }
       case 'removeChat': { if (this.agent.runs.has(p.id)) throw new Error('Stop the task before deleting the chat.'); this.store.chat(p.id); this.store.data.chats = this.store.data.chats.filter(c => c.id !== p.id); if (this.store.data.usage?.chats) delete this.store.data.usage.chats[p.id]; this.store.save(); return { removed: true }; }
       case 'send': {
         // Return promptly; errors and completion arrive as events.
         if (this.agent.runs.has(p.chatId)) throw new Error('This chat is busy.');
-        this.agent.send(p.chatId, p.text, p.images || []).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
+        cleanFiles(p.files);
+        this.agent.send(p.chatId, p.text, p.images || [], { files: p.files }).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
       }
       case 'retryMessage': case 'editMessage': {
         // Keeps the earlier answer as a version of the prompt, then answers again.

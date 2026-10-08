@@ -189,6 +189,22 @@ try {
   await page.getByText('Branched into a new chat').first().waitFor(); assert.equal(service.store.data.chats.length, before + 1);
   await page.getByRole('status').filter({ hasText: 'Branched into a new chat' }).getByLabel('Dismiss notification').click();
   // Voice input records from the microphone and adds the transcript to the draft.
+  // Files: @ suggests project files; dropped text files attach; both show as chips.
+  await fs.writeFile(path.join(folder, 'Shop.lua'), 'local price = 10');
+  await page.getByLabel('Message', { exact: true }).fill('Why is @Sh'); await page.getByLabel('Message', { exact: true }).press('End');
+  await page.getByRole('listbox', { name: /Project files matching/ }).getByRole('option', { name: /Shop\.lua/ }).waitFor();
+  await page.getByLabel('Message', { exact: true }).press('Enter');
+  assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), 'Why is @Shop.lua ');
+  await page.getByLabel('Message', { exact: true }).pressSequentially('cheap?');
+  await page.locator('.deylan-composer input[type=file]').setInputFiles({ name: 'error-log.txt', mimeType: 'text/plain', buffer: Buffer.from('Error: price is nil') });
+  await page.getByLabel('Attached files').getByText('error-log.txt').waitFor();
+  // Dropping on the conversation (not just the composer) attaches too.
+  const transfer = await page.evaluateHandle(() => { const t = new DataTransfer(); t.items.add(new File(['# Notes'], 'notes.md', { type: 'text/markdown' })); return t; });
+  await page.locator('.deylan-message-list').dispatchEvent('dragover', { dataTransfer: transfer }); await page.locator('.deylan-drop-overlay').waitFor();
+  await page.locator('.deylan-message-list').dispatchEvent('drop', { dataTransfer: transfer }); await page.getByLabel('Attached files').getByText('notes.md').waitFor();
+  await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.getByRole('button', { name: 'Send message', exact: true }).waitFor();
+  const sentMessage = page.locator('.deylan-message.user').last();
+  await sentMessage.locator('.message-files').getByText('error-log.txt').waitFor(); await sentMessage.locator('.message-files').getByText('Shop.lua').waitFor();
   // The mic lines up with the send button, idle and recording.
   const centre = async name => { const box = await page.getByRole('button', { name, exact: true }).boundingBox(); return box.y + box.height / 2; };
   assert.ok(Math.abs(await centre('Voice input') - await centre('Send message')) < 1, 'mic and send button share a centre line');
@@ -315,5 +331,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }
