@@ -28,8 +28,11 @@ export const ACTION_SCHEMA = { type: 'object', properties: { text: { type: 'stri
 export function parseAgentOutput(value, tools) {
   const d = typeof value === 'string' ? JSON.parse(value) : value;
   if (!d || typeof d.text !== 'string' || !Array.isArray(d.calls) || d.calls.length > 8) throw new Error('The agent returned an invalid response. No action was executed.');
+  // With no tools offered (a director decision), proposed actions are ignored: nothing runs, the text is the answer.
+  if (!tools.length) return { text: d.text, calls: [], truncated: false };
   const calls = d.calls.map(c => {
-    if (!c || !tools.some(t => t.name === c.name) || typeof c.arguments !== 'string') throw new Error('The agent requested an unavailable action. No action was executed.');
+    if (!c || typeof c.name !== 'string' || typeof c.arguments !== 'string') throw new Error('The agent returned an invalid action. No action was executed.');
+    // An unknown tool name goes back to the agent as an error result (the agent loop refuses tools it was not given), instead of ending the run.
     const args = JSON.parse(c.arguments); if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Invalid action arguments. No action was executed.');
     return { id: randomUUID(), name: c.name, args };
   }); return { text: d.text, calls, truncated: false };

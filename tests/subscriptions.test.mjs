@@ -35,12 +35,14 @@ test('agent profiles exclude API credentials, provider overrides, hooks and Node
   for (const key of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'NODE_OPTIONS', 'CLAUDE_CODE_OAUTH_TOKEN']) assert.equal(env[key], undefined);
   assert.throws(() => loginURL('https://auth.openai.com.evil.test/login', 'openai')); assert.throws(() => loginURL('javascript:alert(1)', 'anthropic')); assert.throws(() => loginURL('https://user:password@claude.ai/login', 'anthropic'));
 });
-test('structured subscription actions reject unknown tools, invalid arguments and unavailable actions', () => {
+test('structured subscription actions: invalid arguments are rejected, unknown tools go back to the agent, and a toolless decision ignores actions', () => {
   const tools = [{ name: 'read_file' }]; const good = parseAgentOutput({ text: '', calls: [{ name: 'read_file', arguments: '{"path":"hello.txt"}' }] }, tools);
   assert.deepEqual(good.calls[0].args, { path: 'hello.txt' }); assert.match(good.calls[0].id, /^[a-f0-9-]{36}$/);
-  assert.throws(() => parseAgentOutput({ text: '', calls: [{ name: 'Bash', arguments: '{}' }] }, tools));
+  // The agent loop refuses a tool it did not offer and tells the model, rather than ending the whole run.
+  assert.equal(parseAgentOutput({ text: '', calls: [{ name: 'Bash', arguments: '{}' }] }, tools).calls[0].name, 'Bash');
   assert.throws(() => parseAgentOutput({ text: '', calls: [{ name: 'read_file', arguments: '[]' }] }, tools));
-  assert.throws(() => parseAgentOutput({ text: '', calls: [{ name: 'read_file', arguments: '{}' }] }, []));
+  assert.throws(() => parseAgentOutput({ text: '', calls: [{ name: 7, arguments: '{}' }] }, tools));
+  assert.deepEqual(parseAgentOutput({ text: '{"passed":true}', calls: [{ name: 'read_file', arguments: '{}' }] }, []), { text: '{"passed":true}', calls: [], truncated: false });
 });
 test('official agent package integrity is checked before installation; exact extraction cannot write archive paths', async () => {
   const dir = await temporary(); const bytes = Buffer.from('fixture binary'); const archive = tar('package/agent.exe', bytes);

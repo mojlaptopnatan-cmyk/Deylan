@@ -355,3 +355,22 @@ test('a Dev Mode channel can be deleted: runs go, the chat stays (or goes too wh
   await s.rpc('deleteDevChannel', { chatId: chat.id, withChat: true });
   assert.ok(!s.store.data.chats.some(c => c.id === chat.id));
 });
+test('the reported horror-game run: an inspection handed back does not stop the builders, and a bad summary never stops the run', async t => {
+  const { s, chat } = await setup(t); const ran = []; let reviews = 0; let summaries = 0; let reviewData = null;
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') { assert.match(o.system, /Never make a separate look-only or inspection task/); return json(plan([task('inspector', [], { access: 'read', toolNames: ['read_file'] }), task('builder', ['inspector'], { toolNames: [] }), task('qa', ['builder'], { toolNames: [] })])); }
+    if (p === 'REVIEW') { reviews++; const d = JSON.parse(o.messages.at(-1).text); if (d.tasks[0].id === 'inspector') { reviewData = d; return json({ passed: false, issues: [{ taskId: 'inspector', severity: 'blocking', strategy: 'blocked', feedback: 'The game has not been built and the tool list is empty. Provide a connected Studio build capability to continue.' }] }); } return json({ passed: true, issues: [] }); }
+    if (p === 'INTEGRATION') { summaries++; return { text: 'not json at all', calls: [] }; }
+    if (p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    const role = /Role: (\w+)/.exec(o.system)[1]; ran.push(role);
+    if (role === 'builder') assert.ok(o.tools.some(x => x.name === 'write_file'), 'a building task with no listed tools gets the tools it is allowed');
+    return { text: `${role} done`, calls: [] };
+  };
+  await s.agent.send(chat.id, 'Create a simple first-person horror game');
+  assert.deepEqual(ran, ['inspector', 'builder', 'qa'], 'the builders still ran');
+  assert.deepEqual(reviewData.upcomingTasks.map(x => x.id), ['builder', 'qa'], 'the review knows the building comes later');
+  assert.ok(summaries >= 2, 'a bad summary is asked again');
+  assert.equal(chat.messages.at(-1).role, 'assistant', 'the run ends with an answer, not "We had to stop"');
+  assert.notEqual(chat.orchestration.status, 'Incomplete');
+});
