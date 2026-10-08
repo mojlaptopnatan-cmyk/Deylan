@@ -273,3 +273,5 @@ pre.deylan-pre { margin: 0; padding: 10px; max-height: 260px; overflow: auto; bo
 .deylan-schedule-prompt { color: var(--text-normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deylan-schedule-main .link-button { padding: 0; border: 0; background: none; color: var(--text-link); font: inherit; cursor: pointer; }
 .deylan-schedule-main .link-button:hover { text-decoration: underline; }
+.presence.attention { background: var(--status-warning); }
+.status-text.attention { color: var(--status-warning); }

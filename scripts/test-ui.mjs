@@ -71,7 +71,7 @@ const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { exe
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   env: { ...process.env, ...(process.env.MYAI_BROWSER_EXE ? { LD_LIBRARY_PATH: runtime, FONTCONFIG_PATH: path.join(runtime, 'fonts') } : {}) } });
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-const errors = []; page.on('pageerror', e => errors.push(e.message));
+const errors = []; page.on('pageerror', e => { errors.push(e.message); if (process.env.DEYLAN_DEBUG) console.log('PAGEERROR', e.message); });
 page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|violates.*policy/i.test(m.text())) errors.push(m.text()); });
 let lastPack = null;
 await page.exposeFunction('nativeCall', async (method, params) => {
@@ -166,10 +166,11 @@ try {
   await page.getByRole('button', { name: /^New chat/ }).click();
   await page.getByRole('button', { name: 'Dev Mode', exact: true }).click();
   await page.getByLabel('Message', { exact: true }).fill('Explain the inventory system.'); await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await page.getByText(/This is a mocked provider reply/).waitFor();
+  await page.locator('.deylan-message').getByText(/This is a mocked provider reply/).waitFor();
   await page.getByRole('region', { name: 'Dev Mode progress' }).waitFor();
   assert.equal(service.store.data.chats[0].orchestration.complete, true);
-  assert.equal(await page.getByRole('region', { name: 'Dev Mode progress' }).getByText('Programming', { exact: true }).count(), 1);
+  assert.equal(await page.getByRole('region', { name: 'Dev Mode progress' }).locator('.dev-agent .who strong').getByText('Programming', { exact: true }).count(), 1);
+  assert.match(await page.getByRole('region', { name: 'Dev Mode progress' }).locator('.dev-head').innerText(), /Complete/);
   await page.getByRole('region', { name: 'Dev Mode progress' }).screenshot({ path: path.resolve('../Deylan-Auto-Team.png') });
   assert.equal(await page.getByRole('button', { name: 'Chat', exact: true }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Agent', exact: true }).count(), 0);
@@ -344,6 +345,25 @@ try {
   const skillDialog = page.getByRole('dialog', { name: 'Safe player data' }); await skillDialog.getByText('PlayerData', { exact: false }).first().waitFor();
   await page.keyboard.press('Escape'); await skillDialog.waitFor({ state: 'detached' }); await page.keyboard.press('Escape');
   for (const text of ['joined the team', 'Deylan Pro is active', 'Kaito updated']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  // Removing a member asks in a layer on top of their profile; Cancel keeps the profile open.
+  const rinCard = await service.rpc('addTask', { projectId: service.state().projects[0].id, title: 'Polish the shop GUI', assigneeId: service.state().projects[0].members.find(m => m.name === 'Rin').id });
+  await memberList.getByRole('button', { name: /^Rin, / }).click();
+  const rinProfile = page.getByRole('dialog', { name: "Rin's profile" });
+  await rinProfile.getByRole('button', { name: 'Remove Rin' }).click();
+  const layer = rinProfile.getByRole('alertdialog', { name: 'Remove Rin?' });
+  await layer.waitFor();
+  const [cardBox, layerBox] = [await rinProfile.boundingBox(), await layer.boundingBox()];
+  assert.ok(layerBox.x >= cardBox.x - 1 && layerBox.width <= cardBox.width + 1, 'the confirmation sits on the profile card');
+  assert.equal(await page.evaluate(() => document.elementFromPoint(...(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('.popout-confirm-card').getBoundingClientRect()))?.closest('.popout-confirm') !== null), true, 'nothing covers it');
+  await page.screenshot({ path: path.resolve('../Deylan-Remove-Member.png'), animations: 'disabled' }).catch(() => {});
+  await layer.getByRole('button', { name: 'Cancel' }).click(); await layer.waitFor({ state: 'detached' }); await rinProfile.waitFor();
+  await rinProfile.getByRole('button', { name: 'Remove Rin' }).click(); await page.keyboard.press('Escape'); await layer.waitFor({ state: 'detached' });
+  assert.equal(await rinProfile.count(), 1, 'Escape closes only the confirmation');
+  await rinProfile.getByRole('button', { name: 'Remove Rin' }).click(); await layer.getByRole('button', { name: 'Remove Rin' }).click();
+  await rinProfile.waitFor({ state: 'detached' });
+  assert.ok(!service.state().projects[0].members.some(m => m.name === 'Rin'));
+  assert.equal(service.state().projects[0].tasks.find(t => t.id === rinCard.id).assigneeId, null, 'their cards become unassigned');
+  await service.rpc('removeTask', { projectId: service.state().projects[0].id, id: rinCard.id }); service.emitEvent({ type: 'board-updated', projectId: service.state().projects[0].id });
   // #tasks, history and the optional review gate.
   const workProject = service.state().projects[0];
   await page.locator('.deylan-sidebar').getByRole('button', { name: 'tasks', exact: true }).click();
@@ -558,5 +578,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; #tasks board and stand-up; history and revert; the optional review gate; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions, removing a member from a layered confirmation and Deylan Pro; #tasks board and stand-up; history and revert; the optional review gate; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

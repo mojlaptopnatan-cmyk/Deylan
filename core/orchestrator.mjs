@@ -142,7 +142,7 @@ export class Orchestrator {
     const catalog = registry.map(({ selection, description, capabilities }) => ({ selection, description, capabilities }));
     const directorMessages = context.messages.map(m => ({ ...m, openaiOutput: undefined, anthropicContent: undefined, geminiContent: undefined }));
     const decide = async (phase, instruction, data, validate = d => d) => {
-      boss.status = phase === 'Plan' ? 'Planning' : 'Reviewing'; o.status = phase; update(); let feedback = '';
+      boss.status = phase === 'Plan' ? 'Planning' : 'Reviewing'; o.status = phase; update(); let feedback = ''; let retriedSame = false; let switched = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         a.checkLimits?.(project, lead);
         budget.take(['Integration', 'Final Review'].includes(phase));
@@ -156,17 +156,20 @@ export class Orchestrator {
           signal.throwIfAborted(); const decision = validate(parseDecision(output)); progress(boss, `${phase} response received`, 'complete'); return decision;
         } catch (e) {
           const message = timeout.aborted && !signal.aborted ? `Director response timed out after ${Math.ceil(this.decisionTimeout / 1000)} seconds.` : e.message;
-          // A malformed decision is asked again of the same model, with the problem explained.
+          // A malformed decision is asked again of the same model once, with the problem explained; then another model tries.
           const malformed = e.invalidDecision || /valid structured decision|director plan|invalid or duplicate|unavailable tool|unknown member|cyclic|unknown task/.test(message);
-          progress(boss, malformed ? `${phase} answer was not usable: ${message} Asking again.` : message, malformed ? 'retry' : 'error');
-          if (malformed && !signal.aborted && attempt < 2) { feedback = plain(message, 1000); continue; }
+          progress(boss, malformed ? `${phase} answer was not usable: ${message}` : message, malformed ? 'retry' : 'error');
+          if (signal.aborted) throw new Error(message);
+          if (malformed && !retriedSame) { retriedSame = true; feedback = plain(message, 1000); continue; }
+          if (switched) throw new Error(message);
           if (isCreditError(message)) { (settings.creditLocked ||= {})[director.selection] = { at: Date.now() }; const index = registry.findIndex(m => m.selection === director.selection); if (index >= 0) registry.splice(index, 1); a.emit({ type: 'settings-updated' }); }
-          if (signal.aborted || attempt >= 1) throw new Error(message); feedback = plain(a.vault.redact(message), 1000);
+          feedback = plain(a.vault.redact(message), 1000); switched = true;
           const fallback = candidates.find(m => m.selection !== director.selection && !settings.creditLocked?.[m.selection]);
-          if (!fallback && isCreditError(message)) throw new Error(message);
+          if (!fallback && (isCreditError(message) || malformed)) throw new Error(message);
           if (fallback) { director = { ...fallback, effort: chooseEffort(fallback, difficulty) }; Object.assign(boss, { provider: director.provider, model: director.model, effort: director.effort }); progress(boss, `Retrying with ${director.model}`, 'retry'); }
         }
       }
+      throw new Error(`The director could not produce a usable ${phase.toLowerCase()} decision.`);
     };
     const record = task => ({ id: task.id, role: task.role, task: plain(task.task, 3000), dependencies: task.dependencies, acceptance: task.acceptance, toolNames: task.toolNames, result: plain(task.result, 8000), status: task.status, toolErrors: (task.messages || []).filter(m => m.role === 'tool' && m.result?.error).slice(-12).map(m => ({ tool: m.name, error: plain(m.result.error, 1000) })), evidence: (task.messages || []).filter(m => m.role === 'tool').slice(-8).map(m => ({ tool: m.name, resultExcerpt: plain(JSON.stringify(m.result), 1000), excerptOnly: true })) });
     const select = (t, avoid = null) => {

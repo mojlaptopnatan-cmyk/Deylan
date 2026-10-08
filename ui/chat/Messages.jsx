@@ -1,14 +1,15 @@
+import { DevRun } from './DevRun.jsx';
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parseBlocks, Blocks, HighlightedCode } from '../lib/markdown.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { Avatar, Badge, Progress } from '../components/Display.jsx';
+import { Avatar, Badge } from '../components/Display.jsx';
 import { MemberAvatar } from '../team/MemberAvatar.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { useContextMenu, useMenu } from '../components/Menu.jsx';
 import { useConfirm } from '../components/Modal.jsx';
 import { providerLabel } from '../lib/api.js';
 import { EFFORT_LABELS } from '../../core/models.mjs';
-import { agentPresence, shortTime, timestamp } from '../lib/format.js';
+import { shortTime, timestamp } from '../lib/format.js';
 import { useApp } from '../AppContext.js';
 import { dc } from '../theme/discord.js';
 import { useLive } from '../lib/live.js';
@@ -182,70 +183,6 @@ function ChatMessage({ message: m, start, copy, chat, running }) {
   </li>;
 }
 
-/** Inline Dev Mode run: Director first, then specialists, compact and expandable. */
-export function TeamRun({ run }) {
-  const [expanded, setExpanded] = useState(true);
-  const director = run.agents.find(a => a.id === 'director'); const specialists = run.agents.filter(a => a.id !== 'director');
-  const done = specialists.filter(a => a.status === 'Complete').length;
-  return <section className={dc('settingsCard') + ' deylan-team-run'} data-deylan-region="agent-run" aria-label="Dev Mode progress">
-    <button type="button" className="team-heading" aria-expanded={expanded} onClick={() => setExpanded(x => !x)}>
-      <Icon name="spark" size={16}/><strong>Dev Mode</strong><span className={'status-text ' + agentPresence(run.status)}>{run.status}</span>
-      <span className="meta"><span>{done}/{specialists.length} specialists</span><span>{run.calls}/{run.maxCalls} calls</span></span><Icon name="chevron" size={16}/>
-    </button>
-    {expanded && <>
-      <div className="team-progress"><Progress value={run.calls} max={run.maxCalls} label="Model calls used" tone={run.complete ? 'success' : ['Failed', 'Stopped', 'Incomplete'].includes(run.status) ? 'danger' : undefined}/></div>
-      {run.goal && <p className="team-goal">{run.goal}</p>}
-      <RunActivity run={run}/>
-      <div className="team-roster">{[director, ...specialists].filter(Boolean).map(node => <AgentRow key={node.id} node={node} run={run}/>)}</div>
-      {!run.complete && ['Incomplete', 'Stopped'].includes(run.status) && <p className="team-warning">Work has not passed the completion checks.</p>}
-    </>}
-  </section>;
-}
-
-const elapsed = ms => { const seconds = Math.max(0, Math.floor(ms / 1000)); return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`; };
-/** Observable work only: stages, provider response counts, actions and approvals. */
-export function RunActivity({ run, open = false }) {
-  const [now, setNow] = useState(Date.now());
-  const live = !run.finishedAt && !['Complete', 'Stopped', 'Incomplete'].includes(run.status);
-  useEffect(() => { setNow(Date.now()); if (!live) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [run.id, live]);
-  const time = run.finishedAt || now;
-  const stages = ['Plan', 'Working', 'Review', 'Integration', 'Final Review'];
-  const current = stages.indexOf(run.status);
-  const active = run.agents.filter(n => ['Planning', 'Working', 'Reworking', 'Reviewing'].includes(n.status));
-  const history = run.activity || [];
-  return <div className="deylan-run-activity">
-    <div className="run-clock"><strong>{live ? 'Running' : run.status} · {elapsed(time - run.startedAt)}</strong><span>{history.length ? `Last activity ${elapsed(time - (run.lastActivityAt || run.startedAt))} ago` : 'Waiting for run details'}</span></div>
-    <ol className="run-stages" aria-label="Run stages">{stages.map((stage, i) => <li key={stage} className={run.complete ? 'done' : current === i ? 'current' : ''} aria-current={current === i ? 'step' : undefined}>{stage === 'Plan' ? 'Planning' : stage === 'Working' ? 'Building' : stage === 'Review' ? 'Checking' : stage === 'Integration' ? 'Combining' : 'Final check'}</li>)}</ol>
-    {live && active.map(node => <div className="run-current" key={node.id}>
-      <strong>{node.role}</strong><span>{node.activity || node.task}</span>
-      <small>{node.model} · {EFFORT_LABELS[node.effort] || node.effort} effort{node.responseChars > 0 ? ` · ${node.responseChars.toLocaleString()} response characters` : ''}{node.tokens ? ` · ${node.tokens.input.toLocaleString()} in / ${node.tokens.output.toLocaleString()} out tokens` : ''}</small>
-      {now - (node.lastActivityAt || run.startedAt) >= 45000 && <p className="run-wait">No new update for {elapsed(now - (node.lastActivityAt || run.startedAt))}. {node.activity?.startsWith('Waiting for approval') ? 'An approval is needed to continue.' : node.activity?.startsWith('Running ') || node.activity?.startsWith('Approved ') ? 'Waiting for the tool to return.' : 'Waiting for the provider to return a response.'}</p>}
-    </div>)}
-    {run.error && <p className="team-warning" role="status">{run.error}</p>}
-    {history.length > 0 && <details className="run-history" open={open || undefined}><summary>Activity · {history.length}{history.length === 100 ? ' recent' : ''} updates</summary><ol>{history.slice(-20).map((event, i) => <li key={`${event.at}-${i}`} className={event.kind}><time>{elapsed(event.at - run.startedAt)}</time><span><strong>{event.actor}</strong> {event.text}</span></li>)}</ol></details>}
-  </div>;
-}
-
-export function AgentRow({ node, run, open = false }) {
-  const { action, safely } = useApp();
-  const isDirector = node.id === 'director'; const status = agentPresence(node.status);
-  return <details className={'deylan-agent-row ' + (isDirector ? 'director' : '')} open={open || undefined}>
-    <summary>
-      <Avatar kind={isDirector ? 'director' : 'agent'} name={node.role} size={28} icon={isDirector ? 'crown' : undefined} status={status}/>
-      <span className="who"><strong>{node.role}{isDirector && <Badge tone="accent">Director</Badge>}</strong><small>{node.model} · {EFFORT_LABELS[node.effort] || node.effort} effort{node.revisions > 0 ? ` · revision ${node.revisions}` : ''}</small></span>
-      <span className={'status-text ' + status}>{node.status}</span>
-    </summary>
-    {node.activity && <p className="agent-current">{node.activity}</p>}
-    <div className="details">
-      <p>{node.task}</p>
-      {node.dependencies?.length > 0 && <p>After: {node.dependencies.map(id => run.agents.find(n => n.id === id)?.role || id).join(', ')}</p>}
-      {node.toolNames?.length > 0 && <div className="tools">{node.toolNames.map(t => <Badge key={t}>{t}</Badge>)}</div>}
-      {node.feedback && <p className="feedback">Director feedback: {node.feedback}</p>}
-      {node.result && <details className="agent-result"><summary>Result</summary><Markup text={node.result.slice(0, 8000)} copy={text => safely(action('copyText', { text }, 'Copied'))}/></details>}
-    </div>
-  </details>;
-}
-
 /** End of a reply that changed files: how many, and one button to undo them all. */
 function ChangesBar({ chatId, changes, running }) {
   const undo = useUndo(chatId); const open = changes.filter(m => !m.undo.undoneAt);
@@ -279,10 +216,10 @@ export function MessageList({ chat }) {
       const start = !previous || authorOf(previous) !== authorOf(m) || (m.at || 0) - (previous.at || 0) > GROUP_WINDOW || Boolean(m.toolCapture);
       node = <ChatMessage message={m} start={start} copy={copy} chat={chat} running={running}/>; previous = m;
     }
-    const run = chat.orchestration?.userMessageId === m.id ? chat.orchestration : null;
+    const run = [chat.orchestration, ...(chat.runs || [])].find(r => r?.userMessageId === m.id) || null;
     if (run) previous = null;
     const changes = endsOfTurns.get(m.id);
-    return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><TeamRun key={run.id} run={run}/></li>}{changes && !(running && m === chat.messages.at(-1)) && <ChangesBar chatId={chat.id} changes={changes} running={running}/>}</Fragment>;
+    return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><DevRun key={run.id} run={run} chat={chat}/></li>}{changes && !(running && m === chat.messages.at(-1)) && <ChangesBar chatId={chat.id} changes={changes} running={running}/>}</Fragment>;
   });
 }
 
