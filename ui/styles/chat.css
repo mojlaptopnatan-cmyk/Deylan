@@ -234,3 +234,15 @@
 
 /* Long chats: messages outside the view skip layout and paint until scrolled to. */
 .deylan-message-item, .deylan-list-item { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+
+/* Undo file changes */
+.deylan-tool-result summary .change { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deylan-tool-result summary .change code { font-size: 12px; }
+.deylan-tool-result .undo-button { margin-left: auto; min-height: 24px; padding: 0 8px; }
+.deylan-tool-result > summary > .undo-button + svg:last-child { margin-left: 4px; }
+.deylan-tool-result.undone { border-left-color: var(--text-muted); opacity: .75; }
+.deylan-tool-result.undone .change code { text-decoration: line-through; }
+.deylan-changes-bar { display: flex; align-items: center; gap: 10px; margin: 4px 48px 6px 72px; max-width: 640px; padding: 8px 10px 8px 12px; border-radius: var(--radius-small); background: var(--background-base-lower); color: var(--text-default); font-size: 14px; }
+.deylan-changes-bar > svg { flex: none; color: var(--brand-experiment); }
+.deylan-changes-bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deylan-changes-bar small { margin-left: 6px; color: var(--text-muted); font-size: 12px; }

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
+import { hashText } from './undo.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient } from './playtest.mjs';
 
 const s = description => ({ type: 'string', description });
@@ -140,7 +141,7 @@ export class Tools {
         await fs.mkdir(path.dirname(to), { recursive: true });
         await fs.copyFile(from, to, 1); // COPYFILE_EXCL: refuse to overwrite.
         try { await fs.unlink(from); } catch (error) { throw new Error(`Destination was copied, but source could not be removed: ${error.message}`); }
-        this.store.rememberFile(project.id, args.destination); return { moved: args.destination };
+        this.store.rememberFile(project.id, args.destination); return { moved: args.destination, __undo: { kind: 'move', file: to, path: args.destination, from, fromPath: args.source, after: hashText(await fs.readFile(to)) } };
       }
       const file = await this.file(project, args.path, signal);
       if (name === 'read_file') {
@@ -150,7 +151,7 @@ export class Tools {
         this.store.rememberFile(project.id, args.path); return { path: args.path, totalLines: lines.length, startLine: start, endLine: end, text: lines.slice(start - 1, end).map((l, i) => `${start + i}: ${l}`).join('\n') };
       }
       const backup = await this.backup(file);
-      if (name === 'delete_file') { if (!backup) throw new Error('File does not exist.'); await fs.unlink(file); return { deleted: args.path, recovery: backup }; }
+      if (name === 'delete_file') { if (!backup) throw new Error('File does not exist.'); await fs.unlink(file); return { deleted: args.path, recovery: backup, __undo: { kind: 'deleted', file, path: args.path, recovery: backup, after: null } }; }
       let content = args.content;
       if (name === 'edit_file') {
         if (typeof args.oldText !== 'string' || !args.oldText) throw new Error('oldText cannot be empty.');
@@ -160,7 +161,7 @@ export class Tools {
       }
       if (typeof content !== 'string' || Buffer.byteLength(content) > 1000000) throw new Error('Writes must contain text under 1 MB.');
       await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, content, 'utf8');
-      this.index.indexes.delete(project.id); this.semantic?.invalidate(project.id); this.store.rememberFile(project.id, args.path); return { saved: args.path, recovery: backup };
+      this.index.indexes.delete(project.id); this.semantic?.invalidate(project.id); this.store.rememberFile(project.id, args.path); return { saved: args.path, recovery: backup, __undo: { kind: backup ? 'edited' : 'created', file, path: args.path, recovery: backup, after: hashText(content) } };
     }
     if (name === 'run_command') {
       if (!project) throw new Error('Select a project before running a command.');

@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon.jsx';
 import { Avatar, Badge, Progress } from '../components/Display.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { useContextMenu, useMenu } from '../components/Menu.jsx';
+import { useConfirm } from '../components/Modal.jsx';
 import { providerLabel } from '../lib/api.js';
 import { EFFORT_LABELS } from '../../core/models.mjs';
 import { agentPresence, shortTime, timestamp } from '../lib/format.js';
@@ -22,10 +23,26 @@ export const Markup = memo(function Markup({ text, copy }) {
   return <div className={dc('markup') + ' deylan-markup'}><Blocks blocks={blocks} CodeBlock={CodeBlock}/></div>;
 });
 
-function ToolResult({ message: m }) {
-  const failed = Boolean(m.result?.error);
-  return <details className={'deylan-tool-result ' + (failed ? 'failed' : '')}>
-    <summary><Icon name={failed ? 'close' : 'wrench'} size={16}/>{m.name.replaceAll('_', ' ')}<small>{failed ? 'Declined or failed' : 'Tool result'} · {shortTime(m.at)}</small><Icon name="chevron" size={16}/></summary>
+const CHANGE = { created: 'Created', edited: 'Edited', deleted: 'Deleted', move: 'Moved' };
+
+/** Undoes Deylan's file changes, asking first when a file was edited again since. */
+export function useUndo(chatId) {
+  const { action, toast } = useApp(); const confirm = useConfirm();
+  return async ids => {
+    try {
+      let result = await action('undoChanges', { chatId, messageIds: ids });
+      if (result?.needsConfirm && await confirm({ title: 'Undo anyway?', body: `${result.message} Your current version is kept as a recovery copy.`, confirmLabel: 'Undo anyway', danger: true })) result = await action('undoChanges', { chatId, messageIds: ids, force: true });
+      if (result?.undone) toast(`Undid ${result.undone} file change${result.undone === 1 ? '' : 's'}.`, { tone: 'success' });
+    } catch { /* The error is already shown. */ }
+  };
+}
+
+function ToolResult({ message: m, chatId, running }) {
+  const failed = Boolean(m.result?.error); const undo = useUndo(chatId); const u = m.undo;
+  return <details className={'deylan-tool-result ' + (failed ? 'failed' : '') + (u?.undoneAt ? ' undone' : '')}>
+    <summary><Icon name={failed ? 'close' : 'wrench'} size={16}/>{u ? <span className="change">{CHANGE[u.kind]} <code>{u.kind === 'move' ? `${u.fromPath} → ${u.path}` : u.path}</code></span> : m.name.replaceAll('_', ' ')}<small>{failed ? 'Declined or failed' : u?.undoneAt ? 'Undone' : 'Tool result'} · {shortTime(m.at)}</small>
+      {u && !u.undoneAt && <Button variant="ghost" size="sm" icon="refresh" className="undo-button" disabled={running} onClick={e => { e.preventDefault(); undo([m.id]); }}>Undo</Button>}
+      <Icon name="chevron" size={16}/></summary>
     <pre>{JSON.stringify(m.result, null, 2)}</pre>
   </details>;
 }
@@ -137,13 +154,32 @@ export function AgentRow({ node, run, open = false }) {
   </details>;
 }
 
+/** End of a reply that changed files: how many, and one button to undo them all. */
+function ChangesBar({ chatId, changes, running }) {
+  const undo = useUndo(chatId); const open = changes.filter(m => !m.undo.undoneAt);
+  if (!open.length) return null;
+  const files = [...new Set(open.map(m => m.undo.path))];
+  return <li className="deylan-list-item"><div className="deylan-changes-bar" role="group" aria-label="File changes in this reply">
+    <Icon name="files" size={16}/><span><strong>{files.length} file{files.length === 1 ? '' : 's'} changed</strong> <small>{files.slice(0, 3).join(', ')}{files.length > 3 ? ` and ${files.length - 3} more` : ''}</small></span>
+    <Button variant="secondary" size="sm" icon="refresh" disabled={running} onClick={() => undo(open.map(m => m.id))}>Undo all</Button>
+  </div></li>;
+}
+
 export function MessageList({ chat }) {
   const { action, safely, running } = useApp();
   const copy = text => safely(action('copyText', { text }, 'Copied'));
+  // File changes per reply: shown together after the reply's last message.
+  const endsOfTurns = new Map(); let turn = [];
+  chat.messages.forEach((m, i) => {
+    if (m.role === 'user' && !m.toolCapture) turn = [];
+    if (m.undo) turn.push(m);
+    const next = chat.messages[i + 1];
+    if (turn.length && (!next || (next.role === 'user' && !next.toolCapture))) endsOfTurns.set(m.id, turn);
+  });
   let previous = null;
   return chat.messages.map(m => {
     let node;
-    if (m.role === 'tool') { node = <li className="deylan-list-item"><ToolResult message={m}/></li>; previous = null; }
+    if (m.role === 'tool' || m.role === 'change') { node = <li className="deylan-list-item"><ToolResult message={m} chatId={chat.id} running={running}/></li>; previous = null; }
     else if (m.role === 'notice') { node = <li className={dc('messageListItem') + ' deylan-list-item'}><div className={dc('systemMessage') + ' deylan-system-message'} role="note"><Icon name="info" size={18}/><span>{m.text}</span></div></li>; previous = null; }
     else {
       const start = !previous || authorOf(previous) !== authorOf(m) || (m.at || 0) - (previous.at || 0) > GROUP_WINDOW || Boolean(m.toolCapture);
@@ -151,7 +187,8 @@ export function MessageList({ chat }) {
     }
     const run = chat.orchestration?.userMessageId === m.id ? chat.orchestration : null;
     if (run) previous = null;
-    return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><TeamRun key={run.id} run={run}/></li>}</Fragment>;
+    const changes = endsOfTurns.get(m.id);
+    return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><TeamRun key={run.id} run={run}/></li>}{changes && !(running && m === chat.messages.at(-1)) && <ChangesBar chatId={chat.id} changes={changes} running={running}/>}</Fragment>;
   });
 }
 

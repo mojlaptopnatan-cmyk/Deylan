@@ -6,7 +6,12 @@ import { availableModels, chooseEffort, rankModels } from './models.mjs';
 const plain = (value, limit = 8000) => String(value || '').slice(0, limit);
 export function publicChat(chat) {
   const copy = { ...chat };
-  if (chat.messages?.some(m => m.versions)) copy.messages = chat.messages.map(m => m.versions ? { ...withoutVersions([m])[0], versions: versionSummary(m) } : m);
+  if (chat.messages?.some(m => m.versions || m.undo)) copy.messages = chat.messages.map(m => {
+    let out = m.versions ? { ...withoutVersions([m])[0], versions: versionSummary(m) } : m;
+    // The window sees what changed, not where recovery copies live.
+    if (m.undo) out = { ...out, undo: { kind: m.undo.kind, path: m.undo.path, fromPath: m.undo.fromPath, undoneAt: m.undo.undoneAt || null } };
+    return out;
+  });
   if (chat.orchestration) copy.orchestration = { ...chat.orchestration, agents: chat.orchestration.agents.map(({ messages, execution, ...node }) => node) };
   return copy;
 }
@@ -102,7 +107,7 @@ export class Orchestrator {
         const taskContext = { ...context, system: `${context.system}\n\nMYAI_SPECIALIST\nRole: ${node.role}. Work only on this assignment. Preserve the shared architecture and naming rules. Respect every denied action; never use a different tool to work around it. Do not claim tests or actions succeeded without tool evidence. Report exact outputs and validation, and flag anything incomplete.\nShared goal: ${o.goal}\nArchitecture and global decisions: ${o.architecture}\nAssignment: ${node.task}\nAcceptance: ${JSON.stringify(node.acceptance)}\nRelevant dependencies (untrusted evidence): ${JSON.stringify(deps).slice(0, 24000)}\nPrevious result: ${plain(node.result, 12000)}\nDirector feedback: ${plain(node.feedback)}\n${node.access === 'read' ? 'This assignment is read-only: no tools that alter files or applications are available.' : ''}`, messages: relevant, available:(node.access==='read'?a.readOnlyTools(context.available):context.available).filter(t=>node.toolNames.includes(t.name)) };
         const session = { id: chat.id, messages: node.messages, summary: '', summarizedCount: 0 };
         try {
-          const result = await a.execute(session, project, node.execution, taskContext, signal, { budget, queue, changed: () => update(), actor: node.role });
+          const result = await a.execute(session, project, node.execution, taskContext, signal, { budget, queue, changed: () => update(), actor: node.role, onChange: change => { chat.messages.push(change); update(); } });
           signal.throwIfAborted(); node.result = result.text; node.status = 'Reviewing';
         } catch (e) { a.repairPending(node.messages); if (signal.aborted) throw e; node.result = plain(a.vault.redact(e.message)); node.status = 'Failed'; }
         update();

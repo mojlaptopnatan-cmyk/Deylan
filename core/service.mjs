@@ -15,6 +15,8 @@ import { validateEffort, normalizeModel, listModels, modelLock } from './models.
 import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
+import { undoChange } from './undo.mjs';
+import { within } from './tools.mjs';
 import { transcribe, voiceProvider } from './voice.mjs';
 import { recordUsage } from './usage.mjs';
 import { usageTokens } from './streaming.mjs';
@@ -62,6 +64,11 @@ export class AppService extends EventEmitter {
       this.updateTimers = [setTimeout(check, this.updates.firstCheckDelay ?? 20000), setInterval(check, 6 * 3600 * 1000)];
       for (const timer of this.updateTimers) timer.unref?.();
     }
+  }
+  recordUndo(chat, done) {
+    const list = done.map(d => d.removed ? `removed ${d.removed}` : `restored ${d.restored}`).join(', ');
+    chat.messages.push({ id: newId(), role: 'notice', undoNote: true, text: `Undid Deylan's file changes: ${list}.`, at: Date.now() });
+    chat.updatedAt = Date.now(); this.store.save(); this.agent.changed(chat);
   }
   updateToken() { try { return this.vault.getConnection('updater').headers?.Authorization || null; } catch { return null; } }
   publicUpdate() { const { asset, checksum, file, ...rest } = this.update; return { ...rest, downloaded: Boolean(file), configured: Boolean(this.updates), repository: this.updates?.repository || null, hasToken: Boolean(this.updateToken()), portable: Boolean(this.updates?.portable) }; }
@@ -199,6 +206,23 @@ export class AppService extends EventEmitter {
         forkPrompt(chat, index, { text, meta: p.model ? { requested: p.model } : {} });
         chat.updatedAt = Date.now(); this.store.save(); this.agent.changed(chat);
         this.agent.send(p.chatId, null, [], { resume: true, model: p.model || null }).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
+      }
+      case 'undoChanges': {
+        // Newest first, so a file edited twice goes back step by step.
+        const chat = this.store.chat(p.chatId); if (this.agent.runs.has(p.chatId)) throw new Error('Stop the task before undoing its changes.');
+        if (!Array.isArray(p.messageIds) || !p.messageIds.length || p.messageIds.length > 200) throw new Error('Choose changes to undo.');
+        const targets = chat.messages.filter(m => p.messageIds.includes(m.id) && m.undo && !m.undo.undoneAt).reverse();
+        if (!targets.length) throw new Error('Those changes were already undone.');
+        const done = [];
+        for (const message of targets) {
+          const record = message.undo; const project = record.projectId ? this.store.data.projects.find(x => x.id === record.projectId) : null;
+          if (!project) throw new Error('The project for this change no longer exists.');
+          if (within(this.store.directory, record.file)) throw new Error('This change cannot be undone.');
+          try { done.push(await undoChange(record, { backup: file => this.tools.backup(file), force: p.force === true })); }
+          catch (error) { if (done.length) this.recordUndo(chat, done); if (error.code === 'changed') return { needsConfirm: true, message: error.message, undone: done.length }; throw error; }
+          record.undoneAt = Date.now(); this.index.indexes.delete(project.id); this.semantic?.invalidate?.(project.id);
+        }
+        this.recordUndo(chat, done); return { undone: done.length };
       }
       case 'switchVersion': {
         const chat = this.store.chat(p.chatId); if (this.agent.runs.has(p.chatId)) throw new Error('Stop the task before switching versions.');
