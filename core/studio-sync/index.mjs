@@ -155,4 +155,4 @@ export class StudioSync {
     return this.send(res, 404, { error: 'Unknown request.' });
   }
 }
-const valid = s => s && typeof s.path === 'string' && typeof s.source === 'string' && ['Script', 'LocalScript', 'ModuleScript'].includes(s.className);
+const valid = s => s && typeof s.path === 'string' && typeof s.source === 'string' && (s.model === true ? typeof s.className === 'string' : ['Script', 'LocalScript', 'ModuleScript'].includes(s.className));

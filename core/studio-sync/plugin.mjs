@@ -3,18 +3,19 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export const PLUGIN_VERSION = 1;
+export const PLUGIN_VERSION = 2;
 export const PLUGIN_FILE = 'DeylanSync.lua';
 export const PORTS = [34872, 34873, 34874, 34875, 34876];
 
 export const PLUGIN_SOURCE = String.raw`-- Deylan Sync ${PLUGIN_VERSION}: keeps this place's scripts in step with a Deylan project folder
--- (Rojo layout), and lets Deylan run code and run the game for tests.
+-- (Rojo layout), plus models you tag "DeylanSync", and lets Deylan run code and run the game for tests.
 -- It only talks to Deylan on this computer (localhost), and only for the place it was paired in.
 local HttpService = game:GetService("HttpService")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local LogService = game:GetService("LogService")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
+local CollectionService = game:GetService("CollectionService")
 
 -- Plugins also load inside play-test sessions; only the editor syncs.
 if not RunService:IsEdit() then
@@ -69,7 +70,7 @@ end
 
 -- ---------- UI ----------
 local toolbar = plugin:CreateToolbar("Deylan")
-local button = toolbar:CreateButton("Deylan Sync", "Sync this place's scripts with Deylan", "")
+local button = toolbar:CreateButton("Deylan Sync", "Sync this place's scripts (and models tagged DeylanSync) with Deylan", "")
 local widget = plugin:CreateDockWidgetPluginGui("DeylanSync", DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, false, 320, 230, 280, 190))
 widget.Title = "Deylan Sync"
 local frame = Instance.new("Frame")
@@ -180,6 +181,7 @@ local function refreshRoots()
 			roots[node] = table.concat(parts, "/")
 		end
 	end
+	roots[workspace] = "Workspace"
 end
 
 -- The path of a script, or nil (and "ambiguous") when a same-named sibling makes it impossible to map.
@@ -225,13 +227,419 @@ local function pathOf(instance: Instance): (string?, { [string]: string }, boole
 	return p, containers, false
 end
 
+-- ---------- models (anything tagged DeylanSync) ----------
+-- A tagged model, part or folder is one .model.json file. The JSON is written in a fixed
+-- form (sorted keys, 4 decimals) that Deylan writes too, so both sides compare it exactly.
+local SYNC_TAG = "DeylanSync"
+local MODEL_LIMIT = 3000
+local PART_PROPS = { Size = "v3", CFrame = "cf", Color = "c3", Material = "enum:Material", Transparency = "num", Reflectance = "num", Anchored = "bool", CanCollide = "bool", CanTouch = "bool", CanQuery = "bool", CastShadow = "bool", Massless = "bool", Locked = "bool" }
+local LIGHT_PROPS = { Brightness = "num", Color = "c3", Range = "num", Enabled = "bool", Shadows = "bool", Angle = "num", Face = "enum:NormalId" }
+local SCRIPT_PROPS = { Source = "str", Enabled = "bool" }
+local JOINT_PROPS = { Part0 = "ref", Part1 = "ref", C0 = "cf", C1 = "cf" }
+local CLASS_PROPS = {
+	Part = { Shape = "enum:PartType" },
+	MeshPart = { MeshId = "str", TextureID = "str" },
+	Model = { WorldPivot = "cf" },
+	Decal = { Texture = "str", Color3 = "c3", Transparency = "num", Face = "enum:NormalId" },
+	Texture = { Texture = "str", Color3 = "c3", Transparency = "num", Face = "enum:NormalId", StudsPerTileU = "num", StudsPerTileV = "num" },
+	PointLight = { Brightness = "num", Color = "c3", Range = "num", Enabled = "bool", Shadows = "bool" },
+	SpotLight = LIGHT_PROPS,
+	SurfaceLight = LIGHT_PROPS,
+	Attachment = { CFrame = "cf" },
+	ProximityPrompt = { ActionText = "str", ObjectText = "str", HoldDuration = "num", MaxActivationDistance = "num", RequiresLineOfSight = "bool", KeyboardKeyCode = "enum:KeyCode" },
+	ClickDetector = { MaxActivationDistance = "num" },
+	Sound = { SoundId = "str", Volume = "num", Looped = "bool", PlaybackSpeed = "num" },
+	StringValue = { Value = "str" },
+	NumberValue = { Value = "num" },
+	IntValue = { Value = "num" },
+	BoolValue = { Value = "bool" },
+	Script = SCRIPT_PROPS,
+	LocalScript = SCRIPT_PROPS,
+	ModuleScript = { Source = "str" },
+	SpecialMesh = { MeshType = "enum:MeshType", MeshId = "str", TextureId = "str", Scale = "v3" },
+	WeldConstraint = { Part0 = "ref", Part1 = "ref", Enabled = "bool" },
+	Weld = JOINT_PROPS,
+	Motor6D = JOINT_PROPS,
+}
+-- Studio cannot build these from data (their geometry lives in Roblox); they sync from Studio to the file only.
+local NOT_FROM_FILE = { MeshPart = true, UnionOperation = true, IntersectOperation = true, NegateOperation = true, SurfaceAppearance = true, PackageLink = true, Terrain = true }
+
+local function propsFor(instance: Instance): { [string]: string }
+	local out = {}
+	if instance:IsA("BasePart") then
+		for k, v in PART_PROPS do
+			out[k] = v
+		end
+	end
+	for k, v in CLASS_PROPS[instance.ClassName] or {} do
+		out[k] = v
+	end
+	return out
+end
+
+local function relativePath(root: Instance, instance: Instance): string?
+	local names = {}
+	local node: Instance? = instance
+	while node and node ~= root do
+		table.insert(names, 1, node.Name)
+		node = node.Parent
+	end
+	if node ~= root then
+		return nil
+	end
+	return table.concat(names, "/")
+end
+local function resolvePath(root: Instance, p: string): Instance?
+	local node: Instance? = root
+	for name in string.gmatch(p, "[^/]+") do
+		node = node and node:FindFirstChild(name)
+	end
+	return node
+end
+
+local function encodeValue(kind: string, value: any, root: Instance): any
+	if kind == "v3" then
+		return { Vector3 = { value.X, value.Y, value.Z } }
+	elseif kind == "cf" then
+		local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = value:GetComponents()
+		return { CFrame = { position = { x, y, z }, orientation = { { r00, r01, r02 }, { r10, r11, r12 }, { r20, r21, r22 } } } }
+	elseif kind == "c3" then
+		return { Color3uint8 = { math.round(value.R * 255), math.round(value.G * 255), math.round(value.B * 255) } }
+	elseif string.sub(kind, 1, 5) == "enum:" then
+		return value.Name
+	elseif kind == "ref" then
+		if typeof(value) ~= "Instance" then
+			return nil
+		end
+		local p = relativePath(root, value)
+		return if p then { Ref = p } else nil
+	elseif kind == "num" and type(value) == "number" then
+		return value
+	elseif kind == "bool" and type(value) == "boolean" then
+		return value
+	elseif kind == "str" and type(value) == "string" then
+		return value
+	end
+	return nil
+end
+local function decodeValue(kind: string, raw: any, root: Instance?): any
+	if kind == "v3" then
+		local t = if type(raw) == "table" and raw.Vector3 then raw.Vector3 else raw
+		return Vector3.new(t[1], t[2], t[3])
+	elseif kind == "cf" then
+		local t = if type(raw) == "table" and raw.CFrame then raw.CFrame else raw
+		local p, o = t.position, t.orientation
+		return CFrame.new(p[1], p[2], p[3], o[1][1], o[1][2], o[1][3], o[2][1], o[2][2], o[2][3], o[3][1], o[3][2], o[3][3])
+	elseif kind == "c3" then
+		local t = if type(raw) == "table" and raw.Color3uint8 then raw.Color3uint8 else raw
+		return Color3.fromRGB(t[1], t[2], t[3])
+	elseif string.sub(kind, 1, 5) == "enum:" then
+		return (Enum :: any)[string.sub(kind, 6)][raw]
+	elseif kind == "ref" then
+		return if root and type(raw) == "table" and type(raw.Ref) == "string" then resolvePath(root, raw.Ref) else nil
+	elseif kind == "num" then
+		return tonumber(raw)
+	elseif kind == "bool" then
+		return raw == true
+	elseif kind == "str" then
+		return if type(raw) == "string" then raw else nil
+	end
+	return nil
+end
+local function encodeAttribute(value: any): any
+	local t = typeof(value)
+	if t == "string" or t == "number" or t == "boolean" then
+		return value
+	elseif t == "Color3" then
+		return encodeValue("c3", value, game)
+	elseif t == "Vector3" then
+		return encodeValue("v3", value, game)
+	end
+	return nil
+end
+local function decodeAttribute(raw: any): any
+	if type(raw) ~= "table" then
+		return raw
+	elseif raw.Color3uint8 then
+		return decodeValue("c3", raw)
+	elseif raw.Vector3 then
+		return decodeValue("v3", raw)
+	end
+	return nil
+end
+
+local function serialize(instance: Instance, root: Instance, count: { n: number }): { [string]: any }
+	count.n += 1
+	if count.n > MODEL_LIMIT then
+		error("more than " .. MODEL_LIMIT .. " items")
+	end
+	local node: { [string]: any } = { className = instance.ClassName }
+	if instance ~= root then
+		node.name = instance.Name
+	end
+	local props = {}
+	for name, kind in propsFor(instance) do
+		local ok, value = pcall(function()
+			return (instance :: any)[name]
+		end)
+		if ok and value ~= nil then
+			local encoded = encodeValue(kind, value, root)
+			if encoded ~= nil then
+				props[name] = encoded
+			end
+		end
+	end
+	if next(props) then
+		node.properties = props
+	end
+	local attributes = {}
+	for key, value in instance:GetAttributes() do
+		local encoded = encodeAttribute(value)
+		if encoded ~= nil and key ~= PLACE_ATTRIBUTE then
+			attributes[key] = encoded
+		end
+	end
+	if next(attributes) then
+		node.attributes = attributes
+	end
+	local tags = CollectionService:GetTags(instance)
+	if #tags > 0 then
+		table.sort(tags)
+		node.tags = tags
+	end
+	local children = {}
+	for _, child in instance:GetChildren() do
+		table.insert(children, serialize(child, root, count))
+	end
+	if #children > 0 then
+		table.sort(children, function(a, b)
+			if a.name ~= b.name then
+				return a.name < b.name
+			end
+			return a.className < b.className
+		end)
+		node.children = children
+	end
+	return node
+end
+
+local ESCAPES = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+local function jsonString(text: string): string
+	local escaped = string.gsub(text, '[%c"\\]', function(c)
+		return ESCAPES[c] or string.format("\\u%04x", string.byte(c))
+	end)
+	return '"' .. escaped .. '"'
+end
+local function jsonNumber(n: number): string
+	if n ~= n or n == math.huge or n == -math.huge then
+		return "0"
+	end
+	local text = string.format("%.4f", math.floor(n * 10000 + 0.5) / 10000)
+	text = string.gsub(text, "0+$", "")
+	text = string.gsub(text, "%.$", "")
+	return if text == "-0" then "0" else text
+end
+local function encodeJSON(value: any, indent: string): string
+	local t = type(value)
+	if t == "number" then
+		return jsonNumber(value)
+	elseif t == "string" then
+		return jsonString(value)
+	elseif t == "boolean" then
+		return tostring(value)
+	elseif t ~= "table" then
+		return "null"
+	end
+	local parts = {}
+	if value[1] ~= nil then
+		local numbers = true
+		for _, v in value do
+			if type(v) ~= "number" then
+				numbers = false
+			end
+		end
+		if numbers then
+			for _, v in value do
+				table.insert(parts, jsonNumber(v))
+			end
+			return "[" .. table.concat(parts, ", ") .. "]"
+		end
+		for _, v in value do
+			table.insert(parts, indent .. "  " .. encodeJSON(v, indent .. "  "))
+		end
+		return "[\n" .. table.concat(parts, ",\n") .. "\n" .. indent .. "]"
+	end
+	local keys = {}
+	for k in value do
+		table.insert(keys, k)
+	end
+	if #keys == 0 then
+		return "{}"
+	end
+	table.sort(keys)
+	for _, k in keys do
+		table.insert(parts, indent .. "  " .. jsonString(k) .. ": " .. encodeJSON(value[k], indent .. "  "))
+	end
+	return "{\n" .. table.concat(parts, ",\n") .. "\n" .. indent .. "}"
+end
+
+local warnedBig = {}
+local function modelSource(instance: Instance): string?
+	local ok, node = pcall(serialize, instance, instance, { n = 0 })
+	if not ok then
+		if not warnedBig[instance] then
+			warnedBig[instance] = true
+			warn("Deylan Sync: " .. instance:GetFullName() .. " is not synced: " .. tostring(node))
+		end
+		return nil
+	end
+	return encodeJSON(node, "")
+end
+
+-- The outermost tagged ancestor (or the instance itself) owns everything inside it.
+local function modelOf(instance: Instance): Instance?
+	local found = nil
+	local node: Instance? = instance
+	while node and node ~= game do
+		if CollectionService:HasTag(node, SYNC_TAG) then
+			found = node
+		end
+		node = node.Parent
+	end
+	return found
+end
+
+-- Brings an instance in line with its JSON: properties, attributes, tags and children.
+local function reconcile(instance: Instance, node: { [string]: any }, root: Instance, problems: { string }, refs: { any })
+	for name, kind in propsFor(instance) do
+		local raw = node.properties and node.properties[name]
+		if raw ~= nil then
+			if kind == "ref" then
+				table.insert(refs, { instance, name, raw })
+			else
+				local ok, value = pcall(decodeValue, kind, raw, root)
+				if ok and value ~= nil then
+					pcall(function()
+						(instance :: any)[name] = value
+					end)
+				end
+			end
+		end
+	end
+	local attributes = if type(node.attributes) == "table" then node.attributes else {}
+	for key in instance:GetAttributes() do
+		if attributes[key] == nil and key ~= PLACE_ATTRIBUTE then
+			instance:SetAttribute(key, nil)
+		end
+	end
+	for key, raw in attributes do
+		local ok, value = pcall(decodeAttribute, raw)
+		if ok and value ~= nil then
+			pcall(instance.SetAttribute, instance, key, value)
+		end
+	end
+	local wanted = {}
+	for _, tag in (if type(node.tags) == "table" then node.tags else {}) do
+		if type(tag) == "string" then
+			wanted[tag] = true
+			CollectionService:AddTag(instance, tag)
+		end
+	end
+	for _, tag in CollectionService:GetTags(instance) do
+		if not wanted[tag] and not (instance == root and tag == SYNC_TAG) then
+			CollectionService:RemoveTag(instance, tag)
+		end
+	end
+	local used = {}
+	for _, childNode in (if type(node.children) == "table" then node.children else {}) do
+		if type(childNode) == "table" and type(childNode.name) == "string" and type(childNode.className) == "string" then
+			local match = nil
+			for _, child in instance:GetChildren() do
+				if not used[child] and child.Name == childNode.name and child.ClassName == childNode.className then
+					match = child
+					break
+				end
+			end
+			if match then
+				reconcile(match, childNode, root, problems, refs)
+			elseif NOT_FROM_FILE[childNode.className] then
+				table.insert(problems, childNode.className .. " " .. childNode.name .. " can't be created from a file; add it in Studio")
+			else
+				local made, created = pcall(Instance.new, childNode.className)
+				if made then
+					created.Name = childNode.name
+					reconcile(created, childNode, root, problems, refs)
+					created.Parent = instance
+					match = created
+				else
+					table.insert(problems, "unknown class " .. childNode.className)
+				end
+			end
+			if match then
+				used[match] = true
+			end
+		end
+	end
+	for _, child in instance:GetChildren() do
+		if not used[child] then
+			child:Destroy()
+		end
+	end
+end
+
+local modelWatch = {} -- [model] = { connections }
+local function unwatchModel(model: Instance)
+	for _, connection in modelWatch[model] or {} do
+		connection:Disconnect()
+	end
+	modelWatch[model] = nil
+end
+local function watchModel(model: Instance)
+	unwatchModel(model)
+	local connections = {}
+	local function mark()
+		dirtyScripts[model] = true
+	end
+	local function watchPart(item: Instance)
+		table.insert(connections, item.Changed:Connect(mark))
+		table.insert(connections, item.AttributeChanged:Connect(mark))
+	end
+	watchPart(model)
+	table.insert(connections, model.AncestryChanged:Connect(function()
+		structureDirty = true
+	end))
+	table.insert(connections, model.DescendantAdded:Connect(function(item)
+		mark()
+		watchPart(item)
+	end))
+	table.insert(connections, model.DescendantRemoving:Connect(mark))
+	for _, item in model:GetDescendants() do
+		watchPart(item)
+	end
+	modelWatch[model] = connections
+end
+
 local function describe(instance: Instance): ({ [string]: any }?, string?)
-	if not SCRIPT_CLASSES[instance.ClassName] then
+	local owner = modelOf(instance)
+	if owner and owner ~= instance then
+		return nil -- part of a synced model
+	end
+	if not owner and not SCRIPT_CLASSES[instance.ClassName] then
 		return nil
 	end
 	local p, containers, ambiguous, rawPath = pathOf(instance)
 	if not p then
 		return nil, if ambiguous then rawPath else nil
+	end
+	if owner then
+		local source = modelSource(instance)
+		if not source then
+			return nil, p -- too big to sync: leave the file alone
+		end
+		return { path = p, className = instance.ClassName, source = source, model = true, hasChildren = false, containers = containers }
+	end
+	if string.sub(p, 1, 10) == "Workspace/" then
+		return nil -- Workspace syncs tagged models only
 	end
 	return { path = p, className = instance.ClassName, source = (instance :: any).Source, hasChildren = #instance:GetChildren() > 0, containers = containers }
 end
@@ -268,11 +676,29 @@ local function watchRoot(root: Instance)
 	end
 end
 
+-- Scripts in the synced services, and tagged models anywhere in them or in Workspace.
+local function everything(): { Instance }
+	local items = {}
+	for root, base in roots do
+		if base ~= "Workspace" then
+			for _, item in root:GetDescendants() do
+				if SCRIPT_CLASSES[item.ClassName] then
+					table.insert(items, item)
+				end
+			end
+		end
+	end
+	for _, item in CollectionService:GetTagged(SYNC_TAG) do
+		table.insert(items, item)
+	end
+	return items
+end
+
 local function collect(): { { [string]: any } }
 	local scripts = {}
 	table.clear(known)
-	for root in roots do
-		for _, item in root:GetDescendants() do
+	do
+		for _, item in everything() do
 			local info = describe(item)
 			if info then
 				table.insert(scripts, info)
@@ -301,13 +727,7 @@ local function flush()
 	local changes, nextKnown = {}, {}
 	local candidates = {}
 	if fullScan then
-		for root in roots do
-			for _, item in root:GetDescendants() do
-				if SCRIPT_CLASSES[item.ClassName] then
-					table.insert(candidates, item)
-				end
-			end
-		end
+		candidates = everything()
 	else
 		for item in taken do
 			if item.Parent then
@@ -428,14 +848,77 @@ local function setSource(script: Instance, source: string): boolean
 	return not conflict
 end
 
+local function applyModel(change: { [string]: any }, parent: Instance, name: string, target: Instance?): { [string]: any }?
+	local ok, data = pcall(function()
+		return HttpService:JSONDecode(change.source)
+	end)
+	if not ok or type(data) ~= "table" or type(data.className) ~= "string" then
+		return { path = change.path, skipped = "not a valid model file" }
+	end
+	if target and not CollectionService:HasTag(target, SYNC_TAG) then
+		return { path = change.path, skipped = "an untagged item with that name is in the way" }
+	end
+	if target and known[target] and known[target].source ~= modelSource(target) then
+		dirtyScripts[target] = true
+		return nil -- Changed in Studio meanwhile: not acknowledged; the Studio version goes to Deylan.
+	end
+	if target and target.ClassName ~= data.className then
+		known[target] = nil
+		unwatchModel(target)
+		target:Destroy()
+		target = nil
+	end
+	local problems, refs = {}, {}
+	if not target then
+		if NOT_FROM_FILE[data.className] then
+			return { path = change.path, skipped = data.className .. " can't be created from a file" }
+		end
+		local made, created = pcall(Instance.new, data.className)
+		if not made then
+			return { path = change.path, skipped = "unknown class " .. data.className }
+		end
+		created.Name = name
+		CollectionService:AddTag(created, SYNC_TAG)
+		reconcile(created, data, created, problems, refs)
+		for _, ref in refs do
+			pcall(function()
+				ref[1][ref[2]] = decodeValue("ref", ref[3], created)
+			end)
+		end
+		created.Parent = parent
+		target = created
+	else
+		reconcile(target, data, target, problems, refs)
+		for _, ref in refs do
+			pcall(function()
+				ref[1][ref[2]] = decodeValue("ref", ref[3], target)
+			end)
+		end
+	end
+	local model = target :: Instance
+	CollectionService:AddTag(model, SYNC_TAG)
+	watchModel(model)
+	if #problems > 0 then
+		warn("Deylan Sync: " .. change.path .. ": " .. table.concat(problems, "; "))
+	end
+	-- If Studio could not take everything (for example a mesh), it sends back what it has.
+	local now = modelSource(model)
+	known[model] = { path = change.path, source = change.source, hasChildren = false }
+	if now ~= change.source then
+		dirtyScripts[model] = true
+	end
+	return { path = change.path, hash = change.hash, className = data.className }
+end
+
 local function applyOne(change: { [string]: any }): { [string]: any }?
 	if change.deleted then
 		local target, _, problem = findByPath(change.path)
 		if problem then
 			return { path = change.path, skipped = problem }
 		end
-		if target and SCRIPT_CLASSES[target.ClassName] then
+		if target and (SCRIPT_CLASSES[target.ClassName] or CollectionService:HasTag(target, SYNC_TAG)) then
 			known[target] = nil
+			unwatchModel(target)
 			target:Destroy()
 		end
 		return { path = change.path, deleted = true }
@@ -486,6 +969,9 @@ local function applyOne(change: { [string]: any }): { [string]: any }?
 		return { path = change.path, skipped = "two items share the name " .. name }
 	end
 	local target = same[1]
+	if change.model then
+		return applyModel(change, node, name, target)
+	end
 	if target and target.ClassName ~= change.className then
 		-- The class changed: a new script takes the old one's place and its children.
 		local replacement = Instance.new(change.className)
@@ -701,8 +1187,21 @@ connectButton.Activated:Connect(function()
 end)
 
 refreshRoots()
-for root in roots do
-	watchRoot(root)
+for root, base in roots do
+	if base ~= "Workspace" then
+		watchRoot(root)
+	end
+end
+CollectionService:GetInstanceAddedSignal(SYNC_TAG):Connect(function(item)
+	structureDirty = true
+	watchModel(item)
+end)
+CollectionService:GetInstanceRemovedSignal(SYNC_TAG):Connect(function(item)
+	structureDirty = true
+	unwatchModel(item)
+end)
+for _, item in CollectionService:GetTagged(SYNC_TAG) do
+	watchModel(item)
 end
 task.spawn(function()
 	while true do

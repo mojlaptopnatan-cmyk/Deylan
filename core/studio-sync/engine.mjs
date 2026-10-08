@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { ensureProject, fileFor, instanceFor, scanFiles, buildTree, hash } from './mapping.mjs';
+import { ensureProject, fileFor, instanceFor, scanFiles, buildTree, hash, canonicalModel } from './mapping.mjs';
 
 const ONLINE = 12000;
 
@@ -49,10 +49,10 @@ export class SyncEngine {
     if (send) {
       for (const [p, f] of now) {
         const before = this.files.get(p);
-        if (before?.hash === f.hash) continue;
+        if (before?.hash === f.hash || f.invalid) { if (f.invalid && before?.hash !== f.hash) this.note('invalid', p, f.invalid); continue; }
         const base = this.base.get(p);
         if (base?.hash === f.hash) continue; // Our own write, or nothing new.
-        this.queue({ path: p, className: f.className, source: f.source, hash: f.hash, parents: await this.parents(p) });
+        this.queue(await this.outgoing(p, f));
         this.note('edited', p, this.writerOf(f.file) || 'files');
       }
       for (const [p, f] of this.files) if (!now.has(p) && this.base.has(p)) { this.queue({ path: p, deleted: true }); this.note('deleted', p, this.writerOf(f.file) || 'files'); }
@@ -70,12 +70,14 @@ export class SyncEngine {
     }
     return out;
   }
+  /** A file's content as a change for Studio. */
+  async outgoing(p, f) { return { path: p, className: f.className, source: f.source, hash: f.hash, parents: await this.parents(p), ...(f.model ? { model: true } : {}) }; }
   dirFor(instancePath) {
     const container = Object.keys(this.folders).sort((a, b) => b.length - a.length).find(c => instancePath.startsWith(c + '/'));
     return container ? [this.folders[container], instancePath.slice(container.length + 1)].join('/') : null;
   }
   async writeFile(item) {
-    const relative = fileFor(this.folders, item.path, item.className, item.hasChildren);
+    const relative = fileFor(this.folders, item.path, item.className, item.hasChildren, item.model);
     if (!relative) return null;
     const full = path.join(this.folder, ...relative.split('/'));
     // A script that gained children moves into an init file, and back.
@@ -86,8 +88,8 @@ export class SyncEngine {
       const dir = this.dirFor(at); if (dir && className !== 'Folder') { await fs.mkdir(path.join(this.folder, dir), { recursive: true }); await fs.writeFile(path.join(this.folder, dir, 'init.meta.json'), JSON.stringify({ className }, null, 2) + '\n'); }
     }
     if (this.backup) await this.backup(full).catch(() => {});
-    await fs.writeFile(full, item.source);
-    this.files.set(item.path, { file: relative, instancePath: item.path, className: item.className, source: item.source, hash: hash(item.source) });
+    await fs.writeFile(full, item.model ? item.source + '\n' : item.source);
+    this.files.set(item.path, { file: relative, instancePath: item.path, className: item.className, source: item.source, hash: hash(item.source), ...(item.model ? { model: true } : {}) });
     return relative;
   }
   async removeFile(relative) {
@@ -131,7 +133,7 @@ export class SyncEngine {
   async snapshot(scripts, { prefer = null } = {}) {
     this.lastSeen = this.now(); this.problem = null;
     await this.rescan(false);
-    const studio = new Map(scripts.map(s => [s.path, { ...s, hash: hash(s.source) }]));
+    const studio = new Map(scripts.map(normalize).filter(Boolean).map(s => [s.path, { ...s, hash: hash(s.source) }]));
     this.studio = new Map([...studio].map(([p, s]) => [p, { hash: s.hash, className: s.className }]));
     const paths = new Set([...studio.keys(), ...this.files.keys()]);
     // Safety net: a place that lacks most of the project's synced scripts is probably the wrong place.
@@ -140,18 +142,19 @@ export class SyncEngine {
     const sent = [], written = [], removed = [];
     for (const p of paths) {
       const s = studio.get(p), f = this.files.get(p), b = this.base.get(p);
+      if (f?.invalid) { this.note('invalid', p, f.invalid); continue; } // Fix the file first; nothing is overwritten meanwhile.
       if (s && f) {
         if (s.hash === f.hash) { this.base.set(p, { hash: s.hash, className: s.className }); continue; }
         const studioSide = b && f.hash === b.hash ? 'studio' : b && s.hash === b.hash ? 'files' : prefer;
         if (studioSide === 'studio') { await this.writeFile(s); this.base.set(p, { hash: s.hash, className: s.className }); written.push(p); }
-        else if (studioSide === 'files') { this.queue({ path: p, className: f.className, source: f.source, hash: f.hash, parents: await this.parents(p) }); sent.push(p); }
-        else this.conflicts.set(p, { path: p, className: s.className, studio: s.source, file: f.source, fileName: f.file, hasChildren: s.hasChildren, containers: s.containers });
+        else if (studioSide === 'files') { this.queue(await this.outgoing(p, f)); sent.push(p); }
+        else this.conflicts.set(p, { path: p, className: s.className, studio: s.source, file: f.source, fileName: f.file, hasChildren: s.hasChildren, containers: s.containers, ...(s.model ? { model: true } : {}) });
       } else if (s) {
         if (b && b.hash === s.hash && !prefer) { this.queue({ path: p, deleted: true }); removed.push(p); } // Deleted as a file.
         else { await this.writeFile(s); this.base.set(p, { hash: s.hash, className: s.className }); written.push(p); }
       } else if (f) {
         if (b && b.hash === f.hash && prefer !== 'files') { await this.removeFile(f.file); this.files.delete(p); this.base.delete(p); removed.push(p); } // Deleted in Studio.
-        else { this.queue({ path: p, className: f.className, source: f.source, hash: f.hash, parents: await this.parents(p) }); sent.push(p); }
+        else { this.queue(await this.outgoing(p, f)); sent.push(p); }
       }
     }
     await this.saveBase(); this.changed();
@@ -166,11 +169,18 @@ export class SyncEngine {
       if (c.deleted) {
         this.studio.delete(c.path);
         if (f && (!b || f.hash === b.hash)) { await this.removeFile(f.file); this.files.delete(c.path); this.base.delete(c.path); this.note('deleted', c.path, 'studio'); }
-        else if (f) this.queue({ path: c.path, className: f.className, source: f.source, hash: f.hash, parents: await this.parents(c.path) }); // The file changed: put it back.
+        else if (f) this.queue(await this.outgoing(c.path, f)); // The file changed: put it back.
         continue;
       }
-      if (typeof c.source !== 'string' || !SCRIPT_CLASS.has(c.className)) continue;
-      const h = hash(c.source); this.studio.set(c.path, { hash: h, className: c.className });
+      const change = normalize(c); if (!change) continue;
+      if (f?.invalid) { this.note('invalid', c.path, f.invalid); continue; }
+      const h = hash(change.source); this.studio.set(c.path, { hash: h, className: change.className });
+      if (change.model) {
+        if (f?.hash === h) { this.base.set(c.path, { hash: h, className: change.className }); continue; }
+        if (!f || !b || f.hash === b.hash) { await this.writeFile(change); this.base.set(c.path, { hash: h, className: change.className }); this.conflicts.delete(c.path); this.note('edited', c.path, 'studio'); }
+        else { this.conflicts.set(c.path, { path: c.path, className: change.className, studio: change.source, file: f.source, fileName: f.file, model: true, containers: change.containers }); this.outbox = this.outbox.filter(o => o.path !== c.path); }
+        continue;
+      }
       if (f?.hash === h && !(c.hasChildren !== undefined && Boolean(f.file.match(/\/init(\.server|\.client)?\.luau?$/)) !== Boolean(c.hasChildren))) { this.base.set(c.path, { hash: h, className: c.className }); continue; }
       if (!f || !b || f.hash === b.hash) { await this.writeFile(c); this.base.set(c.path, { hash: h, className: c.className }); this.conflicts.delete(c.path); this.note('edited', c.path, 'studio'); }
       else { this.conflicts.set(c.path, { path: c.path, className: c.className, studio: c.source, file: f.source, fileName: f.file, hasChildren: c.hasChildren, containers: c.containers }); this.outbox = this.outbox.filter(o => o.path !== c.path); }
@@ -180,7 +190,7 @@ export class SyncEngine {
   async resolve(instancePath, keep) {
     const c = this.conflicts.get(instancePath); if (!c) throw new Error('That conflict is already settled.');
     if (keep === 'studio') { await this.writeFile({ ...c, source: c.studio }); this.base.set(instancePath, { hash: hash(c.studio), className: c.className }); }
-    else if (keep === 'files') { const h = hash(c.file); this.queue({ path: instancePath, className: c.className, source: c.file, hash: h, parents: await this.parents(instancePath) }); }
+    else if (keep === 'files') { const h = hash(c.file); this.queue({ path: instancePath, className: c.className, source: c.file, hash: h, parents: await this.parents(instancePath), ...(c.model ? { model: true } : {}) }); }
     else throw new Error('Keep studio or files.');
     this.conflicts.delete(instancePath); await this.saveBase(); this.changed();
   }
@@ -207,4 +217,10 @@ export class SyncEngine {
   fileOf(instancePath) { return this.files.get(instancePath) || null; }
 }
 const SCRIPT_CLASS = new Set(['Script', 'LocalScript', 'ModuleScript']);
+/** A script or model from Studio, checked; models in canonical form. */
+function normalize(item) {
+  if (!item || typeof item.path !== 'string' || typeof item.source !== 'string') return null;
+  if (!item.model) return SCRIPT_CLASS.has(item.className) ? item : null;
+  try { const { source, className } = canonicalModel(item.source); return { ...item, source, className }; } catch { return null; }
+}
 export { instanceFor };

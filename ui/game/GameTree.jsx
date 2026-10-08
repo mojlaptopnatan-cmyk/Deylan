@@ -44,7 +44,7 @@ export function GameSection({ project }) {
   const conflicts = new Set((sync?.conflicts || []).map(c => c.path));
   const status = !active ? null : sync.connected ? { tone: 'online', text: 'Live with Studio' } : { tone: 'idle', text: 'Studio not connected' };
   const row = (node, depth) => {
-    const script = CLASS_ICON[node.kind]; const hasChildren = node.children?.length > 0; const expanded = open.has(node.path);
+    const script = node.model ? 'cube' : CLASS_ICON[node.kind]; const hasChildren = node.children?.length > 0; const expanded = open.has(node.path);
     const selected = nav.area === 'script' && nav.scriptPath === node.path;
     const activity = recent.get(node.path);
     return <div key={node.path || node.name}>
@@ -53,7 +53,7 @@ export function GameSection({ project }) {
         {hasChildren ? <Icon name="chevron" size={12} className={'game-chevron' + (expanded ? ' open' : '')}/> : <span className="game-chevron-space"/>}
         <Icon name={script || (node.kind === 'container' ? 'layers' : 'folder')} size={16} className={'game-icon ' + (node.kind || '')}/>
         <span className="game-name">{node.name}</span>
-        {conflicts.has(node.path) && <Badge tone="danger">!</Badge>}
+        {conflicts.has(node.path) && <Badge tone="danger">!</Badge>}{node.invalid && <Badge tone="warning" title={`The file is not valid JSON: ${node.invalid}`}>Fix</Badge>}
         {activity && !conflicts.has(node.path) && <span className="game-activity" title={`${activity.by === 'studio' ? 'Changed in Studio' : activity.by === 'files' ? 'Changed on disk' : `${activity.by} edited this`}`}/>}
       </button>
       {hasChildren && expanded && node.children.map(child => row(child, depth + 1))}
@@ -139,7 +139,7 @@ export function ScriptView() {
   const resolve = keep => safely(action('studioSyncResolve', { projectId: project.id, path: nav.scriptPath, keep }).then(() => syncEvents.dispatchEvent(new Event('changed'))));
   const lines = (file?.source || '').split('\n');
   return <section className="deylan-chat-view deylan-script-view" aria-label={`Script ${nav.scriptPath}`}>
-    <header className="deylan-chat-header" data-deylan-region="header"><Icon name={CLASS_ICON[nav.scriptClass] || 'code'} size={22}/><h1>{nav.scriptPath?.split('/').at(-1)}</h1><Badge tone="subtle">{CLASS_LABEL[nav.scriptClass]}</Badge>
+    <header className="deylan-chat-header" data-deylan-region="header"><Icon name={CLASS_ICON[nav.scriptClass] || (nav.scriptFile?.endsWith('.model.json') ? 'cube' : 'code')} size={22}/><h1>{nav.scriptPath?.split('/').at(-1)}</h1><Badge tone="subtle">{CLASS_LABEL[nav.scriptClass] || `${nav.scriptClass} · synced model`}</Badge>
       <span className="topic mono">{nav.scriptPath}</span>
       <div className="script-actions"><Button size="sm" icon="chat" onClick={mention}>Ask about this script</Button></div>
     </header>

@@ -124,7 +124,7 @@ export async function teamRPC(service, method, p) {
     case 'studioSyncConflict': { const c = service.studioSync.engineFor(p.projectId)?.conflict(p.path); if (!c) throw new Error('That conflict is already settled.'); return c; }
     case 'studioSyncFile': {
       const project = service.store.project(p.projectId);
-      if (typeof p.file !== 'string' || !/^[\w ./-]+\.luau?$/.test(p.file) || p.file.includes('..')) throw new Error('Unknown file.');
+      if (typeof p.file !== 'string' || !/^[\w ./-]+(\.luau?|\.model\.json)$/.test(p.file) || p.file.includes('..')) throw new Error('Unknown file.');
       const { default: fsp } = await import('node:fs/promises'); const { default: nodePath } = await import('node:path');
       const full = nodePath.join(project.folder, ...p.file.split('/'));
       return { file: p.file, source: (await fsp.readFile(full, 'utf8')).slice(0, 400000) };

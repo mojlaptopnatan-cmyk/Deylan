@@ -123,7 +123,7 @@ test('the Studio plugin connects over localhost with a pairing code; Deylan runs
   const base = `http://127.0.0.1:${started.port}/deylan/`;
   let token = ''; let place = 'place-guid-123456';
   const call = (route, body, extra = {}) => fetch(base + route, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-Deylan-Token': token, 'X-Deylan-Place': place, ...extra }, body: body === undefined ? undefined : JSON.stringify(body) });
-  assert.deepEqual(await (await call('hello')).json(), { app: 'Deylan', version: 1 });
+  assert.deepEqual(await (await call('hello')).json(), { app: 'Deylan', version: 2 });
   assert.equal((await call('hello', undefined, { Origin: 'https://evil.example' })).status, 403, 'web pages are refused');
   assert.equal((await call('pull?wait=0')).status, 401, 'no token, no access');
   assert.equal((await call('pair', { code: '000000', place })).status, 403);
