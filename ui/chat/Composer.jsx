@@ -1,3 +1,4 @@
+import { openPublishCheck } from '../dialogs/PublishCheckDialog.jsx';
 import { openKits } from '../dialogs/KitsDialog.jsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Autocomplete, rank, composerDrops } from './Autocomplete.jsx';
@@ -60,6 +61,7 @@ export function Composer() {
     if (name === 'help') { setShowCommands(true); return true; }
     if (name === 'schedule') { openSettings('Schedules'); return true; }
     if (name === 'kit') { openKits(); return true; }
+    if (name === 'check') { openPublishCheck(); return true; }
     if (name === 'new') { await createChat(); return true; }
     if (name === 'dev') { await configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }); toast(chat?.team ? 'Dev Mode is off.' : 'Dev Mode is on.', { tone: 'success' }); return true; }
     if (name === 'model') {

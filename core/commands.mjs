@@ -27,6 +27,7 @@ export const BUILTIN_COMMANDS = [
   { name: 'export', kind: 'action', group: 'Chat', description: 'Export this chat as a Markdown file.', example: '/export' },
   { name: 'search', kind: 'action', group: 'Chat', input: 'words to find', description: 'Search all chats.', example: '/search inventory' },
   { name: 'kit', kind: 'action', group: 'Create', description: 'Start from a working game: obby, tycoon, simulator, round-based PvP or tower defense.', example: '/kit' },
+  { name: 'check', kind: 'action', group: 'Roblox', description: 'Publish check: security, saving, phone UI, performance, tests and a playtest before you publish.', example: '/check' },
   { name: 'schedule', kind: 'action', group: 'Chat', description: 'Run a prompt by itself every day, on chosen days, every few hours or once.', example: '/schedule' },
   { name: 'help', kind: 'action', group: 'Chat', description: 'Show all commands and what they do.', example: '/help' },
 ];

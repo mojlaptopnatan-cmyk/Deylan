@@ -1,3 +1,4 @@
+import { PublishCheckDialog, publishProgress } from './dialogs/PublishCheckDialog.jsx';
 import { KitsDialog } from './dialogs/KitsDialog.jsx';
 import { AssetsView } from './views/AssetsView.jsx';
 import { TeamDialogs } from './team/TeamDialogs.jsx';
@@ -83,6 +84,7 @@ function Workspace() {
       if (event.type === 'mcp-status') setState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
       if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated', 'schedules-updated', 'members-updated'].includes(event.type)) refresh().catch(() => {});
       if (event.type === 'themes-updated') { refresh().catch(() => {}); applyThemes(); }
+      if (event.type === 'publish-progress') publishProgress.dispatchEvent(new CustomEvent('step', { detail: event.text }));
       if (event.type === 'error') toast(event.text, { tone: 'danger' });
     });
   }, []);
@@ -178,6 +180,7 @@ function Workspace() {
     {approvals[0] && <ApprovalDialog approval={approvals[0]}/>}
     <TeamDialogs/>
     <KitsDialog/>
+    <PublishCheckDialog/>
   </AppContext.Provider>;
 }
 

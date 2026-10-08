@@ -147,3 +147,22 @@
 .kit-target label span { display: grid; gap: 2px; }
 .kit-target small { color: var(--text-muted); }
 .kit-team { display: flex; gap: 8px; align-items: center; }
+
+/* Publish check */
+.check-step { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
+.check-step .spinner { width: 14px; height: 14px; border: 2px solid var(--brand-experiment); border-right-color: transparent; border-radius: 50%; animation: deylan-spin .8s linear infinite; }
+@keyframes deylan-spin { to { transform: rotate(360deg); } }
+.check-verdict { display: flex; gap: 12px; align-items: center; margin: 8px 0; padding: 14px; border-radius: 10px; }
+.check-verdict.ready { background: var(--success-muted, rgba(59,165,92,.15)); color: var(--status-positive, #3ba55c); }
+.check-verdict.blocked { background: var(--danger-muted, rgba(237,66,69,.15)); color: var(--status-danger, #ed4245); }
+.check-verdict > div { display: grid; gap: 2px; }
+.check-verdict strong { font-size: 16px; }
+.check-verdict span { color: var(--text-muted); font-size: 13px; }
+.check-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.check-list li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 2px; border-bottom: 1px solid var(--border-subtle, var(--background-modifier-accent)); }
+.check-list li > div { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.check-list strong { color: var(--header-primary); }
+.check-list span { color: var(--text-muted); font-size: 13px; }
+.check-list code { font-size: 12px; overflow-wrap: anywhere; }
+.check-list small { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.check-list .clean svg { color: var(--status-positive, #3ba55c); }

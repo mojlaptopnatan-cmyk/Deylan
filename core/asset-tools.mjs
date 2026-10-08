@@ -7,6 +7,8 @@ import { runStudio } from './marketplace.mjs';
 import { robloxClient } from './playtest.mjs';
 import { hashText } from './undo.mjs';
 import { KITS, installInStudio, writeKitToProject, writeKitTests } from './kits.mjs';
+import { publishCheck, PUBLISH_CHECK_TOOL } from './publish-check.mjs';
+import { codeRunner } from './marketplace.mjs';
 
 const style = { type: 'string', description: 'Hex colour like #ffcc00' };
 export const ICON_TOOLS = [
@@ -14,7 +16,8 @@ export const ICON_TOOLS = [
   { name: 'save_icon', description: 'Style an icon from the library and save it as a PNG in the project (default assets/icons/<name>.png). Credits the icon set in CREDITS.md. Mono icons take colours; colour emoji keep theirs.', schema: { type: 'object', properties: { id: { type: 'string', description: 'Icon id from find_icons, like game-icons:crossed-swords' }, path: { type: 'string' }, size: { type: 'number', description: '64-1024, default 512' }, color: style, gradientTo: style, outline: style, outlineWidth: { type: 'number' }, shadow: { type: 'boolean' }, background: { type: 'string', enum: ['none', 'circle', 'square', 'rounded'] }, backgroundColor: style, padding: { type: 'number', description: 'Percent, 0-40' } }, required: ['id'], additionalProperties: false } },
 ];
 export const KIT_TOOL = { name: 'install_starter_kit', description: `Install a working starter game into Roblox Studio (target "studio") or the project folder as a Rojo layout (target "project"). Kits: ${KITS.map(k => `${k.id} (${k.description})`).join(' ')} Each ships Luau tests in .deylan/tests. Only install when the user asks to start from a kit.`, schema: { type: 'object', properties: { kit: { type: 'string', enum: KITS.map(k => k.id) }, target: { type: 'string', enum: ['studio', 'project'] } }, required: ['kit', 'target'], additionalProperties: false } };
-export const ASSET_TOOL_NAMES = new Set([...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL].map(t => t.name));
+export { PUBLISH_CHECK_TOOL };
+export const ASSET_TOOL_NAMES = new Set([...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL].map(t => t.name));
 
 /** Asks Studio for the image behind a decal (ImageLabels need the image ID, not the decal ID). */
 export async function imageIdFor(client, decalId, signal) {
@@ -56,6 +59,14 @@ export async function runAssetTool(tools, name, args, { project, signal }) {
     const credited = await addCredit(project.folder, meta.id);
     return { saved: relative, size, credit: meta.credit, creditsFile: credited ? 'CREDITS.md updated' : 'already credited', image: { url: `data:image/png;base64,${png.toString('base64')}` },
       __undo: { kind: backup ? 'edited' : 'created', file, path: relative, recovery: backup, after: hashText(png) } };
+  }
+  if (name === 'publish_check') {
+    tools.license?.require('publishCheck');
+    const studio = robloxClient(tools.mcp); const client = studio && codeRunner(studio) ? studio : null;
+    if (client) await tools.permissions.request(project?.id, 'external_tool', { server: client.config.name, tool: 'Publish check (scan the place, run tests, short playtest)' }, signal);
+    const report = await publishCheck({ client, project, tests: client && project ? await tools.savedTests(project, null, signal).catch(() => []) : [], signal });
+    if (project) { project.lastPublishCheck = report; tools.store.save(); }
+    return report;
   }
   if (name === 'install_starter_kit') {
     tools.license?.require('kits');

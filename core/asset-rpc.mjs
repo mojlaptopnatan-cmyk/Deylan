@@ -10,6 +10,7 @@ import { within } from './tools.mjs';
 import { KITS, publicKit, installInStudio, writeKitToProject, writeKitTests } from './kits.mjs';
 import { codeRunner } from './marketplace.mjs';
 import { teamRPC } from './team-rpc.mjs';
+import { publishCheck } from './publish-check.mjs';
 
 export function assetState(service) {
   const settings = service.store.data.settings;
@@ -74,6 +75,15 @@ export async function assetRPC(service, method, p) {
       }
       if (p.addTeam && project) { try { result.team = (await teamRPC(service, 'addTeam', { projectId: project.id, templateId: kit.team })).added.map(m => m.name); } catch (error) { result.teamError = error.message; } }
       return { ...result, kit: publicKit(kit) };
+    }
+    case 'publishCheck': {
+      service.license.require('publishCheck');
+      const project = p.projectId ? service.store.project(p.projectId) : null;
+      const studio = robloxClient(service.mcp); const client = studio && codeRunner(studio) ? studio : null;
+      const tests = client && project ? await service.tools.savedTests(project).catch(() => []) : [];
+      const report = await publishCheck({ client, project, tests, onProgress: text => service.emitEvent({ type: 'publish-progress', text }) });
+      if (project) { project.lastPublishCheck = report; service.store.save(); }
+      return report;
     }
     case 'setProjectPlace': { const project = service.store.project(p.projectId); project.roblox = cleanPlace(p); service.store.save(); return project.roblox; }
     default: return undefined;
