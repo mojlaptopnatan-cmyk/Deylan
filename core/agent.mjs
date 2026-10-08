@@ -2,7 +2,7 @@ import { compactConversation } from './context.mjs';
 import { newId } from './store.mjs';
 import { PROVIDERS } from './vault.mjs';
 import { usageTokens, estimateTokens } from './streaming.mjs';
-import { recordUsage } from './usage.mjs';
+import { recordUsage, usedToday } from './usage.mjs';
 import { memoryList, memoryPrompt } from './memory.mjs';
 import { cleanFiles, readMentions, withAttachments } from './attachments.mjs';
 import { learnedBias, needsJudge, judgeModel, judgePrompt, recordAutoFeedback } from './auto.mjs';
@@ -128,9 +128,17 @@ export class Agent {
     } finally { if (member) this.memberActivity(project, member, chatId, null); this.runs.delete(chatId); this.runUsage.delete(chatId); this.emit({ type: 'run-end', chatId }); }
     return result;
   }
-  recordUsage(chatId, chosen, used) {
-    const { crossed } = recordUsage(this.store.data, { provider: chosen.provider, model: chosen.model, chatId, ...used });
+  recordUsage(chatId, chosen, used, memberId = null) {
+    const projectId = this.store.data.chats.find(c => c.id === chatId)?.projectId || null;
+    const { crossed } = recordUsage(this.store.data, { provider: chosen.provider, model: chosen.model, chatId, projectId, memberId, ...used });
     if (crossed) this.emit({ type: 'usage-warning', limit: crossed.limit, used: crossed.used });
+  }
+  /** Daily token limits for a member and a project stop work before the next model call. */
+  checkLimits(project, member) {
+    if (!project) return;
+    const usage = this.store.data.usage;
+    if (member?.dailyTokenLimit > 0 && usedToday(usage, { projectId: project.id, memberId: member.id }) >= member.dailyTokenLimit) throw new Error(`${member.name} reached their daily limit of ${member.dailyTokenLimit.toLocaleString()} tokens. Raise it in their profile, or wait until tomorrow.`);
+    if (project.dailyTokenLimit > 0 && usedToday(usage, { projectId: project.id }) >= project.dailyTokenLimit) throw new Error(`${project.name} reached its daily limit of ${project.dailyTokenLimit.toLocaleString()} tokens. Raise it in Project settings, or wait until tomorrow.`);
   }
   changed(chat) { this.emit({ type: 'chat-updated', chat: publicChat(chat) }); }
   /** What a member is doing right now, for the member list ("Working on …"); null when idle. */
@@ -199,6 +207,7 @@ export class Agent {
     let messages = [...context.messages, ...(options.budget ? compactConversation(chat, settings.contextChars) : [])].map(compatible);
     for (let step = 0; step < settings.maxSteps; step++) {
       signal.throwIfAborted(); this.emit({ type: 'activity', chatId: chat.id, text: `Thinking · ${chosen.model} · step ${step + 1}` });
+      this.checkLimits(project, options.member || (options.memberId && project?.members?.find(m => m.id === options.memberId)) || null);
       options.budget?.take();
       // Live reply text and token counts, throttled so long replies stay cheap to show.
       const totals = this.runUsage.get(chat.id) || { input: 0, output: 0 }; this.runUsage.set(chat.id, totals);
@@ -213,7 +222,7 @@ export class Agent {
       } finally { clearTimeout(timer); }
       const used = usageTokens(output.usage) || stepUsage || { input: 0, output: estimateTokens(output.text) };
       totals.input += used.input; totals.output += used.output;
-      this.recordUsage(chat.id, chosen, used);
+      this.recordUsage(chat.id, chosen, used, options.member?.id || options.memberId || null);
       this.emit({ type: 'stream', chatId: chat.id, actor: options.actor || null, text: '', usage: { ...totals, live: false } });
       signal.throwIfAborted();
       const assistant = { id: newId(), role: 'assistant', ...output, text: this.vault.redact(output.text), tokens: used, provider: chosen.provider, model: chosen.model, effort: chosen.effort || 'default', ...(chosen.auto ? { auto: chosen.auto } : {}), ...(options.member ? { member: { id: options.member.id, name: options.member.name, role: options.member.role, color: options.member.color, icon: options.member.icon } } : {}), at: Date.now() };

@@ -26,6 +26,9 @@ export function ProjectsSection({ close }) {
     <Field label="Project instructions" description="Describe the game, code style, and what the agent should preserve.">{id => <TextArea id={id} rows={7} value={instructions} onChange={e => setInstructions(e.target.value)}/>}</Field>
     <SettingsRow title="Memory" description={`${project.memories?.length || 0} saved fact${project.memories?.length === 1 ? '' : 's'} Deylan keeps across this project's chats.`}><Button variant="secondary" onClick={() => openSettings('Memory')}>Open memory</Button></SettingsRow>
     <PlaceIds project={project}/>
+    <SettingsRow title="Daily token limit" description="All chats and members in this project stop before the next model call once they used this many tokens today. 0: no limit.">
+      <div className="row-select"><TextInput aria-label="Project daily token limit" inputMode="numeric" defaultValue={project.dailyTokenLimit || ''} placeholder="No limit" onBlur={e => { const v = Number(e.target.value.replace(/[^\d]/g, '')) || 0; if (v !== (project.dailyTokenLimit || 0)) action('updateProject', { id: project.id, dailyTokenLimit: v }, 'Limit saved').catch(() => {}); }}/></div>
+    </SettingsRow>
     <div className="settings-section-title">Enabled MCP servers</div>
     {!state.settings.mcp.length && <p className="subtext">Add a server in Connections. Global connections are available across workspaces.</p>}
     {state.settings.mcp.map(c => <SettingsRow key={c.id} title={c.name} description={c.transport || 'stdio'}><Switch label={`Enable ${c.name}`} checked={mcpIds.includes(c.id)} onChange={on => setIds(ids => on ? [...ids, c.id] : ids.filter(id => id !== c.id))}/></SettingsRow>)}

@@ -178,6 +178,7 @@ export class AppService extends EventEmitter {
         if (p.mcpIds !== undefined) { if (!Array.isArray(p.mcpIds) || p.mcpIds.some(id => !this.store.data.settings.mcp.some(c => c.id === id))) throw new Error('Invalid MCP selection.'); project.mcpIds = p.mcpIds; }
         if (p.robloxPlaceId !== undefined) { if (!/^\d*$/.test(String(p.robloxPlaceId))) throw new Error('Place ID must contain digits.'); project.robloxPlaceId = String(p.robloxPlaceId); }
         if (p.policies !== undefined) project.policies = validatePolicies(p.policies);
+        if (p.dailyTokenLimit !== undefined) { const v = Number(p.dailyTokenLimit); if (!Number.isInteger(v) || v < 0 || v > 1e10) throw new Error('Enter a whole number of tokens (0 for no limit).'); project.dailyTokenLimit = v; }
         this.store.save(); return project;
       }
       case 'removeProject': {

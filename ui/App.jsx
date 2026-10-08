@@ -1,3 +1,4 @@
+import { QuickSwitcher } from './dialogs/QuickSwitcher.jsx';
 import { ScriptView, StudioSyncDialog, syncEvents } from './game/GameTree.jsx';
 import { PublishCheckDialog, publishProgress } from './dialogs/PublishCheckDialog.jsx';
 import { KitsDialog } from './dialogs/KitsDialog.jsx';
@@ -184,6 +185,7 @@ function Workspace() {
     <KitsDialog/>
     <PublishCheckDialog/>
     <StudioSyncDialog/>
+    <QuickSwitcher/>
   </AppContext.Provider>;
 }
 

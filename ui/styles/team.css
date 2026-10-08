@@ -240,3 +240,19 @@
 .conflict-sides h3 { margin: 0; color: var(--header-primary); font-size: 14px; }
 .conflict-sides pre { margin: 0; max-height: 60vh; overflow: auto; padding: 10px; border-radius: 8px; background: var(--background-base-lowest, var(--background-tertiary)); font-size: 12px; }
 .sync-problem { display: grid; gap: 8px; margin: 8px 0; padding: 12px; border-radius: 10px; background: var(--danger-muted, rgba(237,66,69,.15)); } .sync-problem p { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--header-primary); }
+
+/* Quick switcher (Ctrl+K) */
+.deylan-quick-switcher { position: fixed; top: 14vh; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); max-height: 66vh; display: flex; flex-direction: column; border-radius: 10px; background: var(--background-surface-high, var(--background-primary)); box-shadow: var(--shadow-floating); overflow: hidden; animation: deylan-pop 100ms ease-out; }
+.deylan-quick-switcher > input { margin: 16px 16px 8px; height: 46px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--background-base-lowest, var(--background-tertiary)); color: var(--text-default); font: inherit; font-size: 17px; outline: none; }
+.qs-results { flex: 1; overflow: auto; padding: 4px 8px 8px; }
+.qs-results h3 { margin: 10px 8px 4px; color: var(--header-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+.qs-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--text-default); font: inherit; text-align: left; cursor: pointer; }
+.qs-item.active { background: var(--interactive-background-selected); color: var(--header-primary); }
+.qs-label { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.qs-detail { flex: 1; min-width: 0; color: var(--text-muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.qs-empty { padding: 16px; color: var(--text-muted); text-align: center; }
+.deylan-quick-switcher footer { padding: 8px 16px; border-top: 1px solid var(--border-subtle, var(--background-modifier-accent)); color: var(--text-muted); font-size: 12px; }
+.deylan-quick-switcher kbd { padding: 1px 5px; border-radius: 4px; background: var(--background-base-lowest, var(--background-tertiary)); font-size: 11px; }
+.price-cell, .price-edit { display: inline-flex; align-items: center; gap: 6px; }
+.price-edit input { width: 54px; padding: 3px 6px; border: 0; border-radius: 4px; background: var(--background-base-lowest, var(--background-tertiary)); color: var(--text-default); font: inherit; font-size: 12px; }
+.usage-member { display: flex; align-items: center; gap: 6px; }

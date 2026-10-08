@@ -128,6 +128,13 @@ export async function teamRPC(service, method, p) {
       const full = nodePath.join(project.folder, ...p.file.split('/'));
       return { file: p.file, source: (await fsp.readFile(full, 'utf8')).slice(0, 400000) };
     }
+    case 'setModelPrice': {
+      if (typeof p.selection !== 'string' || !/^[\w-]+:.{1,200}$/.test(p.selection)) throw new Error('Unknown model.');
+      const prices = service.store.data.settings.prices ||= {};
+      const num = v => { const n = Number(v); if (!Number.isFinite(n) || n < 0 || n > 10000) throw new Error('Enter a price in dollars per million tokens.'); return n; };
+      if (p.input === null || p.input === '') delete prices[p.selection]; else prices[p.selection] = { input: num(p.input), output: num(p.output ?? p.input) };
+      service.store.save(); return { saved: true };
+    }
     case 'setSyncFolder': return service.sync.configure(p.folder ?? null);
     case 'syncNow': { service.license.require('sync'); return service.sync.run(); }
     case 'activateLicense': { const state = await service.license.activate(p.key); service.emitEvent({ type: 'settings-updated' }); return state; }

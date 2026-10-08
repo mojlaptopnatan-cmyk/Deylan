@@ -22,7 +22,7 @@ import { PacksSection } from './PacksSection.jsx';
 import { dc } from '../theme/discord.js';
 import { anySignedIn } from '../lib/api.js';
 
-const GROUPS = [
+export const GROUPS = [
   ['User settings', [['Accounts', AccountsSection], ['Deylan Pro', ProSection]]],
   ['App settings', [['Appearance', AppearanceSection], ['Themes', ThemesSection], ['Models', ModelsSection], ['Usage', UsageSection], ['Memory', MemorySection], ['Team', TeamSection], ['Skills', SkillsSection], ['Packs & sync', PacksSection], ['Commands', CommandsSection], ['Schedules', SchedulesSection], ['Dev Mode', AutoModeSection], ['Permissions', PermissionsSection], ['Connections', ConnectionsSection], ['Projects', ProjectsSection]]],
   ['Advanced', [['Advanced', AdvancedSection]]],

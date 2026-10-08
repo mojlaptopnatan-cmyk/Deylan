@@ -51,6 +51,7 @@ export function MemberEditor({ member, close }) {
       </div>
     </div>
     <Field label="Who they are" description="Their experience, personality and how they work. This is their prompt: be specific about what they care about.">{id => <TextArea id={id} rows={6} value={form.about} placeholder="You are a veteran Roblox scripter with 10 years of experience. You write strict-typed, modular Luau, test everything you change, and explain trade-offs in one sentence." onChange={e => set({ about: e.target.value })}/>}</Field>
+    <Field label="Daily token limit" description="Work stops before the next model call once they used this many tokens today. Empty: no limit.">{id => <TextInput id={id} inputMode="numeric" placeholder="e.g. 300000" value={form.dailyTokenLimit || ''} onChange={e => set({ dailyTokenLimit: Number(e.target.value.replace(/[^\d]/g, '')) || 0 })}/>}</Field>
     <Field label="Model" description="Auto picks the best connected model for each message.">{() => <ModelSelect state={state} ariaLabel="Member model" value={form.model || 'AUTO'} onChange={model => set({ model })}/>}</Field>
     <div className="settings-section-title">Skills</div>
     <div className="member-skills">{groups.map(group => <fieldset key={group}><legend>{group}</legend>{state.skillLibrary.filter(s => s.group === group).map(skill => {
