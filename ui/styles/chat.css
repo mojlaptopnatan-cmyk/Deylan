@@ -224,7 +224,8 @@
 .deylan-flash > .deylan-message { animation: deylan-flash 1.6s ease-out; }
 
 /* Voice input */
-.composer-voice { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-width: 32px; margin-right: 4px; padding: 0 6px; border-radius: var(--radius-small, 4px); color: var(--interactive-normal); }
+.composer-buttons { align-items: flex-start; }
+.composer-voice { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-width: 32px; margin: 6px 4px 0 0; box-sizing: border-box; padding: 0 6px; border-radius: var(--radius-small, 4px); color: var(--interactive-normal); }
 .composer-voice:hover:not(:disabled) { color: var(--interactive-hover); }
 .composer-voice.busy svg { animation: deylan-pulse 1s ease-in-out infinite; }
 .composer-voice.recording { color: var(--status-danger, #f23f43); background: color-mix(in srgb, var(--status-danger, #f23f43) 14%, transparent); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -185,8 +185,12 @@ try {
   await page.getByText('Branched into a new chat').first().waitFor(); assert.equal(service.store.data.chats.length, before + 1);
   await page.getByRole('status').filter({ hasText: 'Branched into a new chat' }).getByLabel('Dismiss notification').click();
   // Voice input records from the microphone and adds the transcript to the draft.
+  // The mic lines up with the send button, idle and recording.
+  const centre = async name => { const box = await page.getByRole('button', { name, exact: true }).boundingBox(); return box.y + box.height / 2; };
+  assert.ok(Math.abs(await centre('Voice input') - await centre('Send message')) < 1, 'mic and send button share a centre line');
   await page.getByRole('button', { name: 'Voice input', exact: true }).click();
   await page.getByRole('button', { name: 'Stop recording', exact: true }).waitFor(); await page.waitForTimeout(1300);
+  assert.ok(Math.abs(await centre('Stop recording') - await centre('Send message')) < 1, 'recording state stays aligned');
   await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
   await page.waitForFunction(() => /mocked provider reply/.test(document.querySelector('textarea[aria-label="Message"]')?.value || ''));
   await page.getByLabel('Message', { exact: true }).fill('');
