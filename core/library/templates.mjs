@@ -11,8 +11,11 @@ export const PLAYER_DATA = String.raw`--!strict
 --   local PlayerData = require(path.to.PlayerData)
 --   PlayerData.configure({ storeName = "PlayerData_v1", template = { Coins = 0 } })
 --   PlayerData.start()
---   PlayerData.loaded:Connect(function(player, data) ... end)
+--   PlayerData.loaded:Connect(function(player) local data = PlayerData.get(player) ... end)
 --   local data = PlayerData.get(player) -- nil until loaded; edit it in place
+--
+-- In a place that is not published (or without Studio API access) data is
+-- kept in memory only, with a warning, so the game still runs in Studio.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -29,6 +32,8 @@ local config = {
 }
 
 local store: DataStore? = nil
+local memoryOnly = false
+local pendingReleases = 0
 local profiles: { [Player]: { data: { [string]: any }, key: string, releasing: boolean } } = {}
 local loadedEvent = Instance.new("BindableEvent")
 PlayerData.loaded = loadedEvent.Event
@@ -73,8 +78,25 @@ local function keyFor(player: Player): string
 	return "Player_" .. player.UserId
 end
 
+local function release(key: string)
+	withRetries(function()
+		return (store :: DataStore):UpdateAsync(key, function(old)
+			if not old or not old.Lock or old.Lock.JobId ~= jobId then
+				return nil
+			end
+			old.Lock = nil
+			return old
+		end)
+	end, 3)
+end
+
 local function load(player: Player)
 	local key = keyFor(player)
+	if memoryOnly then
+		profiles[player] = { data = deepCopy(config.template), key = key, releasing = false }
+		loadedEvent:Fire(player)
+		return
+	end
 	local stolen = false
 	for attempt = 1, 6 do
 		local ok, record = withRetries(function()
@@ -90,13 +112,17 @@ local function load(player: Player)
 			end)
 		end, 3)
 		if not player.Parent then
-			return -- left while loading
+			-- Left while loading: give the lock back so their next server does not wait.
+			if ok and type(record) == "table" and record.Lock and record.Lock.JobId == jobId then
+				release(key)
+			end
+			return
 		end
 		if ok and type(record) == "table" and record.Lock and record.Lock.JobId == jobId then
 			local data = record.Data
 			reconcile(data, config.template)
 			profiles[player] = { data = data, key = key, releasing = false }
-			loadedEvent:Fire(player, data)
+			loadedEvent:Fire(player)
 			return
 		end
 		-- The previous server is usually still saving; give it a moment.
@@ -114,6 +140,9 @@ local function save(player: Player, release: boolean): boolean
 	local profile = profiles[player]
 	if not profile then
 		return false
+	end
+	if memoryOnly then
+		return true
 	end
 	local snapshot = deepCopy(profile.data)
 	local ok = withRetries(function()
@@ -155,7 +184,22 @@ function PlayerData.saveNow(player: Player): boolean
 end
 
 function PlayerData.start()
-	store = DataStoreService:GetDataStore(config.storeName)
+	local opened, result = pcall(function()
+		return DataStoreService:GetDataStore(config.storeName)
+	end)
+	if opened then
+		store = result
+		if RunService:IsStudio() and not pcall(function()
+			return (store :: DataStore):GetAsync("__deylan_probe")
+		end) then
+			memoryOnly = true
+		end
+	else
+		memoryOnly = true
+	end
+	if memoryOnly then
+		warn("[PlayerData] DataStores are not available here, so progress will not save. Publish the place and turn on Game Settings > Security > Enable Studio Access to API Services.")
+	end
 	Players.PlayerAdded:Connect(load)
 	for _, player in Players:GetPlayers() do
 		task.spawn(load, player)
@@ -166,7 +210,9 @@ function PlayerData.start()
 			return
 		end
 		profile.releasing = true
+		pendingReleases += 1
 		save(player, true)
+		pendingReleases -= 1
 		profiles[player] = nil
 	end)
 	task.spawn(function()
@@ -180,9 +226,6 @@ function PlayerData.start()
 		end
 	end)
 	game:BindToClose(function()
-		if RunService:IsStudio() and #Players:GetPlayers() == 0 then
-			return
-		end
 		local pending = 0
 		for player, profile in profiles do
 			if not profile.releasing then
@@ -195,7 +238,8 @@ function PlayerData.start()
 			end
 		end
 		local deadline = os.clock() + 25
-		while pending > 0 and os.clock() < deadline do
+		-- Also wait for leave-saves still running (in Studio, players leave just before Stop).
+		while (pending > 0 or pendingReleases > 0) and os.clock() < deadline do
 			task.wait(0.1)
 		end
 	end)
@@ -438,7 +482,8 @@ local source: any = nil
 
 function Leaderstats.track(playerData: any, keys: { string })
 	source = playerData
-	playerData.loaded:Connect(function(player: Player, data: { [string]: any })
+	playerData.loaded:Connect(function(player: Player)
+		local data = playerData.get(player) or {}
 		local folder = Instance.new("Folder")
 		folder.Name = "leaderstats"
 		for _, key in keys do

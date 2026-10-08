@@ -27,10 +27,10 @@ test('template modules compile and PlayerData keeps data safe across servers', {
   }
   const sim = await fs.readFile(path.resolve('tests/fixtures/datastore-sim.luau'), 'utf8');
   const file = path.join(dir, 'sim.luau');
-  await fs.writeFile(file, `local function makeModule(game, Instance, os, task)\n${templates.PLAYER_DATA}\nend\n${sim}`);
+  await fs.writeFile(file, `local function makeModule(game, Instance, os, task, warn)\n${templates.PLAYER_DATA}\nend\n${sim}`);
   const result = spawnSync(LUAU, [file], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.trim().split('\n').filter(l => /^(PASS|FAIL) /.test(l));
-  assert.equal(lines.length, 8, result.stdout);
+  assert.equal(lines.length, 9, result.stdout);
   assert.deepEqual(lines.filter(l => l.startsWith('FAIL')), [], result.stdout);
 });

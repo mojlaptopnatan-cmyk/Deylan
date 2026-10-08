@@ -124,3 +124,26 @@
 .deylan-opencloud .status-line { margin-bottom: 8px; }
 @media (max-width: 1000px) { .icon-editor { width: 260px; } }
 .style-slider { display: grid; gap: 4px; } .style-slider > span { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--header-secondary); }
+
+/* Starter kits */
+.kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.kit-card { display: grid; gap: 6px; padding: 16px; border: 1px solid transparent; border-radius: 10px; background: var(--background-base-lower, var(--background-secondary)); color: var(--text-default); text-align: left; font: inherit; cursor: pointer; }
+.kit-card:hover { border-color: var(--brand-experiment); }
+.kit-card strong { display: flex; align-items: center; gap: 6px; color: var(--header-primary); font-size: 16px; }
+.kit-card > span:last-child { color: var(--text-muted); font-size: 13px; line-height: 1.4; }
+.kit-icon { font-size: 30px; line-height: 1; }
+.kits-pro { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.kit-head { display: flex; gap: 14px; align-items: center; }
+.kit-head h3 { margin: 0; color: var(--header-primary); }
+.kit-head p { margin: 4px 0 0; color: var(--text-muted); }
+.kit-features { display: grid; gap: 6px; margin: 16px 0; padding: 0; list-style: none; }
+.kit-features li { display: flex; gap: 8px; align-items: center; }
+.kit-features svg { color: var(--status-positive, #3ba55c); flex-shrink: 0; }
+.kit-files summary { cursor: pointer; color: var(--text-muted); }
+.kit-files ul { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+.kit-target { display: grid; gap: 8px; margin: 16px 0 8px; padding: 0; border: 0; }
+.kit-target legend { margin-bottom: 6px; color: var(--header-secondary); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.kit-target label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--background-base-lower, var(--background-secondary)); cursor: pointer; }
+.kit-target label span { display: grid; gap: 2px; }
+.kit-target small { color: var(--text-muted); }
+.kit-team { display: flex; gap: 8px; align-items: center; }

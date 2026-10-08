@@ -7,6 +7,9 @@ import { cleanOpenCloud, cleanPlace } from './opencloud.mjs';
 import { imageIdFor } from './asset-tools.mjs';
 import { robloxClient } from './playtest.mjs';
 import { within } from './tools.mjs';
+import { KITS, publicKit, installInStudio, writeKitToProject, writeKitTests } from './kits.mjs';
+import { codeRunner } from './marketplace.mjs';
+import { teamRPC } from './team-rpc.mjs';
 
 export function assetState(service) {
   const settings = service.store.data.settings;
@@ -54,6 +57,23 @@ export async function assetRPC(service, method, p) {
       if (p.key !== undefined) service.openCloud.setKey(p.key);
       if (p.creatorType !== undefined || p.creatorId !== undefined) service.store.data.settings.openCloud = cleanOpenCloud({ ...service.store.data.settings.openCloud, ...p });
       service.store.save(); service.emitEvent({ type: 'settings-updated' }); return assetState(service).openCloud;
+    }
+    case 'kits': { const pro = service.license.active; return KITS.map(kit => ({ ...publicKit(kit), locked: !pro })); }
+    case 'installKit': {
+      service.license.require('kits');
+      const kit = KITS.find(k => k.id === p.kitId); if (!kit) throw new Error('Unknown starter kit.');
+      const project = p.projectId ? service.store.project(p.projectId) : null;
+      let result;
+      if (p.target === 'studio') {
+        const studio = robloxClient(service.mcp);
+        if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio (with its MCP plugin) in Connections first, or write the kit into the project folder.');
+        result = { target: 'studio', ...(await installInStudio(studio, kit)), tests: project ? await writeKitTests(project.folder, kit) : [] };
+      } else {
+        if (!project) throw new Error('Open a project to write the kit into its folder.');
+        result = { target: 'project', written: await writeKitToProject(project.folder, kit) };
+      }
+      if (p.addTeam && project) { try { result.team = (await teamRPC(service, 'addTeam', { projectId: project.id, templateId: kit.team })).added.map(m => m.name); } catch (error) { result.teamError = error.message; } }
+      return { ...result, kit: publicKit(kit) };
     }
     case 'setProjectPlace': { const project = service.store.project(p.projectId); project.roblox = cleanPlace(p); service.store.save(); return project.roblox; }
     default: return undefined;

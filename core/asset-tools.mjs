@@ -6,13 +6,15 @@ import { OPENCLOUD_TOOLS } from './opencloud.mjs';
 import { runStudio } from './marketplace.mjs';
 import { robloxClient } from './playtest.mjs';
 import { hashText } from './undo.mjs';
+import { KITS, installInStudio, writeKitToProject, writeKitTests } from './kits.mjs';
 
 const style = { type: 'string', description: 'Hex colour like #ffcc00' };
 export const ICON_TOOLS = [
   { name: 'find_icons', description: 'Search the icon library (game icons, colour emoji and UI icons) by name. Shows the matches in the chat. Use English words like "sword", "coin", "health potion", "settings".', schema: { type: 'object', properties: { query: { type: 'string' }, set: { type: 'string', enum: ICON_SETS.map(s => s.id) }, limit: { type: 'number', description: '1-40, default 24' } }, required: ['query'], additionalProperties: false } },
   { name: 'save_icon', description: 'Style an icon from the library and save it as a PNG in the project (default assets/icons/<name>.png). Credits the icon set in CREDITS.md. Mono icons take colours; colour emoji keep theirs.', schema: { type: 'object', properties: { id: { type: 'string', description: 'Icon id from find_icons, like game-icons:crossed-swords' }, path: { type: 'string' }, size: { type: 'number', description: '64-1024, default 512' }, color: style, gradientTo: style, outline: style, outlineWidth: { type: 'number' }, shadow: { type: 'boolean' }, background: { type: 'string', enum: ['none', 'circle', 'square', 'rounded'] }, backgroundColor: style, padding: { type: 'number', description: 'Percent, 0-40' } }, required: ['id'], additionalProperties: false } },
 ];
-export const ASSET_TOOL_NAMES = new Set([...ICON_TOOLS, ...OPENCLOUD_TOOLS].map(t => t.name));
+export const KIT_TOOL = { name: 'install_starter_kit', description: `Install a working starter game into Roblox Studio (target "studio") or the project folder as a Rojo layout (target "project"). Kits: ${KITS.map(k => `${k.id} (${k.description})`).join(' ')} Each ships Luau tests in .deylan/tests. Only install when the user asks to start from a kit.`, schema: { type: 'object', properties: { kit: { type: 'string', enum: KITS.map(k => k.id) }, target: { type: 'string', enum: ['studio', 'project'] } }, required: ['kit', 'target'], additionalProperties: false } };
+export const ASSET_TOOL_NAMES = new Set([...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL].map(t => t.name));
 
 /** Asks Studio for the image behind a decal (ImageLabels need the image ID, not the decal ID). */
 export async function imageIdFor(client, decalId, signal) {
@@ -54,6 +56,19 @@ export async function runAssetTool(tools, name, args, { project, signal }) {
     const credited = await addCredit(project.folder, meta.id);
     return { saved: relative, size, credit: meta.credit, creditsFile: credited ? 'CREDITS.md updated' : 'already credited', image: { url: `data:image/png;base64,${png.toString('base64')}` },
       __undo: { kind: backup ? 'edited' : 'created', file, path: relative, recovery: backup, after: hashText(png) } };
+  }
+  if (name === 'install_starter_kit') {
+    tools.license?.require('kits');
+    const kit = KITS.find(k => k.id === args.kit); if (!kit) throw new Error('Unknown starter kit.');
+    if (args.target === 'studio') {
+      const studio = robloxClient(tools.mcp); if (!studio) throw new Error('Roblox Studio is not connected.');
+      await tools.permissions.request(project?.id, 'external_tool', { server: studio.config.name, tool: `Install the ${kit.name} starter kit`, arguments: { scripts: kit.files.length + kit.uses.length } }, signal);
+      const result = await installInStudio(studio, kit, signal);
+      return { ...result, tests: project ? await writeKitTests(project.folder, kit) : [], next: kit.next };
+    }
+    if (!project) throw new Error('Open a project first.');
+    await tools.permissions.request(project.id, 'write_project', { tool: `Write the ${kit.name} starter kit`, folder: 'src/' }, signal);
+    return { written: await writeKitToProject(project.folder, kit), next: kit.next };
   }
   // Open Cloud
   tools.license?.require('openCloud');

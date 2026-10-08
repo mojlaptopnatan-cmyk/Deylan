@@ -80,7 +80,7 @@ local FakeInstance = {
 	end,
 }
 
-local function makeServer(jobId)
+local function makeServer(jobId, noDataStores)
 	local added, removing = signal(), signal()
 	local players = {}
 	local closers = {}
@@ -88,7 +88,7 @@ local function makeServer(jobId)
 		JobId = jobId,
 		BindToClose = function(_, f) table.insert(closers, f) end,
 		GetService = function(_, name)
-			if name == "DataStoreService" then return { GetDataStore = function() return store end } end
+			if name == "DataStoreService" then return { GetDataStore = function() if noDataStores then error("You must publish this place to the web to access DataStore.") end return store end } end
 			if name == "RunService" then return { IsStudio = function() return false end } end
 			if name == "Players" then
 				return { PlayerAdded = added, PlayerRemoving = removing, GetPlayers = function() local list = {} for _, p in players do table.insert(list, p) end return list end }
@@ -96,7 +96,7 @@ local function makeServer(jobId)
 			error("no service " .. name)
 		end,
 	}
-	local server = { module = makeModule(game, FakeInstance, fakeOs, task), players = players, closers = closers }
+	local server = { module = makeModule(game, FakeInstance, fakeOs, task, function() end), players = players, closers = closers }
 	function server.join(userId)
 		local player = { UserId = userId, Name = "P" .. userId, Parent = true, kicked = nil }
 		function player:Kick(message) self.kicked = message; self.Parent = nil end
@@ -189,3 +189,11 @@ b.module.get(p5).Coins = 9
 b.shutdown()
 runUntil(440)
 check("shutting down saves and releases players", stored.Player_5.Data.Coins == 9 and stored.Player_5.Lock == nil)
+
+-- 6. An unpublished place: no DataStores, but the game still runs (memory only).
+local d = makeServer("server-d", true)
+d.module.configure({ template = { Coins = 3 } })
+d.module.start()
+local p6 = d.join(6)
+runUntil(445)
+check("without DataStores the game still runs", d.module.get(p6) ~= nil and d.module.get(p6).Coins == 3 and p6.kicked == nil)

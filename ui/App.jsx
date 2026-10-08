@@ -1,3 +1,4 @@
+import { KitsDialog } from './dialogs/KitsDialog.jsx';
 import { AssetsView } from './views/AssetsView.jsx';
 import { TeamDialogs } from './team/TeamDialogs.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -176,6 +177,7 @@ function Workspace() {
     {newProject && <NewProjectDialog close={() => setNewProject(false)} created={p => { setNav(n => ({ ...n, area: 'project', projectId: p.id, chatId: null })); setNewProject(false); }}/>}
     {approvals[0] && <ApprovalDialog approval={approvals[0]}/>}
     <TeamDialogs/>
+    <KitsDialog/>
   </AppContext.Provider>;
 }
 

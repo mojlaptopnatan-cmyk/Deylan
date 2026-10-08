@@ -352,6 +352,20 @@ try {
   await page.getByRole('status').filter({ hasText: 'Saved assets/icons' }).getByLabel('Dismiss notification').click();
   await page.getByRole('status').filter({ hasText: 'Icon set downloaded' }).getByLabel('Dismiss notification').click().catch(() => {});
   await page.getByRole('button', { name: 'Fighters RNG' }).first().click();
+  // Starter kits: /kit opens the gallery; install the obby into the project folder with its team.
+  await page.getByLabel('Message', { exact: true }).fill('/kit');
+  await page.getByRole('listbox', { name: 'Commands' }).getByRole('option', { name: /\/kit/ }).click();
+  const kitsDialog = page.getByRole('dialog', { name: 'Starter kits' });
+  await kitsDialog.getByRole('button', { name: 'Tower defense kit' }).waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Starter-Kits.png'), animations: 'disabled' }).catch(() => {});
+  await kitsDialog.getByRole('button', { name: 'Obby kit' }).click();
+  await kitsDialog.getByRole('radio', { name: /Project folder/ }).check();
+  await kitsDialog.getByRole('button', { name: 'Install Obby' }).click();
+  const installed = page.getByRole('dialog', { name: 'Obby installed' }); await installed.getByText(/Wrote \d+ files/).waitFor();
+  await fs.access(path.join(folder, 'src/ServerScriptService/Obby/Main.server.luau'));
+  await installed.getByRole('button', { name: 'Ask the team to continue' }).click();
+  assert.match(await page.getByLabel('Message', { exact: true }).inputValue(), /^@everyone We just installed the Obby starter kit/);
+  await page.getByLabel('Message', { exact: true }).fill('');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
   await page.getByRole('img', { name: /Tokens per day/ }).waitFor(); assert.ok(await page.locator('.deylan-usage-table tbody tr').count() >= 1);
   await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Usage.png') }).catch(() => {});
@@ -437,5 +451,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

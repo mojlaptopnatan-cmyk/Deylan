@@ -10,7 +10,7 @@ import { SEARCH_TOOL, INSERT_TOOL, codeRunner, searchMarketplace, insertAsset } 
 import { IMAGE_TOOL, generateImage, imageProvider } from './images.mjs';
 import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
 import { USE_SKILL_TOOL, useSkill, skillLibrary } from './members.mjs';
-import { ICON_TOOLS, ASSET_TOOL_NAMES, runAssetTool } from './asset-tools.mjs';
+import { ICON_TOOLS, KIT_TOOL, ASSET_TOOL_NAMES, runAssetTool } from './asset-tools.mjs';
 import { OPENCLOUD_TOOLS } from './opencloud.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient, RUN_TESTS_TOOL, TESTS_FOLDER, runSavedTests } from './playtest.mjs';
 
@@ -60,6 +60,7 @@ export class Tools {
     const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL, USE_SKILL_TOOL];
     // The icon library, and Open Cloud once a key is added (Pro).
     if (this.icons) tools.push(...ICON_TOOLS);
+    if (this.license?.active) tools.push(KIT_TOOL);
     if (this.openCloud?.connected() && this.license?.active) tools.push(...OPENCLOUD_TOOLS);
     // Image generation needs a Gemini or OpenAI API key.
     if (this.providers && this.vault?.status && imageProvider(this.vault)) tools.push(IMAGE_TOOL);
@@ -118,7 +119,7 @@ export class Tools {
       if(client.config.integration==='roblox'&&tool.name!=='list_roblox_studios'&&tool.inputSchema?.properties?.studio_id){if(input.studio_id!==undefined&&input.studio_id!==client.config.studioId)throw new Error('This tool targets a different Studio window. Select it in Connections first.');input.studio_id=client.config.studioId;}
       validateArguments(input,tool.inputSchema||{type:'object'});await this.permissions.request(project?.id,'external_tool',{server:client.config.name,tool:tool.name,arguments:input},signal);return client.call(tool.name,input,signal);
     }
-    if (ASSET_TOOL_NAMES.has(name)) { validateArguments(args, [...ICON_TOOLS, ...OPENCLOUD_TOOLS].find(t => t.name === name).schema); return runAssetTool(this, name, args, { project, signal }); }
+    if (ASSET_TOOL_NAMES.has(name)) { validateArguments(args, [...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL].find(t => t.name === name).schema); return runAssetTool(this, name, args, { project, signal }); }
     if (name === USE_SKILL_TOOL.name) { validateArguments(args, USE_SKILL_TOOL.schema); return useSkill(this.skills(), args.id); }
     if (name === REMEMBER_TOOL.name) {
       // No approval: memory is context only, and every save is shown in the chat with a Forget button.
