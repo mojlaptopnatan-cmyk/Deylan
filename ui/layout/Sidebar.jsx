@@ -1,3 +1,4 @@
+import { channelName } from '../views/DevChannelView.jsx';
 import { GameSection } from '../game/GameTree.jsx';
 import { useIconSets, setsEvents } from '../views/AssetsView.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -178,6 +179,7 @@ function HomeSidebar() {
   return <nav className={dc('privateChannels') + ' deylan-sidebar-nav'} aria-label="Chats">
     <div className={dc('searchBar') + ' sidebar-header'}><button type="button" className={searchClass} onClick={() => safely(createChat({ projectId: null }))}><Icon name="plus" size={14}/>New chat<kbd>Ctrl N</kbd></button></div>
     <ScrollArea discord="dmScroller" className="sidebar-content">
+      <DevChannels chats={loose} dm/>
       <ChatTree dm projectId={null} chats={loose} emptyHint="Chats without a project appear here."/>
       {inProjects.length > 0 && <><Category dm label="In projects"/>{inProjects.map(c => <ChatItem key={c.id} chat={c} showProject dm/>)}</>}
       <ConnectionLinks dm/>
@@ -207,6 +209,7 @@ function ProjectSidebar() {
       <div className="sidebar-search-wrap"><button type="button" className={searchClass} onClick={() => safely(createChat({ projectId: current.id }))}><Icon name="plus" size={14}/>New chat<kbd>Ctrl N</kbd></button></div>
       {state.missingFolders?.includes(current.id) && <div className="missing-folder" role="alert"><strong>Folder not found</strong><span className="mono">{current.folder}</span><Button size="sm" onClick={() => safely(api.call('chooseFolder').then(folder => folder && action('relinkProject', { id: current.id, folder }, 'Project folder updated')))}>Locate folder</Button></div>}
       <WorkChannels project={current}/>
+      <DevChannels chats={chats}/>
       <ChatTree projectId={current.id} chats={chats} emptyHint={`Start a chat to work on ${current.name}.`}/>
       <GameSection project={current}/>
       <ConnectionLinks/>
@@ -214,6 +217,19 @@ function ProjectSidebar() {
     </ScrollArea>
     {creatingCategory && <CategoryDialog projectId={current.id} close={() => setCreatingCategory(false)}/>}
   </nav>;
+}
+
+/** Dev Mode runs as their own text channels, newest first. */
+function DevChannels({ chats, dm = false }) {
+  const { nav, navigate, state } = useApp();
+  const runs = chats.filter(c => c.orchestration).sort((a, b) => (b.orchestration.startedAt || 0) - (a.orchestration.startedAt || 0)).slice(0, 6);
+  if (!runs.length) return null;
+  return <>
+    <Category dm={dm} label="Dev team"/>
+    {runs.map(c => { const live = state.running.includes(c.id); const o = c.orchestration;
+      return <SidebarItem key={c.id} compact icon="hash" label={channelName(c)} detail={live ? `${o.status} · working` : o.status} selected={nav.area === 'devteam' && nav.chatId === c.id} unread={live}
+        onClick={() => navigate({ area: 'devteam', chatId: c.id, projectId: c.projectId || undefined, runId: null })} trailing={<Presence status={live ? 'working' : agentPresence(o.status)}/>}/>; })}
+  </>;
 }
 
 function WorkChannels({ project }) {
@@ -314,10 +330,10 @@ function UserPanel() {
 }
 
 export function Sidebar() {
-  const { nav } = useApp();
+  const { nav, project } = useApp();
   return <SelectionProvider key={`${nav.area}:${nav.projectId}`}><aside className={dc('sidebar') + ' deylan-sidebar'} data-deylan-region="sidebar" aria-label="Sidebar">
     <div className={dc('sidebarList') + ' deylan-sidebar-list'}>
-      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'assets' ? <AssetsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : ['project', 'script', 'tasks', 'history', 'reviews'].includes(nav.area) ? <ProjectSidebar/> : <HomeSidebar/>}
+      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'assets' ? <AssetsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : (['project', 'script', 'tasks', 'history', 'reviews'].includes(nav.area) || (nav.area === 'devteam' && project?.id)) ? <ProjectSidebar/> : <HomeSidebar/>}
     </div>
     <SelectionBar/>
     <UserPanel/>

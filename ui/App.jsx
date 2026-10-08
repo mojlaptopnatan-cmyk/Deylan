@@ -1,4 +1,5 @@
 import { speak } from './lib/speech.js';
+import { DevChannelView } from './views/DevChannelView.jsx';
 import { TasksView, HistoryView, ReviewsView } from './views/WorkViews.jsx';
 import { QuickSwitcher } from './dialogs/QuickSwitcher.jsx';
 import { ScriptView, StudioSyncDialog, syncEvents } from './game/GameTree.jsx';
@@ -181,7 +182,7 @@ function Workspace() {
                 <AppRail/>
                 <Sidebar/>
                 <main className={dc('page') + ' deylan-main'} data-deylan-region="main">
-                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'assets' ? <AssetsView/> : nav.area === 'script' ? <ScriptView/> : nav.area === 'connections' ? <ConnectionsView/> : nav.area === 'tasks' ? <TasksView/> : nav.area === 'history' ? <HistoryView/> : nav.area === 'reviews' ? <ReviewsView/> : <ChatView/>}
+                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'assets' ? <AssetsView/> : nav.area === 'script' ? <ScriptView/> : nav.area === 'connections' ? <ConnectionsView/> : nav.area === 'tasks' ? <TasksView/> : nav.area === 'history' ? <HistoryView/> : nav.area === 'reviews' ? <ReviewsView/> : nav.area === 'devteam' ? <DevChannelView/> : <ChatView/>}
                 </main>
               </div>
             </div>

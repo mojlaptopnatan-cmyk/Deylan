@@ -13,10 +13,10 @@ import { MemberAvatar } from '../team/MemberAvatar.jsx';
 // plan, the actions they run, their results and the reviews.
 
 const GROUP = 5 * 60 * 1000;
-const LIVE = new Set(['Planning', 'Working', 'Reworking', 'Reviewing']);
+export const LIVE = new Set(['Planning', 'Working', 'Reworking', 'Reviewing']);
 const TOOL_ICON = { read_file: 'files', list_files: 'folder', search_files: 'search', write_file: 'edit', edit_file: 'edit', move_file: 'files', delete_file: 'trash', run_command: 'terminal' };
 
-const colorOf = (run, entry) => {
+export const colorOf = (run, entry) => {
   if (entry.author === 'you') return 'var(--status-online)';
   const node = run.agents.find(n => n.id === entry.author);
   if (node?.member?.color) return node.member.color;
@@ -24,7 +24,7 @@ const colorOf = (run, entry) => {
   return `hsl(${hue(entry.name || '')} 60% 62%)`;
 };
 
-function Face({ run, entry, size = 40 }) {
+export function Face({ run, entry, size = 40 }) {
   const node = run.agents.find(n => n.id === entry.author);
   if (entry.author === 'you') return <Avatar kind="user" name="You" size={size}/>;
   if (node?.member) return <MemberAvatar member={node.member} size={size}/>;
@@ -32,7 +32,7 @@ function Face({ run, entry, size = 40 }) {
 }
 
 /** Text with @mentions as Discord-style pills; long results keep full markdown. */
-function Body({ run, entry }) {
+export function Body({ run, entry }) {
   const names = useMemo(() => run.agents.map(n => n.member?.name || n.role).filter(Boolean).sort((a, b) => b.length - a.length), [run.agents]);
   const pattern = useMemo(() => names.length ? new RegExp(`@(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g') : null, [names]);
   const [more, setMore] = useState(false);
@@ -58,7 +58,7 @@ function Body({ run, entry }) {
   return <div className="dc-body">{lines.map((l, i) => l.trim() === '' ? <div key={i} className="dc-gap"/> : <p key={i}>{i === 0 && pills}{i === 0 && pills.length > 0 && ' '}{line(l, `l${i}`)}</p>)}</div>;
 }
 
-function Action({ entry }) {
+export function Action({ entry }) {
   const status = entry.status || 'done';
   return <div className={'dc-action ' + status} role="note">
     <Icon name={status === 'approval' ? 'shield' : TOOL_ICON[entry.tool] || 'wrench'} size={14}/>

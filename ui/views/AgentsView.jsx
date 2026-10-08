@@ -22,6 +22,7 @@ export function AgentsView() {
     <ScrollArea variant="auto" className="deylan-page" data-deylan-region="page">
       <div className="page-inner dev-page">
         <div className="button-row page-actions">
+          <Button icon="hash" onClick={() => navigate({ area: 'devteam', chatId: chat.id, projectId: chat.projectId || undefined, runId: run.id === chat.orchestration.id ? null : run.id })}>Open #dev-team channel</Button>
           <Button variant="secondary" icon="chat" onClick={() => openChat(chat)}>Open chat</Button>
           {all.length > 1 && <label className="dev-run-picker">Run <NativeSelect aria-label="Run" value={run.id} onChange={e => navigate({ runId: e.target.value })}>{all.map((r, i) => <option key={r.id} value={r.id}>{i === 0 ? 'Latest' : timestamp(r.startedAt)} · {r.status} · {(r.goal || 'Dev Mode').slice(0, 60)}</option>)}</NativeSelect></label>}
         </div>

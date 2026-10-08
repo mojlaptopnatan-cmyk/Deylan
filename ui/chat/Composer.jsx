@@ -108,7 +108,7 @@ export function Composer() {
     try {
       let current = chat;
       if (!current) { current = await action('createChat', { projectId: project?.id || null }); navigate({ chatId: current.id }); }
-      await api.call('send', { chatId: current.id, text, images, files: files.map(({ name, text }) => ({ name, text })) }); setDraft(''); setImages([]); setFiles([]);
+      await api.call('send', { chatId: current.id, text, images, files: files.map(({ name, text }) => ({ name, text })) }); if (current.team || /(^|\s)@(everyone|team)\b/i.test(text)) navigate({ area: 'devteam', chatId: current.id, projectId: current.projectId || undefined, runId: null }); setDraft(''); setImages([]); setFiles([]);
     } catch (error) { toast(cleanError(error), { tone: 'danger' }); } finally { setBusy(false); }
   }
   async function attach(list) {

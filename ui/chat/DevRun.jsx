@@ -13,12 +13,12 @@ import { DevChat } from './DevChat.jsx';
 // what the reviews said, what is still open, and everything that happened.
 
 const EFFORT = { none: 'No', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', default: 'Default' };
-const PHASES = [['Plan', 'Plan', 'Director splits the request into assignments'], ['Build', 'Build', 'Specialists work, in parallel where possible'], ['Review', 'Review', 'Director checks every result against the evidence'], ['Integrate', 'Combine', 'Accepted work is combined into one answer'], ['Final check', 'Final check', 'Last quality check against the request'], ['Done', 'Done', '']];
+export const PHASES = [['Plan', 'Plan', 'Director splits the request into assignments'], ['Build', 'Build', 'Specialists work, in parallel where possible'], ['Review', 'Review', 'Director checks every result against the evidence'], ['Integrate', 'Combine', 'Accepted work is combined into one answer'], ['Final check', 'Final check', 'Last quality check against the request'], ['Done', 'Done', '']];
 const LIVE = new Set(['Planning', 'Working', 'Reworking', 'Reviewing']);
-const FINISHED = new Set(['Complete', 'Partly complete', 'Stopped', 'Incomplete']);
+export const FINISHED = new Set(['Complete', 'Partly complete', 'Stopped', 'Incomplete']);
 export const elapsed = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`; };
 const tone = status => ({ Complete: 'success', 'Partly complete': 'warning', Stopped: 'danger', Incomplete: 'danger' })[status] || 'accent';
-const phaseOf = run => ['Plan', 'Planning'].includes(run.status) ? 'Plan' : ['Working'].includes(run.status) ? 'Build' : run.status === 'Integration' ? 'Integrate' : run.status === 'Final Review' ? 'Final check' : FINISHED.has(run.status) ? 'Done' : run.status;
+export const phaseOf = run => ['Plan', 'Planning'].includes(run.status) ? 'Plan' : ['Working'].includes(run.status) ? 'Build' : run.status === 'Integration' ? 'Integrate' : run.status === 'Final Review' ? 'Final check' : FINISHED.has(run.status) ? 'Done' : run.status;
 
 function useNow(live) {
   const [now, setNow] = useState(Date.now());
@@ -130,7 +130,7 @@ export function DevRun({ run, chat, full = false }) {
   </section>;
 }
 
-function AgentCard({ node, run, now }) {
+export function AgentCard({ node, run, now }) {
   const { action, safely } = useApp();
   const director = node.id === 'director'; const status = agentPresence(node.status); const live = LIVE.has(node.status);
   const deps = (node.dependencies || []).map(id => run.agents.find(n => n.id === id)).filter(Boolean);
@@ -160,7 +160,7 @@ function AgentCard({ node, run, now }) {
   </details>;
 }
 
-function FlowMap({ nodes }) {
+export function FlowMap({ nodes }) {
   return <div className="dev-flow" aria-label="Order of work">
     {levels(nodes).map((column, i) => <div key={i} className="flow-col"><small>Step {i + 1}</small>{column.map(n => <span key={n.id} className={'flow-node ' + agentPresence(n.status)} title={`${n.role}: ${n.status}`}><i/>{n.role}</span>)}</div>)}
   </div>;

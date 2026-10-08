@@ -84,17 +84,18 @@ try {
     lastActivityAt: startedAt, agents: [{ id: 'director', role: 'Director', status: 'Planning', model: 'test-model', effort: 'low', task: 'Plan the task', activity: 'Model is reasoning', lastActivityAt: startedAt, responseChars: 128, tokens: { input: 42, output: 6 } }],
     activity: [{ at: startedAt, nodeId: 'director', actor: 'Director', text: 'Planning tasks and selecting specialists', kind: 'stage', phase: 'Plan', model: 'test-model' }] };
   service.agent.changed(chat); service.emitEvent({ type: 'run-start', chatId: chat.id, model: 'test-model', reason: 'Dev Mode' });
-  const activity = page.locator('.deylan-dev-run');
+  // In the chat the live run is a link with live numbers; the Agents view has the live details.
+  await page.getByRole('group', { name: 'Dev Mode progress' }).getByText(/working now/).waitFor();
+  assert.match(await page.getByRole('group', { name: 'Dev Mode progress' }).innerText(), /1m \d+s/);
+  await page.getByRole('button', { name: 'Agents', exact: true }).click();
+  const activity = page.locator('.deylan-dev-run.full');
   await activity.locator('.dev-now-row').getByText('Model is reasoning', { exact: true }).waitFor();
   assert.match(await activity.innerText(), /1m \d+s/);
   assert.match(await activity.innerText(), /No new update for 1m/);
   assert.match(await activity.innerText(), /128 response characters/);
   assert.match(await activity.innerText(), /42 in \/ 6 out tokens/);
-  await activity.locator('.dev-timeline > summary').click();
-  assert.match(await activity.innerText(), /Planning tasks and selecting specialists/);
-  await page.getByRole('button', { name: 'Agents', exact: true }).click();
   await page.locator('.deylan-dev-run.full .dev-timeline[open]').waitFor();
-  assert.match(await page.locator('.deylan-dev-run.full').innerText(), /Model is reasoning/);
+  assert.match(await activity.innerText(), /Planning tasks and selecting specialists/);
   chat.orchestration.status = 'Incomplete'; chat.orchestration.finishedAt = Date.now(); chat.orchestration.error = 'Director timed out; work is incomplete.';
   chat.orchestration.agents[0].status = 'Failed'; service.agent.changed(chat); service.emitEvent({ type: 'run-end', chatId: chat.id });
   await page.getByText('Director timed out; work is incomplete.', { exact: true }).waitFor();
@@ -149,17 +150,45 @@ try {
   if (process.env.DEYLAN_RUN_SCREENSHOT) await page.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-full.png'), animations: 'disabled', fullPage: true });
   await full.locator('.dev-agent').filter({ hasText: 'Odin' }).locator('summary').click();
   await full.getByText('Still no BindToClose.').first().waitFor();
-  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
-  const inline = page.locator('.deylan-dev-run').filter({ hasText: 'A working shop' });
-  await inline.getByRole('button', { name: 'Continue the run' }).waitFor();
-  if (process.env.DEYLAN_RUN_SCREENSHOT) await inline.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-inline.png'), animations: 'disabled' });
+  // The run's own text channel: Discord channel layout, stats pinned under the header while scrolling.
+  await page.getByRole('button', { name: 'Open #dev-team channel' }).click();
+  const channel = page.getByRole('region', { name: 'Dev team channel' }).or(page.locator('section[aria-label="Dev team channel"]'));
+  await channel.getByRole('heading', { name: /^dev-/ }).waitFor();
+  const stats = channel.getByRole('region', { name: 'Run stats' });
+  assert.match(await stats.innerText(), /Partly complete[\s\S]*Team[\s\S]*2\/3[\s\S]*Calls[\s\S]*21\/48/i);
+  await channel.getByText('Make the buy button green please').waitFor();
+  await channel.locator('.dch-message.answer').getByText('The shop and its GUI are done.').waitFor();
+  assert.equal(await channel.getByRole('complementary', { name: 'Team members' }).locator('.dc-member').count(), 4);
+  await page.setViewportSize({ width: 1280, height: 640 });
+  const scrollerBox = channel.locator('.dch-scroller');
+  const before = await stats.boundingBox();
+  await scrollerBox.evaluate(el => { el.scrollTop = 0; }); await scrollerBox.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const after = await stats.boundingBox();
+  assert.ok(after && Math.abs(after.y - before.y) < 1 && after.y >= 0, 'the stats stay pinned while the messages scroll');
+  await scrollerBox.evaluate(el => { el.scrollTop = Math.floor(el.scrollHeight / 2); });
+  assert.ok(await stats.isVisible());
+  if (process.env.DEYLAN_RUN_SCREENSHOT) await page.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-channel.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await channel.getByRole('button', { name: 'Show run details' }).click();
+  await channel.getByRole('complementary', { name: 'Run details' }).getByText('Order of work').waitFor();
+  // Continue: the open items go into the message box; sending starts the next run in this channel.
   const sent = []; const original = service.rpc.bind(service); service.rpc = async (method, params) => { if (method === 'send') { sent.push(params); return { ok: true }; } return original(method, params); };
-  await inline.getByRole('button', { name: 'Continue the run' }).click();
+  await channel.getByRole('button', { name: 'Continue the run' }).click();
+  assert.match(await channel.getByLabel(/^Message #dev-/).inputValue(), /Continue the unfinished work[\s\S]*BindToClose/);
+  await channel.getByLabel(/^Message #dev-/).press('Enter');
   for (let i = 0; i < 40 && !sent.length; i++) await new Promise(r => setTimeout(r, 50));
-  assert.match(sent[0].text, /Continue the unfinished Dev Mode work[\s\S]*BindToClose/);
+  assert.match(sent[0].text, /BindToClose/); assert.equal(service.store.data.chats[0].team, true, 'the chat stays in Dev Mode');
   service.rpc = original;
+  // In the chat, the run is a link to its channel with live numbers.
+  await channel.getByRole('button', { name: 'Back to the chat' }).click();
+  const link = page.getByRole('group', { name: 'Dev Mode progress' }).filter({ hasText: 'Partly complete' });
+  await link.getByRole('button', { name: 'Open channel' }).waitFor();
+  assert.match(await link.innerText(), /Team[\s\S]*2\/3[\s\S]*Open[\s\S]*1/i);
+  if (process.env.DEYLAN_RUN_SCREENSHOT) await link.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-inline.png'), animations: 'disabled' });
+  await page.locator('.deylan-sidebar').getByRole('button', { name: /^dev-/ }).first().click();
+  await channel.getByRole('region', { name: 'Run stats' }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs with the #dev-team chat (mentions, replies, actions, members), team cards, flow, review feedback, open items, earlier runs and Continue.');
+  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs in their own #dev- text channel (pinned stats while scrolling, members, details, Continue, sidebar and in-chat link) and the #dev-team chat (mentions, replies, actions, members), team cards, flow, review feedback, open items, earlier runs and Continue.');
 } finally {
   await browser?.close(); await service.close(); await fs.rm(directory, { recursive: true, force: true });
 }
