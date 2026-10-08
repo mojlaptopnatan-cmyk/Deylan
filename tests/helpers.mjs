@@ -6,7 +6,7 @@ import { Store } from '../core/store.mjs';
 import { Vault } from '../core/vault.mjs';
 
 export async function fixture(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'myai-test-')); t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'myai-test-')); t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const directory = path.join(root, 'data'); const folder = path.join(root, 'project'); await fs.mkdir(folder);
   const store = new Store(directory); const project = store.addProject('Fighters RNG', folder); store.flush();
   const crypto = testCrypto(); const vault = new Vault(directory, crypto);
