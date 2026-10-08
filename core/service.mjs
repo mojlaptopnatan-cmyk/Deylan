@@ -16,6 +16,7 @@ import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
 import { undoChange } from './undo.mjs';
+import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
 import { memoryList, addMemory, updateMemory, removeMemory } from './memory.mjs';
 import { within } from './tools.mjs';
 import { transcribe, voiceProvider } from './voice.mjs';
@@ -184,9 +185,28 @@ export class AppService extends EventEmitter {
         if (p.effort !== undefined) chat.effort = validateEffort(this.store.data.settings, chat.model, p.effort);
         if (p.team !== undefined) { if (typeof p.team !== 'boolean') throw new Error('Invalid team mode.'); chat.team = p.team; }
         if (p.title !== undefined) { if (typeof p.title !== 'string' || !p.title.trim() || p.title.length > 120) throw new Error('Invalid title.'); chat.title = p.title; }
+        if (p.pinned !== undefined) { if (typeof p.pinned !== 'boolean') throw new Error('Invalid pin setting.'); chat.pinned = p.pinned; }
         if (p.categoryId !== undefined) { if (p.categoryId !== null && this.store.category(p.categoryId).projectId !== chat.projectId) throw new Error('That category belongs to another sidebar.'); chat.categoryId = p.categoryId; }
         this.store.save(); return publicChat(chat);
       }
+      case 'updateChats': {
+        // Several chats at once: pin, move to a category, or rename with a pattern.
+        if (!Array.isArray(p.ids) || !p.ids.length || p.ids.length > 500) throw new Error('Choose chats.');
+        const chats = p.ids.map(id => this.store.chat(id));
+        if (p.pinned !== undefined && typeof p.pinned !== 'boolean') throw new Error('Invalid pin setting.');
+        if (p.categoryId !== undefined && p.categoryId !== null) { const category = this.store.category(p.categoryId); if (chats.some(c => (c.projectId || null) !== category.projectId)) throw new Error('That category belongs to another sidebar.'); }
+        const titles = p.renamePattern !== undefined ? chats.map((c, i) => renamePattern(p.renamePattern, c.title, i)) : null;
+        chats.forEach((chat, i) => { if (p.pinned !== undefined) chat.pinned = p.pinned; if (p.categoryId !== undefined) chat.categoryId = p.categoryId; if (titles) chat.title = titles[i]; });
+        this.store.save(); return { updated: chats.length };
+      }
+      case 'removeChats': {
+        if (!Array.isArray(p.ids) || !p.ids.length || p.ids.length > 500) throw new Error('Choose chats.');
+        if (p.ids.some(id => this.agent.runs.has(id))) throw new Error('Stop running tasks before deleting their chats.');
+        const ids = new Set(p.ids); this.store.data.chats = this.store.data.chats.filter(c => !ids.has(c.id));
+        for (const id of ids) if (this.store.data.usage?.chats) delete this.store.data.usage.chats[id];
+        this.store.save(); return { removed: ids.size };
+      }
+      case 'chatMarkdown': { const chat = this.store.chat(p.id); return { markdown: chatToMarkdown(chat, { projectName: chat.projectId ? this.store.data.projects.find(x => x.id === chat.projectId)?.name : null }), fileName: exportFileName(chat.title) }; }
       case 'removeChat': { if (this.agent.runs.has(p.id)) throw new Error('Stop the task before deleting the chat.'); this.store.chat(p.id); this.store.data.chats = this.store.data.chats.filter(c => c.id !== p.id); if (this.store.data.usage?.chats) delete this.store.data.usage.chats[p.id]; this.store.save(); return { removed: true }; }
       case 'send': {
         // Return promptly; errors and completion arrive as events.

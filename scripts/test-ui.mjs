@@ -65,7 +65,7 @@ const errors = []; page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|violates.*policy/i.test(m.text())) errors.push(m.text()); });
 await page.exposeFunction('nativeCall', async (method, params) => {
   if (method === 'chooseFolder') return folder;
-  if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome', 'openLink', 'openURL', 'installUpdate'].includes(method)) return { ok: true };
+  if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome', 'openLink', 'openURL', 'installUpdate', 'exportChats'].includes(method)) return { ok: true };
 
   return service.rpc(method, params);
 });
@@ -204,6 +204,22 @@ try {
   await page.keyboard.press('Enter'); await page.locator('.deylan-flash').first().waitFor();
   assert.equal(await page.locator('.deylan-flash').first().innerText().then(t => /denied/.test(t)), true);
   await page.getByLabel('Search all chats').fill(''); await page.getByLabel('Search all chats').press('Escape');
+  // Chat management: pin one, select two with Ctrl, rename both, export, clear.
+  const sidebarChats = page.locator('.deylan-sidebar [data-chat-id]');
+  const pinTarget = sidebarChats.filter({ hasText: 'Explain the inventory system' }); const firstTitle = await pinTarget.innerText();
+  await pinTarget.click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Pin to top' }).click();
+  await page.getByRole('region', { name: 'Pinned' }).getByText(firstTitle.trim()).waitFor();
+  const chatCount = service.store.data.chats.length;
+  const others = page.locator('.deylan-sidebar section:not([aria-label="Pinned"]) [data-chat-id]').filter({ hasNotText: 'Explain the inventory system' });
+  await others.nth(0).click({ modifiers: ['Control'] }); await others.nth(1).click({ modifiers: ['Control'] });
+  const bar = page.getByRole('toolbar', { name: '2 chats selected' }); await bar.waitFor();
+  await bar.getByRole('button', { name: 'Rename' }).click(); await page.getByLabel('New names').fill('Batch {n}');
+  await page.getByRole('list', { name: 'Preview' }).getByText('Batch 2').waitFor(); await page.getByRole('button', { name: 'Rename', exact: true }).last().click();
+  await page.locator('.deylan-sidebar').getByText('Batch 1', { exact: true }).waitFor();
+  assert.equal(service.store.data.chats.filter(c => /^Batch [12]$/.test(c.title)).length, 2); assert.equal(service.store.data.chats.length, chatCount);
+  await bar.getByRole('button', { name: 'Export as Markdown' }).click();
+  await page.keyboard.press('Escape'); await bar.waitFor({ state: 'detached' });
+  await page.getByRole('status').filter({ hasText: 'chats renamed' }).getByLabel('Dismiss notification').click();
   // Memory: add, pin, edit and forget from Settings.
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Memory', exact: true }).click();
   await page.getByLabel('New memory').fill('Currency is called Gems'); await page.getByRole('button', { name: 'Remember', exact: true }).click();
@@ -299,5 +315,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

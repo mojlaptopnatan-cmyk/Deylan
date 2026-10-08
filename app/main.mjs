@@ -86,6 +86,22 @@ try {
         spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
         setTimeout(() => app.quit(), 200); return { installed: true };
       }
+      // Export chats as Markdown: one chat to a chosen file, several into a chosen folder.
+      if (method === 'exportChats') {
+        const ids = Array.isArray(params.ids) ? params.ids.slice(0, 500) : [];
+        if (!ids.length) throw new Error('Choose chats to export.');
+        const docs = await Promise.all(ids.map(id => service.rpc('chatMarkdown', { id })));
+        if (docs.length === 1) {
+          const result = await dialog.showSaveDialog(window, { title: 'Export chat', defaultPath: path.join(app.getPath('documents'), docs[0].fileName), filters: [{ name: 'Markdown', extensions: ['md'] }] });
+          if (result.canceled || !result.filePath) return { exported: 0 };
+          await fs.writeFile(result.filePath, docs[0].markdown, 'utf8'); shell.showItemInFolder(result.filePath); return { exported: 1 };
+        }
+        const result = await dialog.showOpenDialog(window, { title: 'Export chats to a folder', defaultPath: app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+        if (result.canceled || !result.filePaths[0]) return { exported: 0 };
+        const used = new Set();
+        for (const doc of docs) { let name = doc.fileName; for (let i = 2; used.has(name.toLowerCase()); i++) name = doc.fileName.replace(/\.md$/, ` (${i}).md`); used.add(name.toLowerCase()); await fs.writeFile(path.join(result.filePaths[0], name), doc.markdown, { encoding: 'utf8', flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; return fs.writeFile(path.join(result.filePaths[0], name.replace(/\.md$/, ` ${Date.now()}.md`)), doc.markdown, 'utf8'); }); }
+        await shell.openPath(result.filePaths[0]); return { exported: docs.length };
+      }
       if (method === 'copyText') { if (typeof params.text !== 'string' || params.text.length > 2000000) throw new Error('Invalid clipboard text.'); clipboard.writeText(params.text); return { copied: true }; }
       return await service.rpc(method, params);
     } catch (error) { throw new Error(service.vault.redact(error.message)); }

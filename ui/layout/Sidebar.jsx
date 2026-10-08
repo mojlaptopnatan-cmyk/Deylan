@@ -10,15 +10,56 @@ import { providerLabel, PROVIDERS } from '../lib/api.js';
 import { agentPresence } from '../lib/format.js';
 import { RenameChatDialog } from '../dialogs/RenameChatDialog.jsx';
 import { CategoryDialog } from '../dialogs/CategoryDialog.jsx';
-import { useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { BulkRenameDialog } from '../dialogs/BulkRenameDialog.jsx';
 import { dc } from '../theme/discord.js';
 
 const connectionPresence = status => status === 'connected' ? 'online' : status === 'error' ? 'failed' : ['checking', 'installing', 'connecting', 'starting'].includes(status) ? 'working' : 'offline';
 
 const CHAT_TYPE = 'application/x-deylan-chat';
 
+// Several chats can be selected (Ctrl or Shift click) to act on them together.
+const Selection = createContext({ ids: new Set(), click: () => false, clear: () => {} });
+function SelectionProvider({ children }) {
+  const [ids, setIds] = useState(new Set()); const [anchor, setAnchor] = useState(null);
+  const clear = () => setIds(new Set());
+  /** Handles a chat click; returns true when it changed the selection instead of opening the chat. */
+  const click = (id, event) => {
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey) { if (ids.size) clear(); setAnchor(id); return false; }
+    if (event.shiftKey && anchor) {
+      const order = [...document.querySelectorAll('.deylan-sidebar [data-chat-id]')].map(el => el.dataset.chatId);
+      const [a, b] = [order.indexOf(anchor), order.indexOf(id)].sort((x, y) => x - y);
+      if (a >= 0) { setIds(new Set([...ids, ...order.slice(a, b + 1)])); return true; }
+    }
+    const next = new Set(ids); next.has(id) ? next.delete(id) : next.add(id); setIds(next); setAnchor(id); return true;
+  };
+  useEffect(() => { if (!ids.size) return; const key = e => { if (e.key === 'Escape') clear(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [ids.size]);
+  return <Selection.Provider value={{ ids, click, clear, setIds }}>{children}</Selection.Provider>;
+}
+
+/** Actions for the selected chats: pin, move, rename, export, delete. */
+function SelectionBar() {
+  const { state, action, safely } = useApp(); const { ids, clear } = useContext(Selection); const menu = useMenu(); const confirm = useConfirm();
+  const [renaming, setRenaming] = useState(false);
+  const chats = state.chats.filter(c => ids.has(c.id)); if (!chats.length) return null;
+  const allPinned = chats.every(c => c.pinned); const projectIds = new Set(chats.map(c => c.projectId || null));
+  const categories = projectIds.size === 1 ? (state.chatCategories || []).filter(c => c.projectId === [...projectIds][0]) : [];
+  const running = chats.some(c => state.running.includes(c.id));
+  const ids_ = chats.map(c => c.id);
+  return <div className="deylan-selection-bar" role="toolbar" aria-label={`${chats.length} chats selected`}>
+    <span className="count">{chats.length} selected</span>
+    <IconButton icon="pin" size="sm" label={allPinned ? 'Unpin' : 'Pin'} onClick={() => safely(action('updateChats', { ids: ids_, pinned: !allPinned }))}/>
+    {categories.length > 0 && <IconButton icon="layers" size="sm" label="Move to category" onClick={e => menu.open(e.currentTarget, [{ heading: 'Move to' }, ...categories.map(c => ({ label: c.name, onSelect: () => safely(action('updateChats', { ids: ids_, categoryId: c.id })) })), { label: 'No category', onSelect: () => safely(action('updateChats', { ids: ids_, categoryId: null })) }], { label: 'Move to category', side: 'top' })}/>}
+    <IconButton icon="edit" size="sm" label="Rename" onClick={() => setRenaming(true)}/>
+    <IconButton icon="download" size="sm" label="Export as Markdown" onClick={() => safely(action('exportChats', { ids: ids_ }))}/>
+    <IconButton icon="trash" size="sm" label="Delete" danger disabled={running} onClick={async () => { if (await confirm({ title: `Delete ${chats.length} chats?`, body: 'Their messages are removed from Deylan. Project files are not affected.', confirmLabel: 'Delete chats', danger: true })) safely(action('removeChats', { ids: ids_ }, `${chats.length} chats deleted`).then(clear)); }}/>
+    <IconButton icon="close" size="sm" label="Clear selection" onClick={clear}/>
+    {renaming && <BulkRenameDialog chats={chats} close={() => setRenaming(false)}/>}
+  </div>;
+}
+
 function ChatItem({ chat, showProject, dm }) {
-  const { state, nav, openChat, action, safely, toast } = useApp(); const confirm = useConfirm();
+  const { state, nav, openChat, action, safely, toast } = useApp(); const confirm = useConfirm(); const selection = useContext(Selection);
   const [renaming, setRenaming] = useState(false);
   const running = state.running.includes(chat.id);
   const projectName = showProject && chat.projectId ? state.projects.find(p => p.id === chat.projectId)?.name : null;
@@ -28,16 +69,21 @@ function ChatItem({ chat, showProject, dm }) {
   const menu = useContextMenu(() => [
     { label: 'Open', icon: 'chat', onSelect: () => openChat(chat) },
     { label: 'Rename', icon: 'edit', disabled: running, onSelect: () => setRenaming(true) },
+    { label: chat.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', onSelect: () => safely(action('updateChat', { id: chat.id, pinned: !chat.pinned })) },
     { label: 'Copy title', icon: 'copy', onSelect: () => safely(action('copyText', { text: chat.title }, 'Copied')) },
+    { label: 'Copy as Markdown', icon: 'copy', onSelect: () => safely(action('chatMarkdown', { id: chat.id }).then(r => action('copyText', { text: r.markdown }, 'Copied as Markdown'))) },
+    { label: 'Export as Markdown…', icon: 'download', onSelect: () => safely(action('exportChats', { ids: [chat.id] })) },
+    { label: 'Select', icon: 'check', hint: 'Ctrl click', onSelect: () => selection.click(chat.id, { ctrlKey: true }) },
     ...(categories.length ? [{ separator: true }, { heading: 'Move to category' }, ...categories.map(c => ({ label: c.name, checked: chat.categoryId === c.id, onSelect: () => move(c.id) })), { label: 'No category', checked: !chat.categoryId, onSelect: () => move(null) }] : []),
     { separator: true },
     { label: 'Delete chat', icon: 'trash', danger: true, disabled: running, onSelect: remove },
   ], chat.title);
   const status = running ? 'working' : chat.orchestration ? agentPresence(chat.orchestration.status) : null;
-  return <div className="chat-drag" draggable onDragStart={e => { e.dataTransfer.setData(CHAT_TYPE, chat.id); e.dataTransfer.effectAllowed = 'move'; }}>
-    <SidebarItem dm={dm} icon={chat.orchestration ? 'bot' : 'chat'} label={chat.title} detail={projectName} selected={chat.id === nav.chatId} unread={running}
-      onClick={() => openChat(chat)} onContextMenu={menu.onContextMenu}
-      trailing={status && status !== 'idle' && <Presence status={status} label={running ? 'Working' : chat.orchestration?.status}/>}
+  const picked = selection.ids.has(chat.id);
+  return <div className={'chat-drag' + (picked ? ' picked' : '')} data-chat-id={chat.id} aria-selected={selection.ids.size ? picked : undefined} draggable onDragStart={e => { e.dataTransfer.setData(CHAT_TYPE, chat.id); e.dataTransfer.effectAllowed = 'move'; }}>
+    <SidebarItem dm={dm} icon={picked ? 'check' : chat.orchestration ? 'bot' : 'chat'} label={chat.title} detail={projectName} selected={chat.id === nav.chatId || picked} unread={running}
+      onClick={event => { if (!selection.click(chat.id, event)) openChat(chat); }} onContextMenu={menu.onContextMenu}
+      trailing={status && status !== 'idle' ? <Presence status={status} label={running ? 'Working' : chat.orchestration?.status}/> : chat.pinned && <Icon name="pin" size={14} className="pinned-mark" aria-label="Pinned"/>}
       actions={<IconButton icon="close" size="sm" iconSize={14} label="Delete chat" disabled={running} onClick={remove}/>}/>
     {renaming && <RenameChatDialog chat={chat} close={() => setRenaming(false)} onSaved={() => toast('Chat renamed', { tone: 'success' })}/>}
   </div>;
@@ -98,16 +144,18 @@ function ChatTree({ projectId, chats, emptyHint, dm }) {
   const { state, createChat, safely } = useApp(); const [creating, setCreating] = useState(false);
   const categories = (state.chatCategories || []).filter(c => c.projectId === projectId);
   const known = new Set(categories.map(c => c.id));
+  const pinned = chats.filter(c => c.pinned); chats = chats.filter(c => !c.pinned);
   const loose = chats.filter(c => !c.categoryId || !known.has(c.categoryId));
   const drop = useChatDrop(null);
   return <>
+    {pinned.length > 0 && <section className="chat-category pinned" aria-label="Pinned"><Category dm={dm} label="Pinned"/>{pinned.map(c => <ChatItem key={c.id} chat={c} dm={dm}/>)}</section>}
     <section className={'chat-category' + (drop.over ? ' drop-target' : '')} aria-label="Chats" {...drop.props}>
       <Category dm={dm} label="Chats" action={<span className="category-actions">
         <IconButton icon="layers" size="sm" iconSize={15} label="Create category" onClick={() => setCreating(true)}/>
         <IconButton icon="plus" size="sm" iconSize={16} label="Create chat" onClick={() => safely(createChat({ projectId }))}/>
       </span>}/>
       {loose.map(c => <ChatItem key={c.id} chat={c} dm={dm}/>)}
-      {!chats.length && <p className="sidebar-hint">{emptyHint}</p>}
+      {!chats.length && !pinned.length && <p className="sidebar-hint">{emptyHint}</p>}
     </section>
     {categories.map(category => <ChatCategory key={category.id} category={category} dm={dm} chats={chats.filter(c => c.categoryId === category.id)}/>)}
     {creating && <CategoryDialog projectId={projectId} close={() => setCreating(false)}/>}
@@ -220,10 +268,11 @@ function UserPanel() {
 
 export function Sidebar() {
   const { nav } = useApp();
-  return <aside className={dc('sidebar') + ' deylan-sidebar'} data-deylan-region="sidebar" aria-label="Sidebar">
+  return <SelectionProvider key={`${nav.area}:${nav.projectId}`}><aside className={dc('sidebar') + ' deylan-sidebar'} data-deylan-region="sidebar" aria-label="Sidebar">
     <div className={dc('sidebarList') + ' deylan-sidebar-list'}>
       {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : nav.area === 'project' ? <ProjectSidebar/> : <HomeSidebar/>}
     </div>
+    <SelectionBar/>
     <UserPanel/>
-  </aside>;
+  </aside></SelectionProvider>;
 }
