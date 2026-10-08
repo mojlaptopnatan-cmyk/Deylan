@@ -32,12 +32,21 @@ export function Composer() {
   const [showCommands, setShowCommands] = useState(false); const undo = useUndo(chat?.id);
   const commands = useMemo(() => allCommands(state.settings.commands), [state.settings.commands]);
   const [busy, setBusy] = useState(false); const [dragging, setDragging] = useState(false); const [files, setFiles] = useState([]);
+  // Where the cursor goes after the app changes the text: applied in the same commit, before more typing.
+  const pendingCaret = useRef(null); const [focusTick, setFocusTick] = useState(0);
   const [caret, setCaret] = useState(0); const [pick, setPick] = useState(0); const [closedAt, setClosedAt] = useState(null); const [projectFileList, setProjectFileList] = useState(null);
   const fileInput = useRef(); const attachButton = useRef();
   const selection = chat?.model || project?.defaultModel || 'AUTO';
   const effort = chat?.effort || project?.defaultEffort || 'default';
   const locked = running || busy;
 
+  useLayoutEffect(() => {
+    const target = pendingCaret.current; const el = composer.current; if (target === null || !el) return;
+    pendingCaret.current = null; const position = target === 'end' ? el.value.length : Math.min(target, el.value.length);
+    el.focus(); el.setSelectionRange(position, position); setCaret(position);
+  }, [draft]);
+  // After a dialog closes (and hands focus back), return to the message with the cursor at the end.
+  useEffect(() => { const el = composer.current; if (!focusTick || !el) return; el.focus(); el.setSelectionRange(el.value.length, el.value.length); setCaret(el.value.length); }, [focusTick]);
   // Grow with the content up to half the window, like a chat composer.
   useLayoutEffect(() => {
     const el = composer.current; if (!el) return;
@@ -113,15 +122,13 @@ export function Composer() {
   function useCommand(command) {
     // Commands that need no input run (or send) straight away; others wait for the input.
     if (command.kind === 'action' && !command.input) { setDraft(''); setCaret(0); safely(runAction(command.name, '')); return; }
-    const value = `/${command.name} `; setDraft(value); setCaret(value.length); setClosedAt(value.length);
-    requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(value.length, value.length); });
+    const value = `/${command.name} `; pendingCaret.current = 'end'; setDraft(value); setClosedAt(value.length); setFocusTick(t => t + 1);
   }
   function choose(item) {
     if (item.command) { useCommand(item.command); return; }
     const insert = `@${item.value} `;
     const next = draft.slice(0, trigger.start) + insert + draft.slice(caret);
-    setDraft(next); const position = trigger.start + insert.length; setCaret(position);
-    requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(position, position); });
+    pendingCaret.current = trigger.start + insert.length; setDraft(next);
   }
   const popupOpen = Boolean(trigger) && (trigger.kind === 'command' || suggestions.length > 0 || projectFileList !== null);
   function setModel(value) {
@@ -136,7 +143,7 @@ export function Composer() {
     const connected = ['roblox', 'blender'].filter(kind => state.connections[kind].status === 'connected');
     menu.open(attachButton.current, [
       { label: 'Upload files', icon: 'upload', hint: 'Images, code, text', onSelect: () => fileInput.current.click() },
-      ...(project ? [{ label: 'Mention a project file', icon: 'files', hint: 'Type @', onSelect: () => { setDraft(d => `${d}${d && !/\s$/.test(d) ? ' ' : ''}@`); requestAnimationFrame(() => { const el = composer.current; el.focus(); const end = el.value.length; el.setSelectionRange(end, end); setCaret(end); }); } }] : []),
+      ...(project ? [{ label: 'Mention a project file', icon: 'files', hint: 'Type @', onSelect: () => { pendingCaret.current = 'end'; setDraft(d => `${d}${d && !/\s$/.test(d) ? ' ' : ''}@`); setFocusTick(t => t + 1); } }] : []),
       { separator: true },
       { heading: 'Tools & MCP' },
       ...['roblox', 'blender'].map(kind => ({ label: state.connections[kind].name, icon: kind === 'roblox' ? 'code' : 'cube', hint: connected.includes(kind) ? 'Connected' : 'Connect', onSelect: () => navigate({ area: 'connections', connection: kind }) })),
