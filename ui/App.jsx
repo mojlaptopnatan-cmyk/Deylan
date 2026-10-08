@@ -1,3 +1,4 @@
+import { TeamDialogs } from './team/TeamDialogs.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, cleanError } from './lib/api.js';
@@ -32,7 +33,13 @@ function Workspace() {
   const refresh = useCallback(async () => { const value = await api.call('state'); setState(value); return value; }, []);
   const action = useCallback(async (method, params = {}, message) => {
     try { const result = await api.call(method, params); await refresh(); if (message && result?.saved !== false) toast(message, { tone: 'success' }); return result; }
-    catch (error) { toast(cleanError(error), { tone: 'danger' }); throw error; }
+    catch (error) {
+      const text = cleanError(error);
+      // Paid features explain themselves and lead to Deylan Pro.
+      if (/needs Deylan Pro/.test(text)) toast(text, { tone: 'info', action: { label: 'Get Pro', run: () => setSettings('Deylan Pro') } });
+      else toast(text, { tone: 'danger' });
+      throw error;
+    }
   }, [refresh, toast]);
   const safely = promise => promise?.catch?.(() => {});
 
@@ -66,12 +73,13 @@ function Workspace() {
       if (event.type === 'open-chat') { const c = stateRef.current?.chats.find(x => x.id === event.chatId); if (c) setNav(n => ({ ...n, area: c.projectId ? 'project' : 'home', ...(c.projectId ? { projectId: c.projectId } : {}), chatId: c.id })); }
       if (event.type === 'run-end') { live.clear(event.chatId); }
       if (event.type === 'run-end') { setState(s => s && ({ ...s, running: s.running.filter(id => id !== event.chatId) })); setActivity(a => ({ ...a, [event.chatId]: '' })); }
+      if (event.type === 'member-activity') setState(s => s && ({ ...s, activeMembers: [...(s.activeMembers || []).filter(m => !(m.projectId === event.projectId && m.memberId === event.memberId)), ...(event.text ? [event] : [])] }));
       if (event.type === 'activity') setActivity(a => ({ ...a, [event.chatId]: event.text }));
       if (event.type === 'permission') setApprovals(a => [...a.filter(x => x.id !== event.id), event]);
       if (event.type === 'permission-closed') setApprovals(a => a.filter(x => x.id !== event.id));
       if (event.type === 'approval-mode') setState(s => s && ({ ...s, autoApprove: event.enabled }));
       if (event.type === 'mcp-status') setState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
-      if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated', 'schedules-updated'].includes(event.type)) refresh().catch(() => {});
+      if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated', 'schedules-updated', 'members-updated'].includes(event.type)) refresh().catch(() => {});
       if (event.type === 'themes-updated') { refresh().catch(() => {}); applyThemes(); }
       if (event.type === 'error') toast(event.text, { tone: 'danger' });
     });
@@ -166,6 +174,7 @@ function Workspace() {
     </div>
     {newProject && <NewProjectDialog close={() => setNewProject(false)} created={p => { setNav(n => ({ ...n, area: 'project', projectId: p.id, chatId: null })); setNewProject(false); }}/>}
     {approvals[0] && <ApprovalDialog approval={approvals[0]}/>}
+    <TeamDialogs/>
   </AppContext.Provider>;
 }
 

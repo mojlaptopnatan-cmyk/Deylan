@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon.jsx';
+import { MemberAvatar } from '../team/MemberAvatar.jsx';
 
 /** Suggestions above the composer (Discord's autocomplete): @files and /commands. */
 export function Autocomplete({ title, items, active, onPick, onHover, empty }) {
@@ -10,7 +11,7 @@ export function Autocomplete({ title, items, active, onPick, onHover, empty }) {
     <div ref={list} className="list">
       {items.length ? items.map((item, i) => <button key={item.id} type="button" role="option" aria-selected={i === active} className={'option' + (i === active ? ' active' : '')}
         onMouseDown={e => { e.preventDefault(); onPick(item); }} onMouseEnter={() => onHover(i)}>
-        {item.icon && <Icon name={item.icon} size={16}/>}<span className="label">{item.label}</span>{item.detail && <span className="detail">{item.detail}</span>}
+        {item.member ? <MemberAvatar member={item.member} size={20}/> : item.icon && <Icon name={item.icon} size={16}/>}<span className="label">{item.label}</span>{item.detail && <span className="detail">{item.detail}</span>}
       </button>) : <p className="empty">{empty}</p>}
     </div>
   </div>;

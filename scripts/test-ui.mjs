@@ -54,7 +54,15 @@ const storeFetch = async href => {
   if (href.startsWith('https://raw.githubusercontent.com/author/themes/')) return new Response(STORE_THEME, { headers: { 'content-type': 'text/plain' } });
   return new Response('missing', { status: 404 });
 };
-const service = new AppService({ themesOptions: { fetchImpl: storeFetch, lookup: async () => [{ address: '93.184.216.34' }] }, subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin, gemini: origin } }, integrationsDirectory: path.resolve('integrations') });
+// A stand-in for Lemon Squeezy's license API.
+const lemonFetch = async (url, options) => {
+  const fields = Object.fromEntries(new URLSearchParams(options.body)); const action = url.split('/').at(-1);
+  const meta = { store_id: 4242, product_id: 9, product_name: 'Deylan Pro', variant_name: 'Pro monthly', customer_email: 'maker@example.test' };
+  const ok = fields.license_key === 'DEYLAN-UI-TEST-LICENSE-KEY';
+  const body = action === 'activate' ? (ok ? { activated: true, license_key: { status: 'active', key: fields.license_key }, instance: { id: 'ui-instance' }, meta } : { activated: false, error: 'license_key not found.' }) : action === 'validate' ? { valid: ok, license_key: { status: 'active', key: fields.license_key }, meta } : { deactivated: true };
+  return { ok: true, json: async () => body };
+};
+const service = new AppService({ proOptions: { config: { storeId: 4242, productIds: [9], checkoutURL: 'https://deylan.lemonsqueezy.com/buy/test' }, fetchFn: lemonFetch }, themesOptions: { fetchImpl: storeFetch, lookup: async () => [{ address: '93.184.216.34' }] }, subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin, gemini: origin } }, integrationsDirectory: path.resolve('integrations') });
 await service.start();
 const runtime = path.dirname(process.env.MYAI_BROWSER_EXE || '');
 const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { executablePath: process.env.MYAI_BROWSER_EXE } : {}), headless: true,
@@ -281,6 +289,51 @@ try {
   await page.getByText('Nothing scheduled').waitFor(); assert.deepEqual((await service.rpc('state')).settings.schedules, []);
   for (const text of ['scheduled', 'Running', 'deleted']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
   await page.keyboard.press('Escape');
+  // Team: presets, the free limit and Deylan Pro, team templates, the profile card, a direct chat, @mentions and editing.
+  if (await page.getByRole('button', { name: 'Show member list' }).count()) await page.getByRole('button', { name: 'Show member list' }).click();
+  const memberList = page.getByRole('complementary', { name: 'Members' });
+  await memberList.getByRole('button', { name: 'Add members' }).click();
+  const addDialog = page.getByRole('dialog', { name: /Add members to/ });
+  await addDialog.locator('.preset-card').filter({ hasText: 'Lead Developer' }).getByRole('button', { name: 'Add' }).click();
+  await memberList.getByRole('button', { name: 'Alex, Lead Developer' }).waitFor();
+  await addDialog.locator('.preset-card').filter({ hasText: 'Veteran Scripter' }).getByRole('button', { name: 'Add' }).click();
+  await addDialog.locator('.preset-card').filter({ hasText: 'Security Reviewer' }).getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('status').filter({ hasText: 'All member presets needs Deylan Pro' }).getByRole('button', { name: 'Get Pro' }).click();
+  await page.getByRole('heading', { name: 'Deylan Pro', level: 2 }).waitFor();
+  await page.locator('[data-deylan-region=settings], .deylan-settings').first().screenshot({ path: path.resolve('../Deylan-Pro.png') }).catch(() => {});
+  await page.getByLabel('License key').fill('DEYLAN-UI-TEST-LICENSE-KEY'); await page.getByRole('button', { name: 'Activate' }).click();
+  await page.getByText('Pro monthly · m…@example.test').waitFor(); assert.equal(service.state().pro.active, true);
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Team templates' }).click();
+  await addDialog.locator('.team-template').filter({ hasText: 'Combat / round-based team' }).getByRole('button', { name: 'Add team' }).click();
+  await addDialog.waitFor({ state: 'detached' });
+  await memberList.getByRole('button', { name: 'Vex, Security Reviewer' }).waitFor();
+  assert.deepEqual(service.state().projects[0].members.map(m => m.name), ['Alex', 'Kai', 'Odin', 'Vex', 'Rin']);
+  await page.screenshot({ path: path.resolve('../Deylan-Team.png'), animations: 'disabled' }).catch(() => {});
+  await memberList.getByRole('button', { name: 'Kai, Veteran Scripter' }).click();
+  const popout = page.getByRole('dialog', { name: "Kai's profile" }); await popout.getByText('Clean Luau').waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Member-Profile.png'), animations: 'disabled' }).catch(() => {});
+  await popout.getByRole('button', { name: 'Message' }).click();
+  await page.getByRole('heading', { name: '@Kai', level: 1 }).waitFor();
+  await page.getByLabel('Message', { exact: true }).fill('Look at the inventory system'); await page.getByLabel('Message', { exact: true }).press('Enter');
+  const kaiReply = page.locator('.deylan-message.assistant').last(); await kaiReply.getByText(/mocked provider reply/).waitFor();
+  assert.equal(await kaiReply.locator('.author').textContent(), 'Kai');
+  await page.getByLabel('Message', { exact: true }).fill('@Ve');
+  await page.getByRole('listbox', { name: /Members and files/ }).getByRole('option', { name: /@Vex/ }).click();
+  assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), '@Vex ');
+  await page.getByLabel('Message', { exact: true }).fill('');
+  await memberList.getByRole('button', { name: 'Kai, Veteran Scripter' }).click();
+  await popout.getByRole('button', { name: 'Edit Kai' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Kai' });
+  await editor.getByLabel('Name', { exact: true }).fill('Kaito'); await editor.getByRole('button', { name: 'Avatar 🐉' }).click(); await editor.getByRole('checkbox', { name: 'Game feel' }).check();
+  await editor.screenshot({ path: path.resolve('../Deylan-Member-Editor.png') }).catch(() => {});
+  await editor.getByRole('button', { name: 'Save' }).click(); await editor.waitFor({ state: 'detached' });
+  const kaito = service.state().projects[0].members.find(m => m.name === 'Kaito'); assert.equal(kaito.icon, '🐉'); assert.ok(kaito.skills.includes('ui-feel'));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  await page.locator('.deylan-skill-list li').filter({ hasText: 'Safe player data' }).getByRole('button', { name: 'View' }).click();
+  const skillDialog = page.getByRole('dialog', { name: 'Safe player data' }); await skillDialog.getByText('PlayerData', { exact: false }).first().waitFor();
+  await page.keyboard.press('Escape'); await skillDialog.waitFor({ state: 'detached' }); await page.keyboard.press('Escape');
+  for (const text of ['joined the team', 'Deylan Pro is active', 'Kaito updated']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
   await page.getByRole('img', { name: /Tokens per day/ }).waitFor(); assert.ok(await page.locator('.deylan-usage-table tbody tr').count() >= 1);
   await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Usage.png') }).catch(() => {});
@@ -366,5 +419,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

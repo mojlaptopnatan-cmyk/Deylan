@@ -118,7 +118,12 @@ export function Composer() {
   useEffect(() => setProjectFileList(null), [project?.id]);
   const suggestions = useMemo(() => !trigger ? [] : trigger.kind === 'command'
     ? rank(commands, trigger.query, c => c.name).map(c => ({ id: c.name, label: `/${c.name}`, detail: c.description, icon: c.kind === 'action' ? 'bolt' : c.custom ? 'edit' : 'terminal', command: c }))
-    : rank(projectFileList || [], trigger.query).slice(0, 30).map(f => ({ id: f, label: f.split('/').pop(), detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '', icon: 'files', value: f })), [trigger?.kind, trigger?.query, projectFileList, commands]);
+    : [
+      // Members first (and @everyone for the whole team), then project files.
+      ...(project?.members?.length ? [...rank(project.members, trigger.query, m => m.name).map(m => ({ id: `member:${m.id}`, label: `@${m.name}`, detail: m.role, member: m, value: m.name })),
+        ...('everyone'.startsWith(trigger.query.toLowerCase()) ? [{ id: 'everyone', label: '@everyone', detail: 'The whole team, in Dev Mode', icon: 'users', value: 'everyone' }] : [])] : []),
+      ...rank(projectFileList || [], trigger.query).slice(0, 30).map(f => ({ id: f, label: f.split('/').pop(), detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '', icon: 'files', value: f })),
+    ], [trigger?.kind, trigger?.query, projectFileList, commands, project?.members]);
   useEffect(() => setPick(0), [trigger?.kind, trigger?.query]);
   function useCommand(command) {
     // Commands that need no input run (or send) straight away; others wait for the input.
@@ -160,7 +165,7 @@ export function Composer() {
     onDrop={e => { e.preventDefault(); e.stopPropagation(); setDragging(false); attach([...e.dataTransfer.files]).catch(err => toast(err.message, { tone: 'danger' })); }}>
     <div className={dc('channelTextArea') + ' deylan-composer'} data-deylan-region="composer">
       {dragging && <div className="drop-overlay">Drop images or text files to attach</div>}
-      {popupOpen && <Autocomplete title={trigger.kind === 'command' ? 'Commands' : `Project files matching “${trigger.query}”`} items={suggestions} active={pick} onPick={choose} onHover={setPick} empty={trigger.kind === 'command' ? 'No command matches. Open Commands to see them all.' : 'No matching files in this project.'}/>}
+      {popupOpen && <Autocomplete title={trigger.kind === 'command' ? 'Commands' : project?.members?.length ? `Members and files matching “${trigger.query}”` : `Project files matching “${trigger.query}”`} items={suggestions} active={pick} onPick={choose} onHover={setPick} empty={trigger.kind === 'command' ? 'No command matches. Open Commands to see them all.' : 'No matching files in this project.'}/>}
       {showCommands && <CommandsPanel close={() => setShowCommands(false)} onUse={useCommand}/>}
       {files.length > 0 && <div className="file-attachments" aria-label="Attached files">{files.map((f, i) => <span className="file-chip" key={i}><Icon name="files" size={14}/><span>{f.name}</span><small>{fileSize(f.size)}</small><IconButton icon="close" size="sm" iconSize={12} label={`Remove ${f.name}`} onClick={() => setFiles(current => current.filter((_, n) => n !== i))}/></span>)}</div>}
       {images.length > 0 && <div className="attachments">{images.map((image, i) => <div className="attachment" key={i}><img src={image.url} alt={image.name}/><small>{image.name}</small><IconButton icon="trash" size="sm" label="Remove image" onClick={() => setImages(current => current.filter((_, n) => n !== i))}/></div>)}</div>}

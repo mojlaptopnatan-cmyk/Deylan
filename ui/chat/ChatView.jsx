@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Mark } from '../components/Icon.jsx';
 import { IconButton } from '../components/Button.jsx';
-import { Avatar, Presence } from '../components/Display.jsx';
+import { Presence } from '../components/Display.jsx';
 import { ScrollArea } from '../components/Navigation.jsx';
 import { Tooltip } from '../components/Tooltip.jsx';
 import { useApp } from '../AppContext.js';
@@ -9,8 +9,7 @@ import { MessageList, StreamingReply } from './Messages.jsx';
 import { Composer } from './Composer.jsx';
 import { SearchBox } from './SearchBox.jsx';
 import { composerDrops } from './Autocomplete.jsx';
-import { EFFORT_LABELS } from '../../core/models.mjs';
-import { agentPresence } from '../lib/format.js';
+import { MemberList } from '../team/MemberList.jsx';
 import { dc } from '../theme/discord.js';
 import { anySignedIn } from '../lib/api.js';
 
@@ -31,46 +30,6 @@ function Welcome() {
       {SUGGESTIONS.map(([icon, title, detail, prompt]) => <button key={title} type="button" className="welcome-action" onClick={() => { setDraft(prompt); composer.current?.focus(); }}><Icon name={icon} size={20}/><span><strong>{title}</strong><small>{detail}</small></span><Icon name="chevronRight" size={16}/></button>)}
       {!signedIn && <button type="button" className="welcome-action" onClick={() => openSettings('Accounts')}><Icon name="key" size={20}/><span><strong>Sign in to your account</strong><small>ChatGPT or Claude</small></span><Icon name="chevronRight" size={16}/></button>}
     </div>
-  </div>;
-}
-
-/** Right-hand member list (Discord `membersWrap`), adapted to show the agents in this conversation. */
-function AgentList({ chat, forced }) {
-  const { state, running, navigate } = useApp();
-  const run = chat?.orchestration;
-  const director = run?.agents.find(a => a.id === 'director'); const specialists = run?.agents.filter(a => a.id !== 'director') || [];
-  const group = label => <h3 className={dc('membersGroup') + ' sidebar-category'}><span>{label}</span></h3>;
-  const row = ({ key, kind, name, status, detail, director: isDirector, icon, onClick }) => {
-    const Tag = onClick ? 'button' : 'div';
-    return <Tag key={key} type={onClick ? 'button' : undefined} className={dc('member') + ' deylan-member ' + (isDirector ? 'director' : '')} onClick={onClick}>
-      <span className={dc('memberLayout') + ' member-layout'}>
-        <span className={dc('memberAvatar') + ' member-avatar'}><Avatar kind={kind} name={name} size={32} icon={icon} status={status}/></span>
-        <span className={dc('memberContent') + ' member-text'}>
-          <strong className={dc('memberNameAndDecorators')}><span className={dc('memberName')}><em className={dc('memberUsername')}>{name}</em></span></strong>
-          <small className={dc('memberSubText')}><span className={dc('memberActivity')}>{detail}</span></small>
-        </span>
-      </span>
-    </Tag>;
-  };
-  const member = (node, isDirector) => row({ key: node.id, kind: isDirector ? 'director' : 'agent', name: node.role, status: agentPresence(node.status), detail: `${node.status} · ${node.model}`, director: isDirector, icon: isDirector ? 'crown' : undefined, onClick: () => navigate({ area: 'agents', runChatId: chat.id }) });
-  return <div className={dc('membersContainer') + ' deylan-member-list ' + (forced ? 'forced' : '')} data-deylan-region="member-list">
-    <aside className={dc('membersWrap') + ' deylan-members-wrap'} aria-label="Agents in this chat">
-      <ScrollArea discord="members" className="deylan-members">
-        {run ? <>
-          {group('Director — 1')}
-          {director && member(director, true)}
-          {group(`Specialists — ${specialists.length}`)}
-          {specialists.map(node => member(node, false))}
-          {!specialists.length && <p className="sidebar-hint">The Director is planning which specialists to assign.</p>}
-        </> : <>
-          {group('Assistant — 1')}
-          {row({ key: 'deylan', kind: 'deylan', name: 'Deylan', status: running ? 'working' : 'online', detail: `${chat?.model === 'AUTO' || !chat ? 'Auto' : chat.model.split(':').slice(1).join(':')}${chat?.effort && chat.effort !== 'default' ? ` · ${EFFORT_LABELS[chat.effort] || chat.effort}` : ''}` })}
-          <p className="sidebar-hint">Turn on Dev Mode in the composer to let a Director plan the work and assign specialist agents.</p>
-        </>}
-        {state.running.some(id => id !== chat?.id) && <>{group(`Working elsewhere — ${state.running.filter(id => id !== chat?.id).length}`)}
-          {state.chats.filter(c => state.running.includes(c.id) && c.id !== chat?.id).map(c => row({ key: c.id, kind: 'deylan', name: c.title, status: 'working', detail: 'Running' }))}</>}
-      </ScrollArea>
-    </aside>
   </div>;
 }
 
@@ -123,7 +82,7 @@ export function ChatView() {
         <div className={dc('headerToolbar') + ' deylan-header-toolbar'} role="toolbar" aria-label="Conversation tools">
           {['roblox', 'blender'].map(kind => { const c = state.connections[kind]; return <Tooltip key={kind} text={`${c.name} · ${c.status === 'connected' ? 'connected' : 'not connected'}`} side="bottom"><button type="button" className="chip" onClick={() => navigate({ area: 'connections', connection: kind })}><Presence status={c.status === 'connected' ? 'online' : c.status === 'error' ? 'failed' : 'offline'}/><span>{kind === 'roblox' ? 'Roblox Studio' : 'Blender'}</span></button></Tooltip>; })}
           <span className="toolbar-divider" aria-hidden="true"/>
-          <IconButton icon="users" label={showAgents || forced ? 'Hide agent list' : 'Show agent list'} side="bottom" aria-pressed={showAgents || forced} onClick={toggleAgents}/>
+          <IconButton icon="users" label={showAgents || forced ? 'Hide member list' : 'Show member list'} side="bottom" aria-pressed={showAgents || forced} onClick={toggleAgents}/>
           {project && <IconButton icon="settings" label="Project settings" side="bottom" onClick={() => openSettings('Projects')}/>}
           <SearchBox ref={search}/>
         </div>
@@ -144,7 +103,7 @@ export function ChatView() {
         </div>
         <Composer/>
       </div>
-      {(showAgents || forced) && <AgentList chat={chat} forced={forced}/>}
+      {(showAgents || forced) && <MemberList chat={chat} forced={forced}/>}
     </div>
   </section>;
 }

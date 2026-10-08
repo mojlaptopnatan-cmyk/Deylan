@@ -1,0 +1,81 @@
+/* Members, skills and Deylan Pro */
+.deylan-avatar.member { background: var(--avatar-bg); }
+.deylan-avatar.member .member-glyph { line-height: 1; font-weight: 700; }
+.deylan-member-list .member-list-add { display: grid; gap: 8px; padding: 12px 8px 0; }
+.deylan-member-list .member-list-add .deylan-button { justify-self: start; }
+
+.deylan-member-popout { position: fixed; z-index: 920; width: 300px; max-height: calc(100vh - 16px); overflow: auto; border-radius: var(--radius-medium, 8px); background: var(--background-surface-highest); box-shadow: var(--shadow-floating); color: var(--text-default); animation: deylan-pop 100ms ease-out; }
+.deylan-member-popout .banner, .preset-card .banner, .member-editor-preview .banner { height: 60px; background: var(--banner); }
+.deylan-member-popout .popout-avatar { margin: -40px 0 0 16px; width: max-content; padding: 6px; border-radius: 50%; background: var(--background-surface-highest); }
+.deylan-member-popout .popout-body { padding: 8px 16px 16px; }
+.deylan-member-popout h2 { margin: 0; color: var(--header-primary); font-size: 20px; }
+.role-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 2px 8px; border-radius: 4px; background: var(--background-base-lower); font-size: 12px; font-weight: 600; }
+.role-pill i { width: 10px; height: 10px; border-radius: 50%; }
+.popout-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle, var(--background-modifier-accent)); }
+.popout-section h3 { margin: 0 0 4px; color: var(--header-secondary); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+.popout-section p { margin: 0; font-size: 14px; line-height: 1.4; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips > * { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 0; border-radius: 4px; background: var(--background-base-lower); color: var(--text-default); font: inherit; font-size: 12px; font-weight: 600; }
+.chips > button { cursor: pointer; }
+.chips > button:hover { background: var(--interactive-background-hover); }
+.popout-actions { display: flex; align-items: center; gap: 6px; margin-top: 16px; }
+
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
+.preset-card { position: relative; display: flex; flex-direction: column; gap: 6px; overflow: hidden; padding-bottom: 12px; border-radius: var(--radius-medium, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.preset-card .deylan-avatar { margin: -26px 0 0 12px; box-shadow: 0 0 0 4px var(--background-base-lower, var(--background-secondary)); }
+.preset-card h3 { display: flex; align-items: center; gap: 6px; margin: 0 12px; color: var(--header-primary); font-size: 15px; }
+.preset-card p { margin: 0 12px; flex: 1; color: var(--text-muted); font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.preset-card .chips { margin: 0 12px; }
+.preset-card > .deylan-button { margin: 4px 12px 0; align-self: flex-start; }
+.preset-card.custom { --banner: linear-gradient(90deg, #747f8d, #5865f2); }
+.team-templates { display: grid; gap: 8px; margin-top: 12px; }
+.team-template { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-medium, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.team-template .avatars { display: flex; }
+.team-template .avatars .deylan-avatar { margin-left: -8px; box-shadow: 0 0 0 3px var(--background-base-lower, var(--background-secondary)); }
+.team-template .avatars .deylan-avatar:first-child { margin-left: 0; }
+.team-template .text { flex: 1; min-width: 0; }
+.team-template h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--header-primary); font-size: 15px; }
+.team-template p { margin: 2px 0 0; color: var(--text-muted); font-size: 13px; }
+
+.member-editor-top { display: flex; gap: 16px; margin-bottom: 12px; }
+.member-editor-preview { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-start; width: 180px; overflow: hidden; padding-bottom: 12px; border-radius: var(--radius-medium, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.member-editor-preview .deylan-avatar { margin: -36px 0 6px 12px; box-shadow: 0 0 0 5px var(--background-base-lower, var(--background-secondary)); }
+.member-editor-preview strong { margin: 0 12px; color: var(--header-primary); font-size: 17px; }
+.member-editor-preview span { margin: 0 12px; color: var(--text-muted); font-size: 13px; }
+.member-editor-identity { flex: 1; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.picker-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.picker-row .swatch { width: 24px; height: 24px; border: 0; border-radius: 50%; cursor: pointer; }
+.picker-row .swatch.active { box-shadow: 0 0 0 2px var(--background-primary, #313338), 0 0 0 4px var(--text-default); }
+.picker-row .emoji { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; background: var(--background-base-lower, var(--background-secondary)); font-size: 18px; cursor: pointer; }
+.picker-row .emoji.active { border-color: var(--brand-experiment); background: var(--interactive-background-selected); }
+.member-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; }
+.member-skills fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 4px; }
+.member-skills legend { margin-bottom: 4px; color: var(--header-secondary); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.skill-option { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.skill-option.locked { color: var(--text-muted); }
+.member-switches { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 12px; }
+.member-switches label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+@media (max-width: 720px) { .member-editor-top { flex-direction: column; } }
+
+.deylan-team-list, .deylan-skill-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.deylan-team-list li, .deylan-skill-list li { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--border-subtle, var(--background-modifier-accent)); }
+.deylan-team-list li > div, .deylan-skill-list li > div { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.deylan-team-list span, .deylan-skill-list span { color: var(--text-muted); font-size: 13px; }
+.deylan-skill-list strong { display: flex; align-items: center; gap: 6px; color: var(--header-primary); }
+.skill-instructions { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+.skill-template { margin-top: 8px; border-radius: 8px; background: var(--background-base-lower, var(--background-secondary)); }
+.skill-template summary { display: flex; gap: 8px; align-items: baseline; padding: 10px 12px; cursor: pointer; font-weight: 600; }
+.skill-template summary small { color: var(--text-muted); font-weight: 400; }
+.skill-template pre { margin: 0; padding: 12px; max-height: 360px; overflow: auto; font-size: 12px; }
+
+.deylan-pro-hero { display: flex; align-items: center; gap: 14px; padding: 18px; border-radius: var(--radius-medium, 8px); background: linear-gradient(120deg, #5865f2, #eb459e); color: #fff; }
+.deylan-pro-hero.active { background: linear-gradient(120deg, #3ba55c, #5865f2); }
+.deylan-pro-hero > div { flex: 1; }
+.deylan-pro-hero h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; color: #fff; }
+.deylan-pro-hero p { margin: 4px 0 0; opacity: .9; }
+.deylan-pro-hero .deylan-button { background: #fff; color: #5865f2; }
+.deylan-pro-features { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 16px 0; padding: 0; list-style: none; }
+.deylan-pro-features li { display: flex; gap: 10px; padding: 12px; border-radius: 8px; background: var(--background-base-lower, var(--background-secondary)); }
+.deylan-pro-features li > div { display: grid; gap: 2px; }
+.deylan-pro-features strong { color: var(--header-primary); }
+.deylan-pro-features span { color: var(--text-muted); font-size: 13px; }

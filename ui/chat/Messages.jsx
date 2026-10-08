@@ -2,6 +2,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parseBlocks, Blocks, HighlightedCode } from '../lib/markdown.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Avatar, Badge, Progress } from '../components/Display.jsx';
+import { MemberAvatar } from '../team/MemberAvatar.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { useContextMenu, useMenu } from '../components/Menu.jsx';
 import { useConfirm } from '../components/Modal.jsx';
@@ -13,7 +14,7 @@ import { dc } from '../theme/discord.js';
 import { useLive } from '../lib/live.js';
 
 const GROUP_WINDOW = 7 * 60 * 1000;
-const authorOf = m => m.role === 'user' ? 'user' : m.role === 'assistant' ? `assistant:${m.model || ''}` : m.role;
+const authorOf = m => m.role === 'user' ? 'user' : m.role === 'assistant' ? `assistant:${m.member?.id || ''}:${m.model || ''}` : m.role;
 
 /** Message body (Discord `markup`): Markdown with highlighted code blocks. */
 export const Markup = memo(function Markup({ text, copy }) {
@@ -131,7 +132,7 @@ function ChatMessage({ message: m, start, copy, chat, running }) {
   const [editing, setEditing] = useState(false); const article = useRef();
   const user = m.role === 'user';
   const generated = m.toolCapture && /^Generated image/.test(m.text || '');
-  const name = user ? (generated ? 'Generated image' : m.toolCapture ? 'Tool capture' : 'You') : 'Deylan';
+  const name = user ? (generated ? 'Generated image' : m.toolCapture ? 'Tool capture' : 'You') : m.member?.name || 'Deylan';
   const canRevise = !running && !chat.team && !m.toolCapture && (user || m.role === 'assistant');
   const retry = model => safely(action('retryMessage', { chatId: chat.id, messageId: m.id, model }));
   const branch = () => safely(action('branchChat', { chatId: chat.id, messageId: m.id }, 'Branched into a new chat').then(created => created && navigate({ chatId: created.id })));
@@ -150,9 +151,9 @@ function ChatMessage({ message: m, start, copy, chat, running }) {
   return <li className={dc('messageListItem') + ' deylan-message-item'} data-message-id={m.id}>
     <div ref={article} role="article" className={dc('message', start && 'groupStart') + ' deylan-message ' + m.role + (start ? ' group-start' : '') + (editing ? ' editing' : '')} data-deylan-message-role={m.role} onContextMenu={context.onContextMenu}>
       <div className={dc('messageContents') + ' message-contents'}>
-        <div className="gutter">{start ? <Avatar kind={user ? 'user' : 'deylan'} name={name} size={0} icon={user && m.toolCapture ? 'image' : undefined} className={dc('messageAvatar')}/> : <time dateTime={new Date(m.at || 0).toISOString()}>{shortTime(m.at)}</time>}</div>
+        <div className="gutter">{start ? m.member ? <MemberAvatar member={m.member} size={40} className={dc('messageAvatar')}/> : <Avatar kind={user ? 'user' : 'deylan'} name={name} size={0} icon={user && m.toolCapture ? 'image' : undefined} className={dc('messageAvatar')}/> : <time dateTime={new Date(m.at || 0).toISOString()}>{shortTime(m.at)}</time>}</div>
         <div className="content">
-          {start && <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('messageHeaderText')}><span className={dc('username') + ' author'}>{name}</span></span>{!user && m.model && <Badge tone="subtle">{m.model}{m.effort && m.effort !== 'default' ? ` · ${EFFORT_LABELS[m.effort] || m.effort}` : ''}</Badge>}<span className={dc('timestamp')}><time>{timestamp(m.at)}</time></span></h3>}
+          {start && <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('messageHeaderText')}><span className={dc('username') + ' author'} style={m.member ? { color: m.member.color } : undefined}>{name}</span></span>{m.member && <Badge tone="subtle">{m.member.role}</Badge>}{!user && m.model && <Badge tone="subtle">{m.model}{m.effort && m.effort !== 'default' ? ` · ${EFFORT_LABELS[m.effort] || m.effort}` : ''}</Badge>}<span className={dc('timestamp')}><time>{timestamp(m.at)}</time></span></h3>}
           {editing ? <EditPrompt message={m} chatId={chat.id} close={() => setEditing(false)}/> : <>{<Markup text={m.text} copy={copy}/>}{m.edited && <span className="deylan-edited">(edited)</span>}</>}
           {m.images?.map((image, i) => <img className="message-image" key={i} src={image.url} alt={image.name || 'Attached image'}/>)}
           {m.files?.length > 0 && <div className="message-files">{m.files.map((f, i) => <span className="file-chip" key={i} title={f.path || f.name}><Icon name="files" size={14}/><span>{f.path || f.name}</span><small>{f.source === 'mention' ? 'from project' : `${Math.max(1, Math.round(f.size / 1000))} KB`}</small></span>)}</div>}
@@ -248,7 +249,8 @@ export function MessageList({ chat }) {
 
 /** The reply being written right now, shown as it streams in. */
 export function StreamingReply({ chatId }) {
-  const text = useLive(chatId)?.text; const ref = useRef();
+  const live = useLive(chatId); const text = live?.text; const ref = useRef();
+  const { project } = useApp(); const member = project?.members?.find(m => m.name === live?.actor) || null;
   // Follow the reply only when the reader is already at the bottom.
   useEffect(() => {
     const scroller = ref.current?.closest('.deylan-message-list');
@@ -258,9 +260,9 @@ export function StreamingReply({ chatId }) {
   return <li ref={ref} className={dc('messageListItem') + ' deylan-message-item'} aria-live="off">
     <div role="article" aria-busy="true" className={dc('message', 'groupStart') + ' deylan-message assistant group-start streaming'}>
       <div className={dc('messageContents') + ' message-contents'}>
-        <div className="gutter"><Avatar kind="deylan" name="Deylan" size={0} className={dc('messageAvatar')}/></div>
+        <div className="gutter">{member ? <MemberAvatar member={member} size={40} className={dc('messageAvatar')}/> : <Avatar kind="deylan" name="Deylan" size={0} className={dc('messageAvatar')}/>}</div>
         <div className="content">
-          <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('messageHeaderText')}><span className={dc('username') + ' author'}>Deylan</span></span><span className={dc('timestamp')}><time>writing…</time></span></h3>
+          <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('messageHeaderText')}><span className={dc('username') + ' author'} style={member ? { color: member.color } : undefined}>{member?.name || 'Deylan'}</span></span><span className={dc('timestamp')}><time>writing…</time></span></h3>
           <Markup text={text} copy={() => {}}/>
         </div>
       </div>
