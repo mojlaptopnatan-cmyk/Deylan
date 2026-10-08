@@ -1,4 +1,4 @@
-# Deylan 0.4.1
+# Deylan 0.9.2
 
 A portable Windows x64 AI workspace for Roblox Studio, Blender and computer work.
 Projects are ordinary folders; Git and API keys are not required. Deylan uses the

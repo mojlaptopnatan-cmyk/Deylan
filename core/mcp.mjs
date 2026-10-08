@@ -6,9 +6,26 @@ import { spawn } from 'node:child_process';
 import { commandSpec, runProcess } from './process.mjs';
 
 const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+export function mcpLaunchSpec(command, args, platform = process.platform) {
+  const spec = commandSpec(command, args, platform);
+  if (platform !== 'win32' || !/(?:^|[\\/])cmd(?:\.exe)?$/i.test(spec.command)) return spec;
+  // CMD parses its own command string. Node's normal argv escaping inserts
+  // backslashes before quotes, which CMD interprets as part of the file name.
+  if (/(?:^|[\\/])cmd(?:\.exe)?$/i.test(command)) {
+    const index = spec.args.findIndex(a => /^\/c$/i.test(a));
+    if (index >= 0 && index < spec.args.length - 1) {
+      let tail = spec.args.slice(index + 1).join(' ');
+      if (/^"[^"\r\n]+\.(?:bat|cmd|exe)"$/i.test(tail)) tail = '"' + tail + '"';
+      else if (/^(?:(?:[a-z]:[\\/]|\\\\|%[^%]+%[\\/])[^"\r\n]*|[^\s"]+)\.(?:bat|cmd|exe)$/i.test(tail)) tail = '""' + tail + '""';
+      else if (!(tail.startsWith('"') && tail.endsWith('"'))) tail = '"' + tail + '"';
+      spec.args = [...spec.args.slice(0, index + 1), tail];
+    }
+  }
+  return { ...spec, windowsVerbatimArguments: true };
+}
 export class MCPClient {
-  constructor(config, { emit = () => {}, roots = () => [], spawnFn = spawn } = {}) {
-    this.config = config; this.emit = emit; this.roots = roots; this.spawn = spawnFn;
+  constructor(config, { emit = () => {}, roots = () => [], spawnFn = spawn, platform = process.platform } = {}) {
+    this.config = config; this.emit = emit; this.roots = roots; this.spawn = spawnFn; this.platform = platform;
     this.pending = new Map(); this.seq = 0; this.tools = []; this.status = 'disconnected'; this.closed = false; this.retry = 0;
   }
   async start() {
@@ -16,8 +33,9 @@ export class MCPClient {
     if (this.child || this.sdk) await this.stop(false);
     this.closed = false; this.status = 'connecting'; this.report();
     if(this.config.transport && this.config.transport !== 'stdio')return this.startRemote();
-    const spec = commandSpec(this.config.command, this.config.args || []);
-    const child = this.spawn(spec.command, spec.args, { cwd: this.config.cwd || undefined, env: {...serverEnvironment(),...this.config.env}, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.stderr = ''; this.error = '';
+    const spec = mcpLaunchSpec(this.config.command, this.config.args || [], this.platform);
+    const child = this.spawn(spec.command, spec.args, { cwd: this.config.cwd || undefined, env: {...serverEnvironment(),...this.config.env}, shell: false, windowsHide: true, windowsVerbatimArguments: spec.windowsVerbatimArguments, stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
     let buffer = '';
     this.child.stdout.setEncoding('utf8');
@@ -31,12 +49,17 @@ export class MCPClient {
       }
     });
     child.stdin.on('error', e=>{if(this.child===child&&!this.closed)this.fail(e);});
-    this.child.stderr.on('data', chunk => this.emit({ type: 'mcp-log', id: this.config.id, text: chunk.toString().slice(-1500) }));
-    this.child.on('error', error => this.fail(new Error(`MCP launch failed: ${error.message}`)));
-    child.on('exit', () => {
+    child.stderr.on('data', chunk => { if (this.child !== child) return; this.stderr = (this.stderr + chunk.toString()).slice(-4000); this.emit({ type: 'mcp-log', id: this.config.id, text: chunk.toString().slice(-1500) }); });
+    child.on('error', error => { if (this.child === child) this.fail(new Error(`MCP launch failed: ${error.message}`)); });
+    // close follows stderr drainage; exit can arrive before the useful error text.
+    child.on('close', (code, signal) => {
       if (this.child !== child) return;
-      this.child = null; this.tools = []; this.fail(new Error('MCP server disconnected.'));
-      if (!this.closed && this.retry < 3) { this.retry++; this.retryTimer = setTimeout(() => this.start().catch(() => {}), 1000 * 2 ** this.retry); }
+      const wasConnected = this.status === 'connected';
+      const detail = this.stderr.replace(/\x1b\[[0-9;]*m/g, '').trim().slice(-1500);
+      const error = this.status === 'error' && this.error ? this.error : `MCP server exited (${signal ? 'signal ' + signal : 'exit code ' + code}).${detail ? ' ' + detail : ''}`;
+      this.child = null; this.tools = []; if (this.config.integration) this.healthReady = false; this.fail(new Error(error));
+      // Integration reconnects must repeat live health checks in Connections.
+      if (wasConnected && !this.config.integration && !this.closed && this.retry < 3) { this.retry++; this.retryTimer = setTimeout(() => this.start().catch(() => {}), 1000 * 2 ** this.retry); }
     });
     try {
       const result = await this.request('initialize', { protocolVersion: SUPPORTED[0], capabilities: { roots: { listChanged: false } }, clientInfo: { name: 'Deylan', version: '0.4.0' } });
@@ -44,7 +67,7 @@ export class MCPClient {
       this.write({ jsonrpc: '2.0', method: 'notifications/initialized' });
       this.tools = result.capabilities?.tools ? await this.listTools() : [];
       this.status = 'connected'; this.retry = 0; this.error = ''; this.report(); return this.tools;
-    } catch (error) { this.fail(error); this.child?.kill(); throw error; }
+    } catch (error) { this.fail(error); if (this.child === child) child.kill(); throw error; }
   }
   async startRemote() {
     const sdk=new Client({name:'Deylan',version:'0.4.0'},{capabilities:{roots:{listChanged:false}}});this.sdk=sdk;
