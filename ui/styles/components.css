@@ -14,7 +14,7 @@
 .deylan-button.success { background: var(--status-positive); color: var(--white-500); }
 .deylan-button.ghost { color: var(--text-default); }
 .deylan-button.ghost:hover:not(:disabled) { background: var(--interactive-background-hover); color: var(--text-strong); }
-.deylan-button.outline-danger { color: var(--status-danger); box-shadow: inset 0 0 0 1px var(--status-danger); }
+.deylan-button.outline-danger { background: transparent; color: var(--status-danger); box-shadow: inset 0 0 0 1px var(--status-danger); }
 .deylan-button.outline-danger:hover:not(:disabled) { background: var(--status-danger); color: var(--white-500); }
 .deylan-button.link { padding: 0; min-height: 0; color: var(--text-link); font-weight: 400; }
 .deylan-button.link:hover { text-decoration: underline; }
@@ -208,13 +208,13 @@ pre.deylan-pre { margin: 0; padding: 10px; max-height: 260px; overflow: auto; bo
 
 /* Usage */
 .deylan-usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 16px 0 8px; }
-.deylan-usage-stats > div { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.deylan-usage-stats > div { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--radius-small, 8px); background: var(--deylan-card-surface); }
 .deylan-usage-stats small { color: var(--header-secondary); font-size: 12px; font-weight: 600; text-transform: uppercase; }
 .deylan-usage-stats strong { color: var(--header-primary); font-size: 22px; font-variant-numeric: tabular-nums; }
 .deylan-usage-stats em { color: var(--text-muted); font-size: 12px; font-style: normal; }
 .deylan-usage-stats em.over { color: var(--text-feedback-critical, var(--status-danger)); }
 .usage-heading { display: flex; align-items: center; justify-content: space-between; }
-.deylan-usage-chart { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 140px; padding: 8px; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.deylan-usage-chart { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 140px; padding: 8px; border-radius: var(--radius-small, 8px); background: var(--deylan-card-surface); }
 .deylan-usage-chart .day { flex: 1; display: flex; align-items: flex-end; height: 100%; min-width: 2px; }
 .deylan-usage-chart .bar { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; min-height: 0; border-radius: 3px 3px 0 0; background: var(--brand-experiment, var(--brand-500)); overflow: hidden; }
 .deylan-usage-chart .bar .out { display: block; width: 100%; background: var(--status-positive, #23a55a); }

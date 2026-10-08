@@ -1,3 +1,4 @@
+import { dc } from '../theme/discord.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, IconButton } from '../components/Button.jsx';
 import { Badge, EmptyState, Notice } from '../components/Display.jsx';
@@ -23,7 +24,7 @@ function useWork(load, deps) {
 }
 
 function Header({ icon, title, topic, children }) {
-  return <header className="deylan-chat-header" data-deylan-region="header"><Icon name={icon} size={22}/><h1>{title}</h1>{topic && <span className="topic">{topic}</span>}<div className="script-actions">{children}</div></header>;
+  return <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name={icon} size={22}/><h1>{title}</h1>{topic && <span className="topic">{topic}</span>}<div className="script-actions">{children}</div></header>;
 }
 
 const memberOf = (project, id) => (project.members || []).find(m => m.id === id) || null;
@@ -39,7 +40,7 @@ export function TasksView() {
   const update = (id, fields, done) => safely(action('updateTask', { projectId: project.id, id, ...fields }, done));
   const add = e => { e.preventDefault(); if (!title.trim()) return; safely(action('addTask', { projectId: project.id, title, assigneeId: assignee || null }).then(() => setTitle(''))); };
   const working = tasks.filter(t => t.status === 'doing' && state.running.includes(t.chatId)).length;
-  return <section className="deylan-chat-view deylan-work-view" aria-label="Task board">
+  return <section className={dc('chat') + ' deylan-chat-view deylan-work-view'} aria-label="Task board">
     <Header icon="hash" title="tasks" topic="Cards for your team. Members pick them up, work in their own chat and move them to Review.">
       {project.boardRunning ? <Button size="sm" variant="secondary" icon="stop" onClick={() => safely(action('stopBoard', { projectId: project.id }, 'The board stops after the current cards'))}>Stop the board</Button>
         : <Button size="sm" icon="bolt" disabled={!tasks.some(t => t.status === 'todo' && t.assigneeId)} onClick={() => safely(action('runBoard', { projectId: project.id }).then(r => toast(r.started ? `${r.started} member${r.started === 1 ? '' : 's'} started working` : 'Nobody has a card to pick up', { tone: r.started ? 'success' : 'info' })))}>Run the board</Button>}
@@ -114,7 +115,7 @@ export function HistoryView() {
   const run = params => safely(revert({ projectId: project.id, ...params }, { action, confirm, toast }).then(reload));
   const member = who !== 'all' && who !== 'deylan' ? memberOf(project, who) : null;
   let lastDay = null;
-  return <section className="deylan-chat-view deylan-work-view" aria-label="History">
+  return <section className={dc('chat') + ' deylan-chat-view deylan-work-view'} aria-label="History">
     <Header icon="clock" title="history" topic="Every file change Deylan and your members made. Revert one, everything by a member, or go back to a point in time."/>
     <div className="history-filters">
       <NativeSelect aria-label="Changes by" value={who} onChange={e => setWho(e.target.value)}><option value="all">Everyone</option><option value="deylan">Deylan</option>{(project.members || []).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</NativeSelect>
@@ -166,7 +167,7 @@ export function ReviewsView() {
     if (result.needsConfirm) { if (!await confirm({ title: 'Apply anyway?', body: result.message, confirmLabel: 'Apply anyway', danger: true })) return; result = await action('applyReview', { projectId: project.id, id: r.id, force: true }); }
     toast(`Applied ${r.files.length} file${r.files.length === 1 ? '' : 's'}`, { tone: 'success' }); reload();
   };
-  return <section className="deylan-chat-view deylan-work-view" aria-label="Reviews">
+  return <section className={dc('chat') + ' deylan-chat-view deylan-work-view'} aria-label="Reviews">
     <Header icon="shieldCheck" title="reviews" topic="See what the AI wants to change before it lands in your game."/>
     <div className="work-scroll">
       <ReviewGateSettings project={project}/>

@@ -1,3 +1,4 @@
+import { dc } from '../theme/discord.js';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
@@ -138,8 +139,8 @@ export function ScriptView() {
   };
   const resolve = keep => safely(action('studioSyncResolve', { projectId: project.id, path: nav.scriptPath, keep }).then(() => syncEvents.dispatchEvent(new Event('changed'))));
   const lines = (file?.source || '').split('\n');
-  return <section className="deylan-chat-view deylan-script-view" aria-label={`Script ${nav.scriptPath}`}>
-    <header className="deylan-chat-header" data-deylan-region="header"><Icon name={CLASS_ICON[nav.scriptClass] || (nav.scriptFile?.endsWith('.model.json') ? 'cube' : 'code')} size={22}/><h1>{nav.scriptPath?.split('/').at(-1)}</h1><Badge tone="subtle">{CLASS_LABEL[nav.scriptClass] || `${nav.scriptClass} · synced model`}</Badge>
+  return <section className={dc('chat') + ' deylan-chat-view deylan-script-view'} aria-label={`Script ${nav.scriptPath}`}>
+    <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name={CLASS_ICON[nav.scriptClass] || (nav.scriptFile?.endsWith('.model.json') ? 'cube' : 'code')} size={22}/><h1>{nav.scriptPath?.split('/').at(-1)}</h1><Badge tone="subtle">{CLASS_LABEL[nav.scriptClass] || `${nav.scriptClass} · synced model`}</Badge>
       <span className="topic mono">{nav.scriptPath}</span>
       <div className="script-actions"><Button size="sm" icon="chat" onClick={mention}>Ask about this script</Button></div>
     </header>

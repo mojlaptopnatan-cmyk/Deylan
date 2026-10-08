@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AppService } from '../core/service.mjs';
-import { cleanMember, findMention, memberTools, toolGroup, skillLibrary, useSkill } from '../core/members.mjs';
+import { cleanMember, findMention, memberTools, toolGroup, skillLibrary, useSkill, memberFromPreset, memberCard } from '../core/members.mjs';
 import { BUILTIN_SKILLS } from '../core/library/skills.mjs';
 import { PRESETS, TEAM_TEMPLATES } from '../core/library/presets.mjs';
 import { BUILTIN_TOOLS } from '../core/tools.mjs';
@@ -11,6 +11,18 @@ import { normalizeModel } from '../core/models.mjs';
 import { fixture } from './helpers.mjs';
 
 const STORE = 4242;
+test('free presets equip only usable skills and the director never counts inactive Pro skills', () => {
+  const free = skillLibrary({}, false); const pro = skillLibrary({}, true);
+  for (const preset of PRESETS.filter(p => p.free)) {
+    const member = memberFromPreset(preset.id, [], free);
+    assert.ok(member.skills.length > 0);
+    assert.ok(member.skills.every(id => free.some(s => s.id === id && !s.locked)));
+    assert.deepEqual(memberFromPreset(preset.id, [], pro).skills, preset.skills);
+  }
+  const oldLead = memberFromPreset('lead', [], pro);
+  assert.deepEqual(memberCard(oldLead, free).skills, ['Clean Luau', 'Secure remotes']);
+  assert.ok(oldLead.skills.includes('datastore-sessions'), 'saved paid choices survive a license change');
+});
 /** A stand-in for Lemon Squeezy's license API. */
 function lemon({ storeId = STORE, status = 'active', offline = false } = {}) {
   const calls = [];

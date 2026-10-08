@@ -5,7 +5,7 @@ import path from 'node:path';
 import { AppService } from '../core/service.mjs';
 import { fixture } from './helpers.mjs';
 import { normalizeModel, rankModels, validateEffort } from '../core/models.mjs';
-import { validatePlan } from '../core/orchestrator.mjs';
+import { validatePlan, Orchestrator } from '../core/orchestrator.mjs';
 
 const json = d => ({ text: JSON.stringify(d), calls: [] });
 const task = (id, dependencies = [], overrides = {}) => ({ id, role: id, task: `Complete ${id}`, dependencies, difficulty: 3, skills: { coding: 1, reasoning: 1 }, access: 'work', toolNames:['write_file'], needsImages: false, model: 'rank', effort: 'default', acceptance: [`${id} works and has evidence`], ...overrides });
@@ -161,4 +161,64 @@ test('a model refused for missing credits is locked and Auto moves to the next m
   assert.match(s.state().settings && (await s.rpc('updateChat', { id: chat.id, model: locked[0] }).catch(e => e.message)), /usage credits/);
   await s.rpc('updateSettings', { usageCredits: { [locked[0].split(':')[0]]: true } });
   assert.equal((await s.rpc('updateChat', { id: chat.id, model: locked[0] })).model, locked[0]);
+});
+
+test('Dev Mode publishes planning, streaming metadata, exact actions, approvals and completion without exposing reasoning', async t => {
+  const { s, chat } = await setup(t); const snapshots = []; let planEffort;
+  s.on('event', e => {
+    if (e.type === 'chat-updated' && e.chat.orchestration) snapshots.push(structuredClone(e.chat.orchestration));
+    if (e.type === 'permission') s.permissions.respond(e.id, 'once');
+  });
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') {
+      planEffort = o.effort; o.onProgress?.('Model is reasoning'); o.onText?.('PRIVATE_PROVIDER_PAYLOAD'); o.onUsage?.({ input_tokens: 20, output_tokens: 3 });
+      await new Promise(r => setTimeout(r, 5)); return json(plan([task('builder')]));
+    }
+    if (p === 'REVIEW' || p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Created block.lua and reviewed it.' });
+    if (o.messages.at(-1)?.role === 'tool') return { text: 'Created block.lua', calls: [] };
+    o.onText?.('Writing the block');
+    return { text: 'Create a block', calls: [{ id: 'block-write', name: 'write_file', args: { path: 'block.lua', content: 'return true' } }] };
+  };
+  await s.agent.send(chat.id, 'Build a simple block placing system');
+  assert.equal(planEffort, 'low');
+  assert.ok(snapshots.some(o => o.status === 'Plan' && o.agents[0].responseChars === 24 && o.agents[0].tokens?.input === 20));
+  const log = chat.orchestration.activity.map(e => e.text).join('\n');
+  for (const part of ['Planning tasks', 'Plan ready', 'Running write_file · block.lua', 'Waiting for approval', 'Approved', 'write_file finished', 'Passed review', 'final checks passed']) assert.ok(log.includes(part), part);
+  assert.doesNotMatch(JSON.stringify(chat.orchestration), /PRIVATE_PROVIDER_PAYLOAD/);
+  assert.equal(chat.orchestration.complete, true);
+  assert.ok(chat.orchestration.activity.length <= 100);
+});
+
+test('a stalled director times out, reports the retry and leaves an explicit incomplete result if both attempts stall', async t => {
+  const { s, chat, project } = await setup(t); const models = [];
+  s.providers.complete = o => new Promise((resolve, reject) => {
+    models.push(o.model);
+    const timer = setTimeout(() => resolve(json(plan([task('worker')]))), 1000);
+    o.signal.addEventListener('abort', () => { clearTimeout(timer); reject(o.signal.reason); }, { once: true });
+  });
+  const context = { system: 'Task instructions', messages: [{ role: 'user', text: 'Build a simple block' }], available: [] };
+  await assert.rejects(new Orchestrator(s.agent, { decisionTimeout: 20 }).run(chat, project, context, new AbortController().signal), /timed out/);
+  assert.equal(models.length, 2); assert.notEqual(models[0], models[1]);
+  assert.equal(chat.orchestration.status, 'Incomplete');
+  assert.match(chat.orchestration.error, /timed out/);
+  assert.ok(chat.orchestration.activity.some(e => e.kind === 'retry'));
+});
+
+test('Dev Mode locks credit-refused director models and keeps them out of later specialist assignments', async t => {
+  const { s, chat } = await setup(t); let refused; const used = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system); used.push(o.model);
+    if (p === 'PLAN' && !refused) { refused = o.model; throw new Error('This model requires usage credits'); }
+    if (p === 'PLAN') return json(plan([task('worker')]));
+    if (p === 'REVIEW' || p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Finished' });
+    return { text: 'Worker result', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Build a simple block');
+  assert.equal(chat.orchestration.complete, true);
+  assert.ok(s.store.data.settings.creditLocked[`openai:${refused}`] || s.store.data.settings.creditLocked[`anthropic:${refused}`]);
+  assert.ok(used.slice(1).every(model => model !== refused));
+  assert.ok(chat.orchestration.activity.some(e => e.text.includes('usage credits')));
 });

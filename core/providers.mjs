@@ -59,13 +59,13 @@ export class Providers {
     }
     return items;
   }
-  async complete({ provider, model, system, messages, tools = [], maxTokens = 4096, signal, effort = 'default', capabilities, onText, onUsage }) {
+  async complete({ provider, model, system, messages, tools = [], maxTokens = 4096, signal, effort = 'default', capabilities, onText, onUsage, onProgress }) {
     if (!model) throw new Error('Select a default model in Settings → Models.');
     capabilities ||= normalizeModel(provider, { id: model }).capabilities;
     if (effort !== 'default' && !capabilities.supportedEfforts.includes(effort)) throw new Error('This model does not support the selected reasoning setting.');
     if (effort === 'thinking' && maxTokens < 1025) throw new Error('Thinking requires an output token limit of at least 1,025.');
     if (provider === 'ollama') { if (!this.local().enabled) throw new Error('Connect Ollama in Settings → Accounts first.'); return ollamaComplete({ fetchFn: this.fetch, base: this.ollamaBase(), model, system, messages, tools, maxTokens, signal, effort, capabilities, live: onText || onUsage ? { onText, onUsage } : null }); }
-    if (this.usesSubscription(provider)) return this.subscriptions.complete({ provider, model, system, messages, tools, maxTokens, signal, effort, onText, onUsage });
+    if (this.usesSubscription(provider)) return this.subscriptions.complete({ provider, model, system, messages, tools, maxTokens, signal, effort, onText, onUsage, onProgress });
     const live = onText || onUsage ? { onText, onUsage } : null;
     if (provider === 'gemini') return this.geminiComplete({ model, system, messages, tools, maxTokens, signal, effort, live });
     if (provider === 'openai') {

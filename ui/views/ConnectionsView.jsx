@@ -1,3 +1,4 @@
+import { dc } from '../theme/discord.js';
 import { Icon } from '../components/Icon.jsx';
 import { ScrollArea } from '../components/Navigation.jsx';
 import { EmptyState } from '../components/Display.jsx';
@@ -12,8 +13,8 @@ export function ConnectionsView() {
   const selected = nav.connection || 'roblox';
   const server = state.settings.mcp.find(c => c.id === selected && !c.integration);
   const title = selected === 'roblox' || selected === 'blender' ? state.connections[selected].name : selected === 'add' ? 'Add an MCP server' : selected === 'discover' ? 'Discover existing setups' : selected === 'opencloud' ? 'Roblox Open Cloud' : server?.name || 'MCP server';
-  return <section className="deylan-chat-view" aria-label="MCP and integrations">
-    <header className="deylan-chat-header" data-deylan-region="header"><Icon name={selected === 'roblox' ? 'code' : selected === 'blender' ? 'cube' : 'plug'} size={22}/><h1>{title}</h1><span className="divider" aria-hidden="true"/><span className="topic">Standard MCP · tools are verified before Connected is shown</span></header>
+  return <section className={dc('chat') + ' deylan-chat-view'} aria-label="MCP and integrations">
+    <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name={selected === 'roblox' ? 'code' : selected === 'blender' ? 'cube' : 'plug'} size={22}/><h1>{title}</h1><span className="divider" aria-hidden="true"/><span className="topic">Standard MCP · tools are verified before Connected is shown</span></header>
     <ScrollArea variant="auto" className="deylan-page" data-deylan-region="page">
       <div className="page-inner">
         {(selected === 'roblox' || selected === 'blender') && <IntegrationPanel kind={selected}/>}

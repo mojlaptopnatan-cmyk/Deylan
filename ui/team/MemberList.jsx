@@ -88,7 +88,7 @@ export function MemberPopout({ member, anchor, close }) {
       <h2>{member.name}</h2>
       <span className="role-pill"><i style={{ background: member.color }}/>{member.role}</span>
       {member.about && <div className="popout-section"><h3>Who they are</h3><p>{member.about}</p></div>}
-      {skills.length > 0 && <div className="popout-section"><h3>Skills</h3><div className="chips">{skills.map(s => <button key={s.id} type="button" onClick={() => openTeamDialog({ kind: 'skill', id: s.id })}>{s.name}{s.locked && <Badge tone="accent">Pro</Badge>}</button>)}</div></div>}
+      {skills.length > 0 && <div className="popout-section"><h3>Skills</h3><div className="chips">{skills.map(s => <button key={s.id} type="button" onClick={() => openTeamDialog({ kind: 'skill', id: s.id })}>{s.name}{s.locked && <Badge tone="accent">Pro · inactive</Badge>}</button>)}</div></div>}
       <div className="popout-section"><h3>Permissions</h3><p>Files {ACCESS[member.access.files]} · Studio {ACCESS[member.access.roblox]} · Blender {ACCESS[member.access.blender]}{member.access.commands ? ' · commands' : ''}{member.access.images ? ' · images' : ''}{member.access.web ? ' · web' : ''}{member.access.desktop ? ' · desktop' : ''}</p></div>
       <div className="popout-section"><h3>Model</h3><p>{member.model === 'AUTO' ? 'Auto' : member.model.split(':').slice(1).join(':')}</p></div>
       <div className="popout-actions">

@@ -1,3 +1,4 @@
+import { dc } from '../theme/discord.js';
 import { useMemo, useState } from 'react';
 import { Button } from '../components/Button.jsx';
 import { Notice } from '../components/Display.jsx';
@@ -34,12 +35,12 @@ export function UsageSection() {
   return <>
     <p className="lead">Tokens Deylan sent to models (in) and received (out), as reported by each provider. Subscription plans have their own limits that Deylan cannot see, so set a daily budget to get a warning.</p>
     <div className="deylan-usage-stats">
-      <div><small>Today</small><strong>{compact(today)}</strong>{limit > 0 && <em className={today >= limit ? 'over' : ''}>of {compact(limit)} budget</em>}</div>
-      <div><small>Last {days} days</small><strong>{compact(total)}</strong><em>{n(summary.total.calls)} model calls</em></div>
-      <div><small>In / out</small><strong>{compact(summary.total.input)} / {compact(summary.total.output)}</strong><em>tokens</em></div>
+      <div className={dc('settingsCard')}><small>Today</small><strong>{compact(today)}</strong>{limit > 0 && <em className={today >= limit ? 'over' : ''}>of {compact(limit)} budget</em>}</div>
+      <div className={dc('settingsCard')}><small>Last {days} days</small><strong>{compact(total)}</strong><em>{n(summary.total.calls)} model calls</em></div>
+      <div className={dc('settingsCard')}><small>In / out</small><strong>{compact(summary.total.input)} / {compact(summary.total.output)}</strong><em>tokens</em></div>
     </div>
     <div className="settings-section-title usage-heading"><span>Daily tokens</span><Select compact ariaLabel="Usage period" value={days} onChange={setDays} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]}/></div>
-    <div className="deylan-usage-chart" role="img" aria-label={`Tokens per day over the last ${days} days`}>
+    <div className={dc('settingsCard') + ' deylan-usage-chart'} role="img" aria-label={`Tokens per day over the last ${days} days`}>
       {summary.perDay.map(d => <div key={d.day} className="day" title={`${d.day}: ${n(d.input)} in · ${n(d.output)} out`}>
         <span className="bar" style={{ height: `${((d.input + d.output) / peak) * 100}%` }}><span className="out" style={{ height: d.input + d.output ? `${(d.output / (d.input + d.output)) * 100}%` : 0 }}/></span>
       </div>)}

@@ -170,6 +170,7 @@ export const DISCORD_CLASSES = Object.freeze({
   buttonPrimary: 'lookFilled__201d5 colorBrand__201d5',
   buttonSecondary: 'lookFilled__201d5 colorPrimary__201d5',
   buttonDanger: 'lookFilled__201d5 colorRed__201d5',
+  buttonOutlineDanger: 'lookOutlined__201d5 colorRed__201d5',
   buttonGhost: 'lookBlank__201d5 colorTransparent__201d5',
   buttonLink: 'lookLink__201d5 colorLink__201d5',
   buttonSmall: 'sizeSmall__201d5',

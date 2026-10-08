@@ -29,8 +29,8 @@ export function AccountsSection() {
             {!pending && <Button onClick={() => perform('signInAccount', { provider })}>{account.connected ? 'Switch account' : `Sign in with ${providerLabel(provider)}`}</Button>}
             {pending && <Button variant="secondary" onClick={() => perform('cancelAccountSignIn', { provider })}>Cancel sign-in</Button>}
             {waiting && account.url && <Button variant="secondary" onClick={() => perform('openAccountSignIn', { provider })}>Open sign-in page</Button>}
-            <Button variant="ghost" disabled={pending && !waiting} onClick={() => perform('checkAccountConnection', { provider })}>Check connection</Button>
             {connected && <Button variant="outline-danger" onClick={() => perform('disconnectAccount', { provider })}>Disconnect</Button>}
+            <Button variant="ghost" disabled={pending && !waiting} onClick={() => perform('checkAccountConnection', { provider })}>Check connection</Button>
           </div>
           {provider === 'anthropic' && waiting && <form onSubmit={async e => { e.preventDefault(); try { await action('submitSignInCode', { provider, code: codes[provider] || '' }); setCodes(c => ({ ...c, [provider]: '' })); } catch {} }}>
             <Field label="If Claude shows a sign-in code, paste it here">{id => <TextInput id={id} type="password" aria-label="Claude sign-in code" autoComplete="off" value={codes[provider] || ''} onChange={e => setCodes(c => ({ ...c, [provider]: e.target.value }))}/>}</Field>
@@ -77,8 +77,8 @@ function GeminiAccount({ keys, setKeys, busy, setBusy }) {
         {!pending && <Button onClick={() => perform('signInAccount', { provider: 'gemini' })}>{account.connected ? 'Switch Google account' : 'Sign in with Google'}</Button>}
         {pending && <Button variant="secondary" onClick={() => perform('cancelAccountSignIn', { provider: 'gemini' })}>Cancel sign-in</Button>}
         {waiting && account.url && <Button variant="secondary" onClick={() => perform('openAccountSignIn', { provider: 'gemini' })}>Open sign-in page</Button>}
-        {account.connected && <Button variant="ghost" onClick={() => perform('checkAccountConnection', { provider: 'gemini' })}>Check connection</Button>}
         {connected && <Button variant="outline-danger" onClick={() => perform('disconnectAccount', { provider: 'gemini' }, 'Gemini disconnected.')}>Disconnect</Button>}
+        {account.connected && <Button variant="ghost" onClick={() => perform('checkAccountConnection', { provider: 'gemini' })}>Check connection</Button>}
       </div>
       {waiting && <form onSubmit={async e => { e.preventDefault(); try { await action('submitSignInCode', { provider: 'gemini', code }); setCode(''); } catch {} }}>
         <Field label="Paste the authorization code from Google">{id => <TextInput id={id} type="password" aria-label="Google authorization code" autoComplete="off" value={code} onChange={e => setCode(e.target.value)}/>}</Field>

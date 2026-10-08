@@ -55,7 +55,7 @@
 
 /* Contextual sidebar */
 .deylan-sidebar-list, .deylan-sidebar-nav { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.deylan-sidebar { flex-shrink: 0; display: flex; flex-direction: column; width: var(--sidebar-width); min-height: 0; background: var(--background-base-lower); border-top-left-radius: var(--radius-medium); overflow: hidden; }
+.deylan-sidebar { flex-shrink: 0; display: flex; flex-direction: column; width: var(--sidebar-width); min-height: 0; background: var(--secondary4-colour, var(--background-base-lower)); border-top-left-radius: var(--radius-medium); overflow: hidden; }
 .sidebar-header { flex-shrink: 0; display: flex; align-items: center; gap: 8px; height: var(--header-height); padding: 0 16px; box-shadow: var(--shadow-low); color: var(--text-strong); font-size: 15px; font-weight: 600; z-index: 1; }
 .sidebar-header > .header-label { flex: 1; min-width: 0; }
 .sidebar-header > .header-label > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

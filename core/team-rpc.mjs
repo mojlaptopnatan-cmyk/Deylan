@@ -13,7 +13,7 @@ const UNHANDLED = undefined;
 export function teamState(service) {
   const pro = service.license.active;
   return {
-    presets: PRESETS.map(p => ({ ...p, locked: !pro && !p.free })),
+    presets: PRESETS.map(p => ({ ...p, skills: !pro && p.free ? p.skills.filter(id => FREE.skills.includes(id)) : p.skills, locked: !pro && !p.free })),
     teamTemplates: TEAM_TEMPLATES.map(t => ({ ...t, locked: !pro && !t.free })),
     skillLibrary: service.tools.skills().map(({ instructions, templates, ...s }) => ({ ...s, templates: (templates || []).map(t => t.name), instructions: s.locked ? '' : instructions })),
     freeLimits: FREE,

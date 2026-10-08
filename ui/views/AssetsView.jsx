@@ -36,8 +36,8 @@ function IconSetsView() {
     const timer = setTimeout(() => api.call('searchIcons', { query, sets: nav.iconSets || [], limit: 240 }).then(setResults, () => setResults({ total: 0, items: [] })), 160);
     return () => clearTimeout(timer);
   }, [query, filterKey, installed.length]);
-  return <section className="deylan-chat-view deylan-assets" aria-label="Asset library">
-    <header className="deylan-chat-header" data-deylan-region="header"><Icon name="image" size={22}/><h1>Asset library</h1>
+  return <section className={dc('chat') + ' deylan-chat-view deylan-assets'} aria-label="Asset library">
+    <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name="image" size={22}/><h1>Asset library</h1>
       <div className="assets-search"><Icon name="search" size={16}/><input aria-label="Search icons" placeholder="Search icons: sword, coin, health potion, settings…" value={query} onChange={e => setQuery(e.target.value)}/></div>
     </header>
     <div className="assets-body">
@@ -107,8 +107,8 @@ function RobloxIconsView({ source }) {
     return () => clearTimeout(timer);
   }, [query, source]);
   const title = { ready: 'Ready on Roblox', store: 'Creator Store images', builtin: 'Roblox built-in' }[source];
-  return <section className="deylan-chat-view deylan-assets" aria-label="Roblox icons">
-    <header className="deylan-chat-header" data-deylan-region="header"><Icon name="image" size={22}/><h1>{title}</h1>
+  return <section className={dc('chat') + ' deylan-chat-view deylan-assets'} aria-label="Roblox icons">
+    <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name="image" size={22}/><h1>{title}</h1>
       <div className="assets-search"><Icon name="search" size={16}/><input aria-label="Search Roblox icons" placeholder="Search: shop, coin, settings, arrow, heart…" value={query} onChange={e => setQuery(e.target.value)}/></div>
     </header>
     <div className="assets-body">

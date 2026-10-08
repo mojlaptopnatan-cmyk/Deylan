@@ -1,3 +1,4 @@
+import { dc } from '../theme/discord.js';
 import { useState } from 'react';
 import { Button } from '../components/Button.jsx';
 import { Badge, Notice } from '../components/Display.jsx';
@@ -27,7 +28,7 @@ export function ProSection() {
       <div><h3>Deylan Pro {pro.active ? <Badge tone="success">Active</Badge> : null}</h3><p>{pro.active ? `${pro.plan || 'Pro'}${pro.email ? ` · ${pro.email}` : ''}${pro.expiresAt ? ` · renews or ends ${date(pro.expiresAt)}` : ''}` : 'A whole Roblox studio of AI teammates, with the tools to ship.'}</p></div>
       {!pro.active && state.proConfig.checkoutURL && <Button onClick={() => safely(api.call('openURL', { url: state.proConfig.checkoutURL }))}>Get Pro</Button>}
     </div>
-    <ul className="deylan-pro-features">{FEATURES.map(([icon, title, text]) => <li key={title}><Icon name={icon} size={20}/><div><strong>{title}</strong><span>{text}</span></div></li>)}</ul>
+    <ul className="deylan-pro-features">{FEATURES.map(([icon, title, text]) => <li key={title} className={dc('settingsCard')}><Icon name={icon} size={20}/><div><strong>{title}</strong><span>{text}</span></div></li>)}</ul>
     {pro.error && <Notice tone="warning">{pro.error}</Notice>}
     {pro.active ? <div className="button-row">
       <span className="subtext">Key {pro.key} · checked {date(pro.checkedAt)}</span>

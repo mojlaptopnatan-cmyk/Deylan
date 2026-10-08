@@ -2,7 +2,7 @@ import { Icon } from './Icon.jsx';
 import { Tooltip } from './Tooltip.jsx';
 import { dc } from '../theme/discord.js';
 
-const LOOKS = { primary: 'buttonPrimary', secondary: 'buttonSecondary', danger: 'buttonDanger', 'outline-danger': 'buttonDanger', success: 'buttonPrimary', ghost: 'buttonGhost', link: 'buttonLink' };
+const LOOKS = { primary: 'buttonPrimary', secondary: 'buttonSecondary', danger: 'buttonDanger', 'outline-danger': 'buttonOutlineDanger', success: 'buttonPrimary', ghost: 'buttonGhost', link: 'buttonLink' };
 
 export function Button({ variant = 'primary', size, full, busy, icon, children, className = '', type = 'button', ...props }) {
   const discord = dc('button', LOOKS[variant] || 'buttonPrimary', size === 'sm' ? 'buttonSmall' : 'buttonMedium', full ? 'buttonFullWidth' : 'buttonGrow');

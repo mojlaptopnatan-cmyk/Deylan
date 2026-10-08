@@ -1,5 +1,48 @@
 # Validation record
 
+## 0.10.1 Theme surfaces, free presets and Dev Mode progress — 2026-10-08
+
+Based on latest main `7bbdba459353be45b138f636d58f79a9c1d3c5d5`
+(Claude's 0.10.0 merged with the 0.9.2/0.9.3 fixes). All 250 source
+files in that snapshot were preserved; overlapping changes retain member
+usage, daily limits, voices, history, reviews and task-board behavior.
+
+- Disconnect uses Discord's outlined danger look. Check connection comes
+  last in ChatGPT, Claude and Gemini account actions. Added Discord's outline
+  text token, which ClearVision expects, to keep the label visible.
+- Welcome, Dev Mode, preset/team, Pro and usage cards use theme card shading.
+  Assets, Agents, Connections, work views and the script editor expose the
+  same Discord workspace/header surfaces as chat, without an opaque page
+  painted over the wallpaper. Added theme shading fallbacks for GGO's
+  Deylan-specific surfaces. Custom CSS still applies last.
+- Free presets equip only unlocked skills. Existing paid choices are kept
+  for license changes, displayed unchecked and labeled Pro/inactive while
+  locked; the director only sees usable skills in a member's capabilities.
+- Dev Mode reports stages, elapsed time, each active worker's model/effort,
+  response character/token counts, tool starts/results, approval waits,
+  retries, errors and a bounded activity history in chat and Agents.
+  Provider reasoning content is never added to this history. The wait
+  indicator states when no update has arrived for 45 seconds.
+- Director effort is proportional to the request, capped at High for
+  coordination. A 90-second decision deadline cancels a stalled request
+  and allows one visible retry. Credit-refused models are locked and
+  excluded from later specialist selection in the same run. Approval,
+  tool assignment, call/revision limits and final QA still apply.
+- `npm test`: 207 tests, 200 passed, 7 skipped, no failures on Linux.
+  The skipped cases require Windows or installed Blender/Roblox runtimes.
+- `npm run build:ui`, `npm run build:main` and `npm run check` passed.
+- `scripts/test-settings-themes.mjs` passed with its legacy/modern fixtures
+  and upstream ClearVision v7 CSS.
+- `scripts/test-run-ui.mjs` passed in actual Chromium against upstream
+  ClearVision and GGO Kirito styles: button order and visible outline text,
+  card/usage shading, Assets/Agents transparency, default theme restoration,
+  elapsed-time and provider-wait display, response counts, history and an
+  incomplete run's visible error. External wallpaper URLs were replaced
+  by gradients for offline QA; app rendering and theme rules were real.
+- Live authenticated model responses and the user's Windows Studio were
+  not available in this environment. Execution regression tests use real
+  file tools and approvals with controlled provider fixtures.
+
 ## 0.9.3 Settings theme compatibility — 2026-10-08
 
 Based on latest main `50858736bdc8b670abc31f50fc2249dedb204ec3`

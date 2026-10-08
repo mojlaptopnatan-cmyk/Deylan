@@ -15,7 +15,7 @@
 .deylan-welcome h1 { color: var(--text-strong); font-size: 32px; font-weight: 700; line-height: 1.25; margin: 8px 0; }
 .deylan-welcome > p { color: var(--header-secondary); font-size: 15px; line-height: 1.4; }
 .welcome-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 20px; }
-.welcome-action { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-medium); background: var(--background-base-lower); color: var(--text-default); text-align: left; transition: background-color var(--transition-fast); }
+.welcome-action { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius-medium); background: var(--deylan-card-surface); color: var(--text-default); text-align: left; transition: background-color var(--transition-fast); }
 .welcome-action:hover { background: var(--interactive-background-active); }
 .welcome-action > svg:first-child { width: 36px; height: 36px; padding: 8px; border-radius: 50%; background: var(--background-base-lowest); color: var(--brand-experiment); }
 .welcome-action > span { display: flex; flex-direction: column; min-width: 0; }
@@ -62,7 +62,7 @@
 .deylan-markup .markup-table { max-width: 100%; overflow-x: auto; }
 .deylan-markup table { border-collapse: collapse; font-size: 14px; }
 .deylan-markup th, .deylan-markup td { padding: 6px 10px; border: 1px solid var(--border-subtle); text-align: left; }
-.deylan-markup th { background: var(--background-base-lower); color: var(--text-strong); font-weight: 600; }
+.deylan-markup th { background: var(--deylan-card-surface); color: var(--text-strong); font-weight: 600; }
 .deylan-markup .deylan-code { white-space: normal; }
 /* Code colors (Discord's highlight.js class names, so themes can restyle them) */
 .hljs-keyword, .hljs-selector-tag { color: #ff7b72; }
@@ -94,15 +94,15 @@
 .deylan-versions .model { margin-left: 6px; }
 
 /* Code */
-.deylan-code { margin: 6px 0; max-width: 90%; border-radius: var(--radius-small); border: 1px solid var(--background-base-lowest); background: var(--background-base-lower); overflow: hidden; }
+.deylan-code { margin: 6px 0; max-width: 90%; border-radius: var(--radius-small); border: 1px solid var(--background-base-lowest); background: var(--deylan-card-surface); overflow: hidden; }
 .deylan-code > header { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 4px 0 10px; background: var(--background-base-lowest); color: var(--text-muted); font-size: 12px; font-weight: 600; text-transform: lowercase; }
 .deylan-code > header .deylan-button { min-height: 22px; padding: 0 8px; font-size: 12px; text-transform: none; }
 .deylan-code pre { margin: 0; padding: 10px 12px; overflow-x: auto; color: var(--text-default); font-size: 13px; line-height: 1.5; white-space: pre; }
 
 /* Tool calls and results */
-.tool-intent { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 0 0; padding: 2px 8px; border-radius: var(--radius-small); background: var(--background-base-lower); color: var(--header-secondary); font-size: 12px; font-weight: 500; }
+.tool-intent { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 0 0; padding: 2px 8px; border-radius: var(--radius-small); background: var(--deylan-card-surface); color: var(--header-secondary); font-size: 12px; font-weight: 500; }
 .tool-intent > svg { color: var(--brand-experiment); }
-.deylan-tool-result { margin: 2px 48px 2px 72px; max-width: 640px; border-radius: var(--radius-small); background: var(--background-base-lower); border-left: 4px solid var(--status-positive); overflow: hidden; }
+.deylan-tool-result { margin: 2px 48px 2px 72px; max-width: 640px; border-radius: var(--radius-small); background: var(--deylan-card-surface); border-left: 4px solid var(--status-positive); overflow: hidden; }
 .deylan-tool-result.failed { border-left-color: var(--status-danger); }
 .deylan-tool-result > summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; list-style: none; cursor: pointer; color: var(--text-strong); font-size: 14px; font-weight: 600; }
 .deylan-tool-result > summary::-webkit-details-marker { display: none; }
@@ -116,7 +116,7 @@
 .deylan-system-message > svg { width: 40px; flex-shrink: 0; color: var(--status-warning); margin-top: 1px; }
 
 /* Agent team run (inline in the conversation) */
-.deylan-team-run { margin: 8px 48px 8px 72px; max-width: 720px; border-radius: var(--radius-medium); background: var(--background-base-lower); overflow: hidden; }
+.deylan-team-run { margin: 8px 48px 8px 72px; max-width: 720px; border-radius: var(--radius-medium); background: var(--deylan-card-surface); overflow: hidden; }
 .team-heading { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; text-align: left; color: var(--text-strong); }
 .team-heading:hover { background: var(--interactive-background-hover); }
 .team-heading > svg:first-child { color: var(--brand-experiment); }
@@ -141,13 +141,30 @@
 .deylan-agent-row .details .feedback { color: var(--status-warning); }
 .deylan-agent-row .details .tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .team-warning { margin: 0 12px 10px; color: var(--status-warning); font-size: 13px; }
+.deylan-run-activity { padding: 10px 12px; font-size: 13px; color: var(--text-default); }
+.run-clock { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-variant-numeric: tabular-nums; }
+.run-clock > span { color: var(--text-muted); }
+.run-stages { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; padding: 0; list-style: none; }
+.run-stages li { padding: 3px 8px; border-radius: var(--radius-small); color: var(--text-muted); border: 1px solid var(--border-subtle); }
+.run-stages .current { color: var(--text-strong); background: var(--accent-muted); border-color: var(--brand-experiment); }
+.run-stages .done { color: var(--status-positive); }
+.run-current { display: grid; gap: 3px; margin: 8px 0; padding-left: 10px; border-left: 2px solid var(--brand-experiment); overflow-wrap: anywhere; }
+.run-current small, .agent-current { color: var(--text-muted); }
+.agent-current { margin: 0 6px 6px 44px; font-size: 12px; overflow-wrap: anywhere; }
+.run-wait { margin: 4px 0; color: var(--status-warning); }
+.run-history > summary, .agent-result > summary { cursor: pointer; color: var(--text-muted); padding: 6px 0; }
+.run-history ol { margin: 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
+.run-history li { display: flex; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
+.run-history time { min-width: 48px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.run-history .error, .run-history .approval { color: var(--status-warning); }
+.run-history strong { font-weight: 600; }
 
 /* Composer */
 .deylan-composer-area { flex-shrink: 0; padding: 0 16px; }
 .deylan-composer { position: relative; border-radius: var(--radius-medium); background: var(--channeltextarea-background); transition: box-shadow var(--transition-fast); }
 .deylan-composer:focus-within { box-shadow: 0 0 0 1px var(--border-strong); }
 .deylan-composer .attachments { display: flex; gap: 12px; padding: 12px 12px 4px; overflow-x: auto; border-bottom: 1px solid var(--border-subtle); }
-.deylan-composer .attachment { position: relative; flex-shrink: 0; padding: 8px; border-radius: var(--radius-small); background: var(--background-base-lower); }
+.deylan-composer .attachment { position: relative; flex-shrink: 0; padding: 8px; border-radius: var(--radius-small); background: var(--deylan-card-surface); }
 .deylan-composer .attachment img { display: block; width: 120px; height: 90px; object-fit: cover; border-radius: var(--radius-small); }
 .deylan-composer .attachment small { display: block; max-width: 120px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; }
 .deylan-composer .attachment .deylan-icon-button { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: var(--radius-small); background: var(--background-base-low); box-shadow: var(--shadow-floating); color: var(--status-danger); }
@@ -188,7 +205,7 @@
 .drop-overlay { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--brand-experiment) 80%, transparent); color: var(--white-500); font-size: 18px; font-weight: 700; border-radius: var(--radius-medium); pointer-events: none; }
 
 /* Agents and MCP pages */
-.deylan-page { flex: 1; min-height: 0; background: var(--background-base-low); }
+.deylan-page { flex: 1; min-height: 0; background: transparent; }
 .deylan-page .page-inner { max-width: 860px; padding: 24px 24px 48px; }
 .deylan-page h2 { color: var(--text-strong); font-size: 20px; font-weight: 600; margin-bottom: 4px; }
 .page-section { margin-top: 24px; }
@@ -210,7 +227,7 @@
 .deylan-search input::placeholder { color: var(--text-muted); }
 .deylan-search .glass, .deylan-search .clear { position: absolute; right: 5px; color: var(--interactive-normal, var(--text-muted)); }
 .deylan-search .clear { display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
-.deylan-search-results { position: fixed; z-index: 1002; display: flex; flex-direction: column; max-height: min(520px, calc(100vh - 80px)); border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-floating, 0 8px 16px rgba(0,0,0,.24)); overflow: hidden; }
+.deylan-search-results { position: fixed; z-index: 1002; display: flex; flex-direction: column; max-height: min(520px, calc(100vh - 80px)); border-radius: var(--radius-small, 8px); background: var(--deylan-card-surface); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-floating, 0 8px 16px rgba(0,0,0,.24)); overflow: hidden; }
 .deylan-search-results > header { padding: 10px 14px; color: var(--header-secondary); font-size: 12px; font-weight: 600; text-transform: uppercase; border-bottom: 1px solid var(--border-subtle); }
 .deylan-search-results .list { overflow-y: auto; padding: 6px; }
 .deylan-search-results .result { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-small, 4px); background: none; color: var(--text-default); text-align: left; font: inherit; cursor: pointer; }
@@ -242,13 +259,13 @@
 .deylan-tool-result > summary > .undo-button + svg:last-child { margin-left: 4px; }
 .deylan-tool-result.undone { border-left-color: var(--text-muted); opacity: .75; }
 .deylan-tool-result.undone .change code { text-decoration: line-through; }
-.deylan-changes-bar { display: flex; align-items: center; gap: 10px; margin: 4px 48px 6px 72px; max-width: 640px; padding: 8px 10px 8px 12px; border-radius: var(--radius-small); background: var(--background-base-lower); color: var(--text-default); font-size: 14px; }
+.deylan-changes-bar { display: flex; align-items: center; gap: 10px; margin: 4px 48px 6px 72px; max-width: 640px; padding: 8px 10px 8px 12px; border-radius: var(--radius-small); background: var(--deylan-card-surface); color: var(--text-default); font-size: 14px; }
 .deylan-changes-bar > svg { flex: none; color: var(--brand-experiment); }
 .deylan-changes-bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deylan-changes-bar small { margin-left: 6px; color: var(--text-muted); font-size: 12px; }
 
 /* Memory notes in the chat */
-.deylan-memory-note { display: flex; align-items: center; gap: 8px; margin: 2px 48px 2px 72px; max-width: 640px; padding: 6px 8px 6px 10px; border-radius: var(--radius-small); background: var(--background-base-lower); color: var(--text-default); font-size: 13px; }
+.deylan-memory-note { display: flex; align-items: center; gap: 8px; margin: 2px 48px 2px 72px; max-width: 640px; padding: 6px 8px 6px 10px; border-radius: var(--radius-small); background: var(--deylan-card-surface); color: var(--text-default); font-size: 13px; }
 .deylan-memory-note .icon { flex: none; color: var(--brand-experiment); }
 .deylan-memory-note > span:nth-child(2) { flex: 1; min-width: 0; }
 .deylan-memory-note.gone { opacity: .6; }
@@ -269,7 +286,7 @@
 .file-attachments, .message-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .file-attachments { padding: 10px 12px 0; }
 .message-files { margin-top: 6px; }
-.file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 4px 6px 4px 8px; border-radius: var(--radius-small); background: var(--background-base-lower); border: 1px solid var(--border-subtle, transparent); color: var(--text-default); font-size: 13px; }
+.file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 4px 6px 4px 8px; border-radius: var(--radius-small); background: var(--deylan-card-surface); border: 1px solid var(--border-subtle, transparent); color: var(--text-default); font-size: 13px; }
 .file-chip > svg { flex: none; color: var(--brand-experiment); }
 .file-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-chip small { flex: none; color: var(--text-muted); font-size: 11px; }
@@ -279,7 +296,7 @@
 .deylan-drop-overlay > svg { color: var(--brand-experiment); }
 .deylan-drop-overlay span { color: var(--text-muted); font-size: 13px; }
 .deylan-composer { position: relative; }
-.deylan-autocomplete { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; display: flex; flex-direction: column; max-height: 320px; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-floating, 0 8px 16px rgba(0,0,0,.24)); overflow: hidden; }
+.deylan-autocomplete { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; display: flex; flex-direction: column; max-height: 320px; border-radius: var(--radius-small, 8px); background: var(--deylan-card-surface); box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-floating, 0 8px 16px rgba(0,0,0,.24)); overflow: hidden; }
 .deylan-autocomplete > header { padding: 8px 12px; color: var(--header-secondary); font-size: 12px; font-weight: 600; text-transform: uppercase; }
 .deylan-autocomplete .list { overflow-y: auto; padding: 0 6px 6px; }
 .deylan-autocomplete .option { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-small, 4px); background: none; color: var(--text-default); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
@@ -290,7 +307,7 @@
 .deylan-autocomplete .empty { margin: 0; padding: 6px 8px 8px; color: var(--text-muted); font-size: 13px; }
 
 /* Creator Store results */
-.deylan-marketplace { margin: 2px 48px 6px 72px; max-width: 720px; padding: 10px 12px; border-radius: var(--radius-small); background: var(--background-base-lower); }
+.deylan-marketplace { margin: 2px 48px 6px 72px; max-width: 720px; padding: 10px 12px; border-radius: var(--radius-small); background: var(--deylan-card-surface); }
 .deylan-marketplace > header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--text-default); font-size: 14px; }
 .deylan-marketplace > header small { margin-left: auto; color: var(--text-muted); font-size: 12px; }
 .deylan-marketplace .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }

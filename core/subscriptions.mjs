@@ -163,6 +163,7 @@ export class Subscriptions extends EventEmitter {
   }
   async complete(options) { if (!this.accounts[options.provider]?.connected) throw new Error('Sign in to your account in Settings → Accounts.'); return options.provider === 'openai' ? this.codexComplete(options) : options.provider === 'gemini' ? this.geminiComplete(options) : this.claudeComplete(options); }
   async codexComplete(options) {
+    options.onProgress?.('Connecting to ChatGPT');
     const rpc = await this.codexClient(); options.signal?.throwIfAborted(); const { cwd } = await this.environment('openai');
     const d = await rpc.request('thread/start', { model: options.model, cwd, ephemeral: true, environments: [], selectedCapabilityRoots: [], approvalPolicy: 'untrusted', sandbox: 'read-only', config: CODEX_CONFIG, baseInstructions: 'You are Deylan. Respond with the requested JSON. Native tools are disabled; use the structured Deylan action protocol.', serviceName: 'myai_desktop' }); const threadId = d.thread.id;
     const input = [{ type: 'text', text: agentPrompt(options), text_elements: [] }]; for (const m of options.messages) for (const image of m.images || []) input.push({ type: 'image', url: image.url });
@@ -175,6 +176,8 @@ export class Subscriptions extends EventEmitter {
         const stopped = () => finish(new Error('Codex disconnected. Click Check connection in Accounts.'));
         const listen = m => {
           if (m.params?.threadId !== threadId) return;
+          if (m.method === 'item/started' && m.params.item?.type === 'reasoning') options.onProgress?.('Model is reasoning');
+          if (m.method === 'item/started' && m.params.item?.type === 'agentMessage') options.onProgress?.('Model is writing its response');
           if (m.method === 'item/agentMessage/delta') { streamed += m.params.delta || ''; const visible = partialJSONText(streamed); if (visible) options.onText?.(visible); }
           if (m.method === 'thread/tokenUsage/updated') { const u = m.params.tokenUsage?.total || m.params.tokenUsage; if (u) { usage = { input_tokens: u.inputTokens || 0, output_tokens: (u.outputTokens || 0) + (u.reasoningOutputTokens || 0) }; options.onUsage?.(usage); } }
           if (m.method === 'item/completed' && m.params.item?.type === 'agentMessage') text = m.params.item.text || text;
@@ -185,12 +188,13 @@ export class Subscriptions extends EventEmitter {
         };
         const timer = setTimeout(() => { interrupt(); finish(new Error('Codex took too long to reply. Try again.')); }, 300000);
         rpc.on('notification', listen); rpc.on('stopped', stopped); options.signal?.addEventListener('abort', abort, { once: true });
-        rpc.request('turn/start', { threadId, input, outputSchema: ACTION_SCHEMA, ...(options.effort && options.effort !== 'default' ? { effort: options.effort } : {}) }).then(r => { turnId = r.turn.id; if (options.signal?.aborted) interrupt(); }).catch(e => finish(e));
+        rpc.request('turn/start', { threadId, input, outputSchema: ACTION_SCHEMA, ...(options.effort && options.effort !== 'default' ? { effort: options.effort } : {}) }).then(r => { turnId = r.turn.id; options.onProgress?.('ChatGPT accepted the request'); if (options.signal?.aborted) interrupt(); }).catch(e => finish(e));
         if (options.signal?.aborted) abort();
       });
     } finally { if (!rpc.closed) await rpc.request('thread/unsubscribe', { threadId }).catch(() => {}); }
   }
   async claudeComplete(options) {
+    options.onProgress?.('Starting Claude');
     options.signal?.throwIfAborted(); const { cwd, env } = await this.environment('anthropic'); const folder = await fs.mkdtemp(path.join(cwd, 'turn-')); const system = path.join(folder, 'instructions.txt');
     const controller = new AbortController(); this.active.add(controller); const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
     try {
@@ -210,6 +214,8 @@ export class Subscriptions extends EventEmitter {
           let item; try { item = JSON.parse(line); } catch { continue; }
           const event = item.type === 'stream_event' && item.event; if (!event) continue;
           if (event.type === 'message_start') partial = '';
+          if (event.type === 'message_start') options.onProgress?.('Claude accepted the request');
+          if (event.type === 'content_block_start') options.onProgress?.(event.content_block?.type === 'thinking' ? 'Model is reasoning' : 'Model is writing its response');
           if (event.type === 'content_block_delta') {
             if (event.delta?.type === 'input_json_delta') partial += event.delta.partial_json || '';
             else if (event.delta?.type === 'text_delta') partial += event.delta.text || '';

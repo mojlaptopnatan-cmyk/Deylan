@@ -11,6 +11,10 @@
 :root {
   color-scheme: dark;
 
+  /* App-owned cards use the theme’s shading, with Discord defaults as fallback. */
+  --deylan-card-surface: var(--card-shading, var(--secondary1-colour, var(--background-base-lower)));
+  --deylan-input-surface: var(--input-shading, var(--secondary3-colour, var(--background-base-lowest)));
+
   /* Discord palette primitives */
   --white-500: #ffffff;
   --black-500: #000000;
@@ -90,6 +94,7 @@
   --status-idle: var(--yellow-300);
   --status-dnd: var(--red-400);
   --status-offline: #80848e;
+  --button-outline-brand-text: var(--text-normal);
   --button-danger-background: var(--red-400);
   --button-positive-background: var(--green-400);
   --button-secondary-background: #4e5058;

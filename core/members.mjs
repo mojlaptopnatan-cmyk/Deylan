@@ -44,7 +44,7 @@ export function freeName(base, members) {
 
 export function memberFromPreset(presetId, members, skills) {
   const preset = PRESETS.find(p => p.id === presetId); if (!preset) throw new Error('Unknown preset.');
-  return cleanMember({ ...preset, id: undefined, name: freeName(preset.name, members), presetId: preset.id }, { others: members, skills });
+  return cleanMember({ ...preset, skills: preset.skills.filter(id => skills.some(s => s.id === id && !s.locked)), id: undefined, name: freeName(preset.name, members), presetId: preset.id }, { others: members, skills });
 }
 
 /** Built-in skills plus the user's own, each marked locked when the free version cannot use it. */
@@ -134,7 +134,7 @@ export function memberPrompt(member, library) {
 }
 
 /** The short form the Dev Mode lead sees when assigning tasks. */
-export const memberCard = (member, library) => ({ id: member.id, name: member.name, role: member.role, about: member.about.slice(0, 400), skills: member.skills.map(id => library.find(s => s.id === id)?.name).filter(Boolean), permissions: describeAccess(member.access), model: member.model });
+export const memberCard = (member, library) => ({ id: member.id, name: member.name, role: member.role, about: member.about.slice(0, 400), skills: member.skills.map(id => library.find(s => s.id === id && !s.locked)?.name).filter(Boolean), permissions: describeAccess(member.access), model: member.model });
 
 export const publicMember = (member) => ({ ...member });
 

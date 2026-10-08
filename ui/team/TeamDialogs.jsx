@@ -6,6 +6,7 @@ import { Field, NativeSelect, Switch, TextArea, TextInput, Tabs } from '../compo
 import { ModelSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
 import { MemberAvatar } from './MemberAvatar.jsx';
+import { dc } from '../theme/discord.js';
 import { voices } from '../lib/speech.js';
 
 // Member dialogs open from anywhere (member list, profile card, settings,
@@ -57,10 +58,10 @@ export function MemberEditor({ member, close }) {
     <Field label="Model" description="Auto picks the best connected model for each message.">{() => <ModelSelect state={state} ariaLabel="Member model" value={form.model || 'AUTO'} onChange={model => set({ model })}/>}</Field>
     <div className="settings-section-title">Skills</div>
     <div className="member-skills">{groups.map(group => <fieldset key={group}><legend>{group}</legend>{state.skillLibrary.filter(s => s.group === group).map(skill => {
-      const on = form.skills.includes(skill.id);
+      const saved = form.skills.includes(skill.id); const on = saved && !skill.locked;
       return <label key={skill.id} className={'skill-option' + (skill.locked ? ' locked' : '')} title={skill.description}>
-        <input type="checkbox" checked={on} disabled={skill.locked && !on} onChange={() => set({ skills: on ? form.skills.filter(id => id !== skill.id) : [...form.skills, skill.id] })}/>
-        <span>{skill.name}</span>{skill.locked && <Badge tone="accent">Pro</Badge>}
+        <input type="checkbox" checked={on} disabled={skill.locked} onChange={() => set({ skills: on ? form.skills.filter(id => id !== skill.id) : [...form.skills, skill.id] })}/>
+        <span>{skill.name}</span>{skill.locked && <Badge tone="accent">{saved ? 'Pro · inactive' : 'Pro'}</Badge>}
       </label>;
     })}</fieldset>)}</div>
     <div className="settings-section-title">Permissions</div>
@@ -83,20 +84,20 @@ function AddMembers({ close, edit }) {
   return <Modal title={`Add members to ${project?.name}`} size="lg" onClose={close} className="deylan-add-members">
     <Tabs value={tab} onChange={setTab} label="Add members" items={[{ value: 'presets', label: 'Presets' }, { value: 'teams', label: 'Team templates' }]}/>
     {tab === 'presets' ? <div className="preset-grid">
-      {state.presets.map(p => <article key={p.id} className="preset-card" style={{ '--banner': p.color }}>
+      {state.presets.map(p => <article key={p.id} className={dc('settingsCard') + ' preset-card'} style={{ '--banner': p.color }}>
         <div className="banner"/><MemberAvatar member={p} size={48}/>
         <h3>{p.role}{p.locked && <Badge tone="accent">Pro</Badge>}</h3>
         <p>{p.about.split('\n')[0]}</p>
         <div className="chips">{p.skills.map(id => <span key={id}>{skillName(id)}</span>)}</div>
         <Button size="sm" variant={have.has(p.id) ? 'secondary' : 'primary'} onClick={() => safely(action('addMember', { projectId: project.id, presetId: p.id }, `${p.role} joined the team`))}>{have.has(p.id) ? 'Add another' : 'Add'}</Button>
       </article>)}
-      <article className="preset-card custom">
+      <article className={dc('settingsCard') + ' preset-card custom'}>
         <div className="banner"/><MemberAvatar member={{ icon: '✨', color: '#747f8d' }} size={48}/>
         <h3>Custom member</h3><p>Write who they are from scratch: name, personality, skills and permissions.</p>
         <Button size="sm" variant="secondary" onClick={() => edit(null)}>Create</Button>
       </article>
     </div> : <div className="team-templates">
-      {state.teamTemplates.map(t => <article key={t.id} className="team-template">
+      {state.teamTemplates.map(t => <article key={t.id} className={dc('settingsCard') + ' team-template'}>
         <div className="avatars">{t.presets.map(id => state.presets.find(p => p.id === id)).filter(Boolean).map(p => <MemberAvatar key={p.id} member={p} size={32}/>)}</div>
         <div className="text"><h3>{t.name}{t.locked && <Badge tone="accent">Pro</Badge>}</h3><p>{t.description}</p></div>
         <Button size="sm" onClick={() => safely(action('addTeam', { projectId: project.id, templateId: t.id }).then(({ added }) => { if (added.length) close(); }))}>Add team</Button>

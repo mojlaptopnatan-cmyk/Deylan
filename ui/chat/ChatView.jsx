@@ -28,9 +28,9 @@ function Welcome() {
     <h1>What are we working on?</h1>
     <p>{project ? `This is the start of a new chat in ${project.name}. Deylan can read and change files in its folder with your permission.` : 'Pick up a project or start a conversation. Deylan can plan, code, and work in Roblox Studio and Blender.'}</p>
     <div className="welcome-actions">
-      {SUGGESTIONS.map(([icon, title, detail, prompt]) => <button key={title} type="button" className="welcome-action" onClick={() => { setDraft(prompt); composer.current?.focus(); }}><Icon name={icon} size={20}/><span><strong>{title}</strong><small>{detail}</small></span><Icon name="chevronRight" size={16}/></button>)}
-      {project && <button type="button" className="welcome-action" onClick={openKits}><Icon name="cube" size={20}/><span><strong>Start from a starter kit</strong><small>Obby, tycoon, simulator, PvP or tower defense</small></span><Icon name="chevronRight" size={16}/></button>}
-      {!signedIn && <button type="button" className="welcome-action" onClick={() => openSettings('Accounts')}><Icon name="key" size={20}/><span><strong>Sign in to your account</strong><small>ChatGPT or Claude</small></span><Icon name="chevronRight" size={16}/></button>}
+      {SUGGESTIONS.map(([icon, title, detail, prompt]) => <button key={title} type="button" className={dc('settingsCard') + ' welcome-action'} onClick={() => { setDraft(prompt); composer.current?.focus(); }}><Icon name={icon} size={20}/><span><strong>{title}</strong><small>{detail}</small></span><Icon name="chevronRight" size={16}/></button>)}
+      {project && <button type="button" className={dc('settingsCard') + ' welcome-action'} onClick={openKits}><Icon name="cube" size={20}/><span><strong>Start from a starter kit</strong><small>Obby, tycoon, simulator, PvP or tower defense</small></span><Icon name="chevronRight" size={16}/></button>}
+      {!signedIn && <button type="button" className={dc('settingsCard') + ' welcome-action'} onClick={() => openSettings('Accounts')}><Icon name="key" size={20}/><span><strong>Sign in to your account</strong><small>ChatGPT or Claude</small></span><Icon name="chevronRight" size={16}/></button>}
     </div>
   </div>;
 }

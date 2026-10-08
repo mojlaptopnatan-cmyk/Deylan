@@ -218,10 +218,12 @@ export class Agent {
   async execute(chat, project, chosen, context, signal, options = {}) {
     const settings = this.store.data.settings, { system, available } = context;
     const changed = options.changed || (() => this.changed(chat));
+    const activity = (text, kind = 'stage') => { if (options.onActivity) options.onActivity(text, kind); else this.emit({ type: 'activity', chatId: chat.id, text }); };
     const compatible = m => { const copy = { ...m }; if (m.provider !== chosen.provider || m.model !== chosen.model) { delete copy.openaiOutput; delete copy.anthropicContent; delete copy.geminiContent; } return copy; };
     let messages = [...context.messages, ...(options.budget ? compactConversation(chat, settings.contextChars) : [])].map(compatible);
     for (let step = 0; step < settings.maxSteps; step++) {
-      signal.throwIfAborted(); this.emit({ type: 'activity', chatId: chat.id, text: `Thinking · ${chosen.model} · step ${step + 1}` });
+      signal.throwIfAborted(); activity(`Waiting for ${chosen.model} · step ${step + 1}`);
+      options.onResponse?.onStart?.();
       this.checkLimits(project, options.member || (options.memberId && project?.members?.find(m => m.id === options.memberId)) || null);
       options.budget?.take();
       // Live reply text and token counts, throttled so long replies stay cheap to show.
@@ -233,7 +235,7 @@ export class Agent {
       let output;
       try {
         output = await this.providers.complete({ ...chosen, system, messages, tools: available, maxTokens: settings.maxOutputTokens, signal,
-          onText: value => { text = this.vault.redact(value); schedule(); }, onUsage: usage => { stepUsage = usageTokens(usage) || stepUsage; schedule(); } });
+          onText: value => { text = this.vault.redact(value); options.onResponse?.onText?.(text); schedule(); }, onUsage: usage => { stepUsage = usageTokens(usage) || stepUsage; options.onResponse?.onUsage?.(usage); schedule(); }, onProgress: options.onResponse?.onProgress });
       } finally { clearTimeout(timer); }
       const used = usageTokens(output.usage) || stepUsage || { input: 0, output: estimateTokens(output.text) };
       totals.input += used.input; totals.output += used.output;
@@ -247,12 +249,17 @@ export class Agent {
       if (output.calls.length > 8) throw new Error('The provider requested too many actions at once. No action in this batch was executed.');
       for (const call of output.calls) {
         signal.throwIfAborted(); let result;
-        this.emit({ type: 'activity', chatId: chat.id, text: `Preparing ${call.name}` });
+        activity(`Queued ${call.name}`, 'tool');
         try {
           if (!available.some(t => t.name === call.name)) throw new Error('The tool is not available in this run.');
-          const operation = () => this.tools.run(call.name, call.args, { project, signal, actor: options.actor, memberId: options.member?.id || options.memberId || null, chatId: options.reviewChatId || chat.id });
+          const operation = () => {
+            activity(`Running ${call.name}${typeof call.args?.path === 'string' ? ` · ${this.vault.redact(call.args.path).slice(0, 160)}` : ''}`, 'tool');
+            const run = () => this.tools.run(call.name, call.args, { project, signal, actor: options.actor, memberId: options.member?.id || options.memberId || null, chatId: options.reviewChatId || chat.id });
+            return this.tools.permissions?.withActivity ? this.tools.permissions.withActivity(activity, run) : run();
+          };
           result = options.queue ? await options.queue.run(operation, signal) : await operation();
         } catch (e) { if (signal.aborted) throw e; result = { error: this.vault.redact(e.message) }; }
+        activity(result?.error || result?.isError ? `${call.name} failed · ${result.error || 'Tool reported an error'}` : `${call.name} finished`, result?.error || result?.isError ? 'error' : 'complete');
         // How to undo a file change stays with the chat, not in what the model sees.
         let undo = null; if (result?.__undo) { ({ __undo: undo, ...result } = result); undo = { ...undo, projectId: project?.id || null, memberId: options.member?.id || options.memberId || null, actor: options.member?.name || options.actor || null, at: Date.now() }; }
         // Extra display data (like thumbnails) is for the chat only.
