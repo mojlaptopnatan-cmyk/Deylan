@@ -31,7 +31,7 @@ export function MemorySection() {
       : <ul className="deylan-memory-list" aria-label="Memories">{shown.map(m => <li key={m.id} className={m.pinned ? 'pinned' : ''}>
         {editing?.id === m.id
           ? <form className="input-row" onSubmit={e => { e.preventDefault(); safely(action('updateMemory', { projectId, id: m.id, text: editing.text }).then(() => setEditing(null))); }}>
-              <TextInput aria-label="Edit memory" autoFocus value={editing.text} onChange={e => setEditing({ ...editing, text: e.target.value })} onKeyDown={e => e.key === 'Escape' && setEditing(null)}/>
+              <TextInput aria-label="Memory text" autoFocus value={editing.text} onChange={e => setEditing({ ...editing, text: e.target.value })} onKeyDown={e => e.key === 'Escape' && setEditing(null)}/>
               <Button type="submit" size="sm">Save</Button><Button variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</Button>
             </form>
           : <><div className="memory-text"><span>{m.text}</span><small>{m.source === 'deylan' ? 'Saved by Deylan' : 'Added by you'} · {timestamp(m.at)}</small></div>

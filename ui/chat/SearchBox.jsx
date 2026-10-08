@@ -29,6 +29,8 @@ export const SearchBox = forwardRef(function SearchBox(_, inputRef) {
     document.addEventListener('pointerdown', outside, true); return () => document.removeEventListener('pointerdown', outside, true);
   }, [open]);
   useEffect(() => { popout.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  // /search from the composer.
+  useEffect(() => { const listener = e => { setQuery(e.detail || ''); setOpen(true); inputRef?.current?.focus(); }; window.addEventListener('deylan-search', listener); return () => window.removeEventListener('deylan-search', listener); }, []);
   function choose(result) {
     if (!result) return;
     setOpen(false);

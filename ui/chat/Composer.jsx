@@ -12,6 +12,9 @@ import { api, cleanError, anySignedIn } from '../lib/api.js';
 import { dc } from '../theme/discord.js';
 import { useLive, formatTokens } from '../lib/live.js';
 import { VoiceButton } from './VoiceButton.jsx';
+import { CommandsPanel } from './CommandsPanel.jsx';
+import { useUndo } from './Messages.jsx';
+import { allCommands, parseCommand, expandCommand } from '../../core/commands.mjs';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 // Text and code files Deylan can read when attached.
@@ -25,7 +28,9 @@ const fileSize = n => n >= 1000 ? `${Math.round(n / 1000)} KB` : `${n} B`;
  */
 export function Composer() {
   const app = useApp(); const menu = useMenu();
-  const { state, chat, project, running, activity, draft, setDraft, images, setImages, composer, action, safely, configureChat, navigate, toast, openSettings, nav } = app;
+  const { state, chat, project, running, activity, draft, setDraft, images, setImages, composer, action, safely, configureChat, navigate, toast, openSettings, nav, createChat } = app;
+  const [showCommands, setShowCommands] = useState(false); const undo = useUndo(chat?.id);
+  const commands = useMemo(() => allCommands(state.settings.commands), [state.settings.commands]);
   const [busy, setBusy] = useState(false); const [dragging, setDragging] = useState(false); const [files, setFiles] = useState([]);
   const [caret, setCaret] = useState(0); const [pick, setPick] = useState(0); const [closedAt, setClosedAt] = useState(null); const [projectFileList, setProjectFileList] = useState(null);
   const fileInput = useRef(); const attachButton = useRef();
@@ -39,12 +44,43 @@ export function Composer() {
     el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
   }, [draft]);
 
+  /** Action commands run here, without the model. Returns true when handled. */
+  async function runAction(name, input) {
+    const fail = text => { toast(text, { tone: 'warning' }); return true; };
+    if (name === 'help') { setShowCommands(true); return true; }
+    if (name === 'new') { await createChat(); return true; }
+    if (name === 'dev') { await configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }); toast(chat?.team ? 'Dev Mode is off.' : 'Dev Mode is on.', { tone: 'success' }); return true; }
+    if (name === 'model') {
+      if (!input) return fail('Say which model, like /model auto or /model flash.');
+      if (/^auto$/i.test(input)) { setModel('AUTO'); return true; }
+      const q = input.toLowerCase(); const models = Object.entries(state.settings.modelCatalog).flatMap(([provider, list]) => state.accounts[provider] ? list.map(m => ({ selection: `${provider}:${m.id}`, label: m.label, id: m.id })) : []);
+      const found = models.find(m => m.id.toLowerCase() === q || m.label.toLowerCase() === q) || models.find(m => m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q));
+      if (!found) return fail(`No connected model matches “${input}”.`);
+      setModel(found.selection); toast(`Model: ${found.label}`, { tone: 'success' }); return true;
+    }
+    if (name === 'remember') { if (!input) return fail('Write the fact after /remember.'); await action('addMemory', { projectId: chat ? chat.projectId || null : project?.id || null, text: input }, 'Remembered'); return true; }
+    if (name === 'undo') {
+      if (!chat) return fail('Nothing to undo here.');
+      const lastPrompt = chat.messages.findLastIndex(m => m.role === 'user' && !m.toolCapture);
+      const ids = chat.messages.slice(lastPrompt + 1).filter(m => m.undo && !m.undo.undoneAt).map(m => m.id);
+      if (!ids.length) return fail('The last reply did not change any files.');
+      await undo(ids); return true;
+    }
+    if (name === 'export') { if (!chat) return fail('Open a chat to export it.'); await action('exportChats', { ids: [chat.id] }); return true; }
+    if (name === 'search') { window.dispatchEvent(new CustomEvent('deylan-search', { detail: input })); return true; }
+    return false;
+  }
   async function send() {
-    if (!draft.trim() || busy || running) return; setBusy(true);
+    if (!draft.trim() || busy || running) return;
+    const parsed = parseCommand(draft, commands);
+    if (!parsed && /^\/[a-z][\w-]*$/i.test(draft.trim())) { toast(`There is no ${draft.trim()} command. Open Commands to see them all.`, { tone: 'warning', action: { label: 'Commands', run: () => setShowCommands(true) } }); return; }
+    if (parsed?.command.kind === 'action') { setBusy(true); try { if (await runAction(parsed.command.name, parsed.input)) setDraft(''); } catch {} finally { setBusy(false); } return; }
+    const text = parsed ? expandCommand(parsed.command, parsed.input) : draft;
+    setBusy(true);
     try {
       let current = chat;
       if (!current) { current = await action('createChat', { projectId: project?.id || null }); navigate({ chatId: current.id }); }
-      await api.call('send', { chatId: current.id, text: draft, images, files: files.map(({ name, text }) => ({ name, text })) }); setDraft(''); setImages([]); setFiles([]);
+      await api.call('send', { chatId: current.id, text, images, files: files.map(({ name, text }) => ({ name, text })) }); setDraft(''); setImages([]); setFiles([]);
     } catch (error) { toast(cleanError(error), { tone: 'danger' }); } finally { setBusy(false); }
   }
   async function attach(list) {
@@ -66,18 +102,28 @@ export function Composer() {
   // Autocomplete: @ for project files, / for commands.
   const before = draft.slice(0, caret);
   const mention = project ? /(?:^|\s)@([^\s@]*)$/.exec(before) : null;
-  const trigger = closedAt === caret ? null : mention ? { kind: 'file', query: mention[1], start: caret - mention[1].length - 1 } : null;
+  const slash = /^\/([a-z0-9-]*)$/i.exec(before);
+  const trigger = closedAt === caret ? null : slash ? { kind: 'command', query: slash[1], start: 0 } : mention ? { kind: 'file', query: mention[1], start: caret - mention[1].length - 1 } : null;
   useEffect(() => { if (trigger?.kind === 'file' && project && !projectFileList) api.call('projectFiles', { id: project.id }).then(setProjectFileList, () => setProjectFileList([])); }, [trigger?.kind, project?.id]);
   useEffect(() => setProjectFileList(null), [project?.id]);
-  const suggestions = useMemo(() => !trigger ? [] : rank(projectFileList || [], trigger.query).slice(0, 30).map(f => ({ id: f, label: f.split('/').pop(), detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '', icon: 'files', value: f })), [trigger?.kind, trigger?.query, projectFileList]);
+  const suggestions = useMemo(() => !trigger ? [] : trigger.kind === 'command'
+    ? rank(commands, trigger.query, c => c.name).map(c => ({ id: c.name, label: `/${c.name}`, detail: c.description, icon: c.kind === 'action' ? 'bolt' : c.custom ? 'edit' : 'terminal', command: c }))
+    : rank(projectFileList || [], trigger.query).slice(0, 30).map(f => ({ id: f, label: f.split('/').pop(), detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '', icon: 'files', value: f })), [trigger?.kind, trigger?.query, projectFileList, commands]);
   useEffect(() => setPick(0), [trigger?.kind, trigger?.query]);
+  function useCommand(command) {
+    // Commands that need no input run (or send) straight away; others wait for the input.
+    if (command.kind === 'action' && !command.input) { setDraft(''); setCaret(0); safely(runAction(command.name, '')); return; }
+    const value = `/${command.name} `; setDraft(value); setCaret(value.length); setClosedAt(value.length);
+    requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(value.length, value.length); });
+  }
   function choose(item) {
+    if (item.command) { useCommand(item.command); return; }
     const insert = `@${item.value} `;
     const next = draft.slice(0, trigger.start) + insert + draft.slice(caret);
     setDraft(next); const position = trigger.start + insert.length; setCaret(position);
     requestAnimationFrame(() => { composer.current?.focus(); composer.current?.setSelectionRange(position, position); });
   }
-  const popupOpen = Boolean(trigger) && (suggestions.length > 0 || projectFileList !== null);
+  const popupOpen = Boolean(trigger) && (trigger.kind === 'command' || suggestions.length > 0 || projectFileList !== null);
   function setModel(value) {
     if (chat) safely(action('updateChat', { id: chat.id, model: value }));
     else if (project) safely(action('updateProject', { id: project.id, defaultModel: value }));
@@ -106,7 +152,8 @@ export function Composer() {
     onDrop={e => { e.preventDefault(); e.stopPropagation(); setDragging(false); attach([...e.dataTransfer.files]).catch(err => toast(err.message, { tone: 'danger' })); }}>
     <div className={dc('channelTextArea') + ' deylan-composer'} data-deylan-region="composer">
       {dragging && <div className="drop-overlay">Drop images or text files to attach</div>}
-      {popupOpen && <Autocomplete title={`Project files matching “${trigger.query}”`} items={suggestions} active={pick} onPick={choose} onHover={setPick} empty="No matching files in this project."/>}
+      {popupOpen && <Autocomplete title={trigger.kind === 'command' ? 'Commands' : `Project files matching “${trigger.query}”`} items={suggestions} active={pick} onPick={choose} onHover={setPick} empty={trigger.kind === 'command' ? 'No command matches. Open Commands to see them all.' : 'No matching files in this project.'}/>}
+      {showCommands && <CommandsPanel close={() => setShowCommands(false)} onUse={useCommand}/>}
       {files.length > 0 && <div className="file-attachments" aria-label="Attached files">{files.map((f, i) => <span className="file-chip" key={i}><Icon name="files" size={14}/><span>{f.name}</span><small>{fileSize(f.size)}</small><IconButton icon="close" size="sm" iconSize={12} label={`Remove ${f.name}`} onClick={() => setFiles(current => current.filter((_, n) => n !== i))}/></span>)}</div>}
       {images.length > 0 && <div className="attachments">{images.map((image, i) => <div className="attachment" key={i}><img src={image.url} alt={image.name}/><small>{image.name}</small><IconButton icon="trash" size="sm" label="Remove image" onClick={() => setImages(current => current.filter((_, n) => n !== i))}/></div>)}</div>}
       <div className={dc('scrollableContainer') + ' composer-scrollable'}>
@@ -137,6 +184,7 @@ export function Composer() {
         <span className="control-divider" aria-hidden="true"/>
         <Tooltip text="Dev Mode" detail="Director plans the work and assigns specialist agents"><ComposerControl icon="spark" pressed={Boolean(chat?.team)} disabled={locked} onClick={() => safely(configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }))}>Dev Mode</ComposerControl></Tooltip>
         <Tooltip text="Automatically approve every Deylan action" detail="This session only. Off when Deylan restarts."><ComposerControl icon={state.autoApprove ? 'shieldCheck' : 'shield'} tone="warning" pressed={Boolean(state.autoApprove)} onClick={() => safely(action('setAutoApprove', { enabled: !state.autoApprove }))}>Auto Approve</ComposerControl></Tooltip>
+        <Tooltip text="Commands" detail="See every / command and what it does"><ComposerControl icon="terminal" aria-haspopup="dialog" onClick={() => setShowCommands(true)}>Commands</ComposerControl></Tooltip>
         <span className="spacer"/>
         {project && <Tooltip text={project.folder}><span className="context-chip"><Icon name="folder" size={13}/><span>{project.name}</span></span></Tooltip>}
         <Tooltip text={`${connected} connected tool source${connected === 1 ? '' : 's'}`} detail="Open MCP & integrations"><button type="button" className="context-chip" onClick={() => navigate({ area: 'connections' })}><Presence status={connected ? 'online' : 'offline'}/><span>{connected} tools</span></button></Tooltip>

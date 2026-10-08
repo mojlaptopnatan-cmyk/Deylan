@@ -239,3 +239,23 @@ pre.deylan-pre { margin: 0; padding: 10px; max-height: 260px; overflow: auto; bo
 .deylan-usage-budget { display: flex; gap: 8px; align-items: center; }
 .deylan-usage-budget input { width: 140px; }
 .usage-heading > :last-child { flex: none; width: 140px; }
+
+/* Commands panel and settings */
+.deylan-commands-modal .commands-group { margin-top: 16px; }
+.deylan-commands-modal .commands-group h3 { margin: 0 0 6px; color: var(--header-secondary); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+.deylan-commands-modal .command-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-subtle, var(--background-modifier-accent)); }
+.deylan-commands-modal .command-text { flex: 1; min-width: 0; }
+.deylan-commands-modal .command-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.deylan-commands-modal .command-title code { color: var(--header-primary); font-size: 14px; font-weight: 600; }
+.deylan-commands-modal .command-input { color: var(--text-muted); font-size: 12px; font-style: italic; }
+.deylan-commands-modal .command-kind { padding: 1px 6px; border-radius: 8px; background: var(--background-modifier-accent, rgba(255,255,255,.08)); color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.deylan-commands-modal .command-kind.action { color: var(--status-warning, #f0b232); }
+.deylan-commands-modal .command-text p { margin: 2px 0; color: var(--text-default); font-size: 14px; }
+.deylan-commands-modal .command-text small { color: var(--text-muted); font-size: 12px; }
+.deylan-commands-modal kbd { padding: 0 4px; border-radius: 3px; background: var(--background-base-lowest, rgba(0,0,0,.2)); font-family: var(--font-code, monospace); }
+.deylan-command-form { display: grid; gap: 12px; margin: 12px 0; padding: 14px; border-radius: var(--radius-small, 8px); background: var(--background-base-lower, var(--background-secondary)); }
+.deylan-command-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.deylan-command-list li { display: flex; align-items: center; gap: 6px; padding: 10px 4px; border-bottom: 1px solid var(--border-subtle, var(--background-modifier-accent)); }
+.deylan-command-list li > div { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.deylan-command-list code { color: var(--header-primary); font-weight: 600; }
+.deylan-command-list span { color: var(--text-muted); font-size: 13px; }

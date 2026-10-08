@@ -205,6 +205,22 @@ try {
   await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.getByRole('button', { name: 'Send message', exact: true }).waitFor();
   const sentMessage = page.locator('.deylan-message.user').last();
   await sentMessage.locator('.message-files').getByText('error-log.txt').waitFor(); await sentMessage.locator('.message-files').getByText('Shop.lua').waitFor();
+  // Commands: the Commands button explains them; / autocompletes; prompt and action commands work.
+  await page.getByRole('button', { name: 'Commands', exact: true }).click();
+  const commandsDialog = page.getByRole('dialog', { name: 'Commands' }); await commandsDialog.getByText('Find the cause of an error and fix it.').waitFor();
+  await commandsDialog.locator('.command-row').filter({ hasText: '/fix' }).getByRole('button', { name: 'Use' }).click();
+  assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), '/fix ');
+  await page.getByLabel('Message', { exact: true }).pressSequentially('price is nil'); await page.getByRole('button', { name: 'Send message', exact: true }).click(); await page.getByRole('button', { name: 'Send message', exact: true }).waitFor();
+  for (let i = 0; i < 100 && !service.store.data.chats.some(c => c.messages.some(m => m.role === 'user' && /root cause[\s\S]*price is nil$/.test(m.text || ''))); i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(service.store.data.chats.some(c => c.messages.some(m => m.role === 'user' && /root cause[\s\S]*price is nil$/.test(m.text || ''))), 'the /fix prompt was expanded and sent');
+  await page.getByLabel('Message', { exact: true }).fill('/rem'); await page.getByLabel('Message', { exact: true }).press('End');
+  await page.getByRole('listbox', { name: 'Commands' }).getByRole('option', { name: /\/remember/ }).waitFor(); await page.getByLabel('Message', { exact: true }).press('Enter');
+  await page.getByLabel('Message', { exact: true }).pressSequentially('Shops close at night'); await page.getByLabel('Message', { exact: true }).press('Enter');
+  await page.getByRole('status').filter({ hasText: 'Remembered' }).getByLabel('Dismiss notification').click();
+  assert.ok((await service.rpc('state')).projects[0].memories.some(m => m.text === 'Shops close at night')); assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), '');
+  await service.rpc('saveCommand', { command: { name: 'balance', description: 'Check the economy', prompt: 'Check the economy of {input}' } }); await page.evaluate(() => window.testMyAIEvent({ type: 'settings-updated' }));
+  await page.getByLabel('Message', { exact: true }).fill('/bal'); await page.getByLabel('Message', { exact: true }).press('End');
+  await page.getByRole('listbox', { name: 'Commands' }).getByRole('option', { name: /\/balance/ }).waitFor(); await page.getByLabel('Message', { exact: true }).fill('');
   // The mic lines up with the send button, idle and recording.
   const centre = async name => { const box = await page.getByRole('button', { name, exact: true }).boundingBox(); return box.y + box.height / 2; };
   assert.ok(Math.abs(await centre('Voice input') - await centre('Send message')) < 1, 'mic and send button share a centre line');
@@ -240,10 +256,10 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Memory', exact: true }).click();
   await page.getByLabel('New memory').fill('Currency is called Gems'); await page.getByRole('button', { name: 'Remember', exact: true }).click();
   const memories = page.getByRole('list', { name: 'Memories' }); await memories.getByText('Currency is called Gems', { exact: true }).waitFor();
-  await memories.getByRole('button', { name: 'Edit memory' }).click(); await page.getByLabel('Edit memory').fill('Currency is called Gems, never Coins'); await page.getByLabel('Edit memory').press('Enter');
+  await memories.getByRole('listitem').filter({ hasText: 'Currency is called Gems' }).getByRole('button', { name: 'Edit memory' }).click(); await page.getByLabel('Memory text').fill('Currency is called Gems, never Coins'); await page.getByLabel('Memory text').press('Enter');
   await memories.getByText('Currency is called Gems, never Coins', { exact: true }).waitFor();
   assert.equal((await service.rpc('state')).projects[0].memories[0].text, 'Currency is called Gems, never Coins');
-  await memories.getByRole('button', { name: 'Forget' }).click(); await page.getByText('Nothing remembered yet').waitFor();
+  await memories.getByRole('listitem').filter({ hasText: 'Currency is called Gems' }).getByRole('button', { name: 'Forget' }).click(); await memories.getByText('Currency is called Gems', { exact: false }).waitFor({ state: 'detached' });
   for (const text of ['Remembered', 'Forgotten']) await page.getByRole('status').filter({ hasText: text }).getByLabel('Dismiss notification').click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
@@ -331,5 +347,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

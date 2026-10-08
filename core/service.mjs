@@ -16,6 +16,7 @@ import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
 import { undoChange } from './undo.mjs';
+import { cleanCommand } from './commands.mjs';
 import { projectFiles, cleanFiles } from './attachments.mjs';
 import { enumerate } from './context.mjs';
 import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
@@ -232,6 +233,14 @@ export class AppService extends EventEmitter {
         chat.updatedAt = Date.now(); this.store.save(); this.agent.changed(chat);
         this.agent.send(p.chatId, null, [], { resume: true, model: p.model || null }).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
       }
+      case 'saveCommand': {
+        const command = cleanCommand(p.command); const list = this.store.data.settings.commands ||= [];
+        const index = p.previousName ? list.findIndex(c => c.name === p.previousName) : -1;
+        if (list.some((c, i) => c.name === command.name && i !== index)) throw new Error(`/${command.name} already exists.`);
+        if (index >= 0) list[index] = command; else { if (list.length >= 100) throw new Error('You can save up to 100 commands.'); list.push(command); }
+        this.store.save(); return command;
+      }
+      case 'removeCommand': { const list = this.store.data.settings.commands || []; const index = list.findIndex(c => c.name === p.name); if (index < 0) throw new Error('That command no longer exists.'); list.splice(index, 1); this.store.save(); return { removed: true }; }
       case 'addMemory': { const entry = addMemory(memoryList(this.store.data, p.projectId || null), p.text, { source: 'user' }); this.store.save(); return entry; }
       case 'updateMemory': { const entry = updateMemory(memoryList(this.store.data, p.projectId || null), p.id, { text: p.text, pinned: p.pinned }); this.store.save(); return entry; }
       case 'removeMemory': { removeMemory(memoryList(this.store.data, p.projectId || null), p.id); this.store.save(); return { removed: true }; }

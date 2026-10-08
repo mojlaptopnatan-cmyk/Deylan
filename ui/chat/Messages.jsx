@@ -26,7 +26,7 @@ export const Markup = memo(function Markup({ text, copy }) {
 const CHANGE = { created: 'Created', edited: 'Edited', deleted: 'Deleted', move: 'Moved' };
 
 /** Undoes Deylan's file changes, asking first when a file was edited again since. */
-export function useUndo(chatId) {
+export function useUndo(chatId) { // also used by /undo
   const { action, toast } = useApp(); const confirm = useConfirm();
   return async ids => {
     try {
