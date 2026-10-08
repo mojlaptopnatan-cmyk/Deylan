@@ -25,6 +25,7 @@ export async function* readSSE(response, signal) {
 /** Newline-delimited JSON from a fetch Response (Ollama). */
 export async function* readNDJSON(response, signal) {
   const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = '';
+  try {
   for (;;) {
     signal?.throwIfAborted();
     const { done, value } = await reader.read();
@@ -37,6 +38,7 @@ export async function* readNDJSON(response, signal) {
     }
   }
   if (buffer.trim()) { try { yield JSON.parse(buffer); } catch { /* Ignore. */ } }
+  } finally { reader.releaseLock?.(); }
 }
 
 /**

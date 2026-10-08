@@ -1,0 +1,1127 @@
+{
+  "reference": "11a9ff1fcf5996990378ae87343b4668af6da350",
+  "date": "2026-10-08",
+  "method": "Three sequential trials per size. Baseline source used shared updated dependencies. Headless Edge renderer fixtures; Windows Electron empty-profile desktop samples. No live inference.",
+  "samples": {
+    "baseline-benchmark": {
+      "platform": "win32",
+      "node": "v24.19.0",
+      "results": [
+        {
+          "count": 100,
+          "stateMs": [
+            1.8359000000000378,
+            0.6549999999999727,
+            0.5749000000000706,
+            0.5859000000000378,
+            0.47129999999992833
+          ],
+          "serializeMs": [
+            0.13869999999997162,
+            0.10999999999989996,
+            0.10989999999992506,
+            0.1010999999998603,
+            0.1230000000000473
+          ],
+          "payloadBytes": 57091,
+          "trials": [
+            {
+              "readyMs": 228.6690000000001,
+              "settingsMs": 130.02089999999998,
+              "rendered": 100,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                52,
+                58
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 180.57240000000002,
+              "settingsMs": 129.66919999999982,
+              "rendered": 100,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                60
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 198.13839999999982,
+              "settingsMs": 118.58659999999963,
+              "rendered": 100,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                61
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 1000,
+          "stateMs": [
+            1.777299999999741,
+            1.42870000000039,
+            1.413699999999153,
+            1.3761999999996988,
+            1.4184999999997672
+          ],
+          "serializeMs": [
+            0.9403999999994994,
+            0.5037000000002081,
+            0.6163000000005923,
+            0.5360000000000582,
+            0.7134999999998399
+          ],
+          "payloadBytes": 415741,
+          "trials": [
+            {
+              "readyMs": 400.3910999999998,
+              "settingsMs": 462.71320000000014,
+              "rendered": 1000,
+              "scrollFrameP95": 5.400000095367432,
+              "longTasks": [
+                175,
+                141,
+                120
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 368.6382000000003,
+              "settingsMs": 417.4385000000002,
+              "rendered": 1000,
+              "scrollFrameP95": 5.200000047683716,
+              "longTasks": [
+                165,
+                129,
+                88
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 369.72999999999956,
+              "settingsMs": 440.2453999999998,
+              "rendered": 1000,
+              "scrollFrameP95": 4.700000047683716,
+              "longTasks": [
+                162,
+                129,
+                82
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 10000,
+          "stateMs": [
+            11.222700000000259,
+            12.714300000001458,
+            12.453599999998914,
+            9.864199999999983,
+            12.409700000000157
+          ],
+          "serializeMs": [
+            7.518099999999322,
+            6.592399999999543,
+            6.2696000000014465,
+            6.142799999999625,
+            6.714500000000044
+          ],
+          "payloadBytes": 4020241,
+          "trials": [
+            {
+              "readyMs": 2452.7934999999998,
+              "settingsMs": 9805.399199999998,
+              "rendered": 10000,
+              "scrollFrameP95": 52.39999985694885,
+              "longTasks": [
+                129,
+                1536,
+                1050,
+                946,
+                55,
+                52,
+                50,
+                52,
+                63
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 2482.007999999998,
+              "settingsMs": 8849.709400000003,
+              "rendered": 10000,
+              "scrollFrameP95": 44.40000009536743,
+              "longTasks": [
+                144,
+                1499,
+                916,
+                915,
+                68
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 2464.099399999999,
+              "settingsMs": 8748.8191,
+              "rendered": 10000,
+              "scrollFrameP95": 50.90000009536743,
+              "longTasks": [
+                145,
+                1525,
+                1038,
+                914,
+                54,
+                50,
+                53,
+                57
+              ],
+              "errors": []
+            }
+          ]
+        }
+      ]
+    },
+    "candidate-benchmark": {
+      "platform": "win32",
+      "node": "v24.19.0",
+      "results": [
+        {
+          "count": 100,
+          "stateMs": [
+            1.6023000000000138,
+            0.6896000000000413,
+            0.9968000000000075,
+            0.5389000000000124,
+            0.7624999999999318
+          ],
+          "serializeMs": [
+            0.12779999999997926,
+            0.10250000000007731,
+            0.10050000000001091,
+            0.10659999999995762,
+            0.12360000000001037
+          ],
+          "payloadBytes": 57091,
+          "trials": [
+            {
+              "readyMs": 207.207,
+              "settingsMs": 102.03340000000003,
+              "rendered": 100,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                54
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 182.99210000000016,
+              "settingsMs": 99.68110000000024,
+              "rendered": 100,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                50
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 178.17309999999998,
+              "settingsMs": 111.05780000000004,
+              "rendered": 100,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                53
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 1000,
+          "stateMs": [
+            1.2262000000000626,
+            0.9293000000002394,
+            0.8330000000000837,
+            0.8606999999997242,
+            0.8348999999998341
+          ],
+          "serializeMs": [
+            0.5764000000003762,
+            0.5510999999996784,
+            0.5437999999999192,
+            0.8784999999998035,
+            0.8940999999999804
+          ],
+          "payloadBytes": 415741,
+          "trials": [
+            {
+              "readyMs": 216.1799000000001,
+              "settingsMs": 131.16740000000027,
+              "rendered": 200,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                58
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 236.4355000000005,
+              "settingsMs": 132.6185999999998,
+              "rendered": 200,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                59
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 227.85249999999996,
+              "settingsMs": 123.59339999999975,
+              "rendered": 200,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                58
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 10000,
+          "stateMs": [
+            7.9068999999999505,
+            7.2731000000003405,
+            6.897100000000137,
+            6.620299999999588,
+            7.951900000000023
+          ],
+          "serializeMs": [
+            6.792999999999665,
+            6.27139999999963,
+            6.253999999999905,
+            6.094000000000051,
+            6.301000000000386
+          ],
+          "payloadBytes": 4020241,
+          "trials": [
+            {
+              "readyMs": 627.8509000000004,
+              "settingsMs": 129.03729999999905,
+              "rendered": 200,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                144,
+                61
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 562.9961000000003,
+              "settingsMs": 129.4979000000003,
+              "rendered": 200,
+              "scrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                134,
+                60
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 579.3567000000003,
+              "settingsMs": 123.65150000000176,
+              "rendered": 200,
+              "scrollFrameP95": 2.8999998569488525,
+              "longTasks": [
+                140,
+                60
+              ],
+              "errors": []
+            }
+          ]
+        }
+      ]
+    },
+    "baseline-active": {
+      "platform": "win32",
+      "node": "v24.19.0",
+      "results": [
+        {
+          "count": 100,
+          "stateMs": [
+            2.376800000000003,
+            1.026200000000017,
+            0.8712999999999056,
+            0.6321000000000367,
+            0.5988999999999578
+          ],
+          "serializeMs": [
+            0.14369999999996708,
+            0.10810000000003583,
+            0.24089999999989686,
+            0.09720000000004347,
+            0.11339999999995598
+          ],
+          "payloadBytes": 57091,
+          "trials": [
+            {
+              "readyMs": 239.87750000000005,
+              "settingsMs": 137.90879999999993,
+              "activeSettingsMs": 238.77240000000006,
+              "rendered": 100,
+              "activeScrollFrameP95": 9,
+              "longTasks": [
+                52,
+                59
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 184.26790000000028,
+              "settingsMs": 108.62750000000005,
+              "activeSettingsMs": 358.45899999999983,
+              "rendered": 100,
+              "activeScrollFrameP95": 9.400000095367432,
+              "longTasks": [
+                50
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 186.98739999999952,
+              "settingsMs": 116.9967999999999,
+              "activeSettingsMs": 338.89779999999973,
+              "rendered": 100,
+              "activeScrollFrameP95": 9.599999904632568,
+              "longTasks": [
+                52
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 1000,
+          "stateMs": [
+            1.6678000000001703,
+            1.3962000000001353,
+            0.8961999999992258,
+            0.8371000000006461,
+            0.8917999999994208
+          ],
+          "serializeMs": [
+            0.6746999999995751,
+            0.7601999999997133,
+            0.718300000000454,
+            0.7658000000001266,
+            0.824800000000323
+          ],
+          "payloadBytes": 415741,
+          "trials": [
+            {
+              "readyMs": 384.1116999999995,
+              "settingsMs": 417.64509999999973,
+              "activeSettingsMs": 1230.8308000000006,
+              "rendered": 1000,
+              "activeScrollFrameP95": 9.400000095367432,
+              "longTasks": [
+                166,
+                122,
+                88,
+                81,
+                81,
+                89,
+                81,
+                83,
+                72,
+                76,
+                96,
+                77,
+                85,
+                80,
+                78,
+                74,
+                77,
+                82,
+                89,
+                78,
+                79,
+                75,
+                76,
+                67,
+                90
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 380.0715,
+              "settingsMs": 423.1404999999995,
+              "activeSettingsMs": 1281.0640000000003,
+              "rendered": 1000,
+              "activeScrollFrameP95": 9.799999952316284,
+              "longTasks": [
+                164,
+                125,
+                88,
+                86,
+                91,
+                94,
+                96,
+                88,
+                76,
+                73,
+                97,
+                78,
+                80,
+                77,
+                79,
+                72,
+                79,
+                86,
+                85,
+                72,
+                72,
+                72,
+                84,
+                74,
+                99
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 412.1887000000006,
+              "settingsMs": 430.79669999999896,
+              "activeSettingsMs": 1219.9372000000003,
+              "rendered": 1000,
+              "activeScrollFrameP95": 10.200000047683716,
+              "longTasks": [
+                179,
+                125,
+                85,
+                86,
+                86,
+                79,
+                82,
+                83,
+                73,
+                74,
+                93,
+                74,
+                77,
+                78,
+                79,
+                74,
+                78,
+                81,
+                89,
+                79,
+                76,
+                75,
+                74,
+                87,
+                86
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 10000,
+          "stateMs": [
+            9.59230000000025,
+            13.259399999999005,
+            8.096799999999348,
+            7.987099999998463,
+            7.934700000001612
+          ],
+          "serializeMs": [
+            6.620299999998679,
+            6.244699999999284,
+            6.160799999997835,
+            6.4047000000027765,
+            6.128899999999703
+          ],
+          "payloadBytes": 4020241,
+          "trials": [
+            {
+              "readyMs": 2397.356100000001,
+              "settingsMs": 8785.880000000001,
+              "activeSettingsMs": 7164.690100000003,
+              "rendered": 10000,
+              "activeScrollFrameP95": 46.90000009536743,
+              "longTasks": [
+                140,
+                1485,
+                948,
+                938,
+                910,
+                886,
+                52
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 2435.3596000000034,
+              "settingsMs": 8620.39,
+              "activeSettingsMs": 7255.066899999998,
+              "rendered": 10000,
+              "activeScrollFrameP95": 44.5,
+              "longTasks": [
+                146,
+                1469,
+                938,
+                888,
+                914,
+                937
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 2427.3239000000103,
+              "settingsMs": 8566.6734,
+              "activeSettingsMs": 7143.602800000008,
+              "rendered": 10000,
+              "activeScrollFrameP95": 49.40000009536743,
+              "longTasks": [
+                142,
+                1492,
+                937,
+                890,
+                897,
+                888
+              ],
+              "errors": []
+            }
+          ]
+        }
+      ]
+    },
+    "candidate-active": {
+      "platform": "win32",
+      "node": "v24.19.0",
+      "results": [
+        {
+          "count": 100,
+          "stateMs": [
+            1.9886999999999944,
+            0.6435999999999922,
+            0.6007000000000744,
+            0.5407999999999902,
+            0.5560999999999012
+          ],
+          "serializeMs": [
+            0.15189999999995507,
+            0.11030000000005202,
+            0.10960000000000036,
+            0.10310000000004038,
+            0.1251999999999498
+          ],
+          "payloadBytes": 57486,
+          "trials": [
+            {
+              "readyMs": 222.45579999999995,
+              "settingsMs": 127.04899999999998,
+              "activeSettingsMs": 229.00890000000004,
+              "rendered": 100,
+              "activeScrollFrameP95": 3.1000001430511475,
+              "longTasks": [
+                52,
+                58
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 212.88550000000032,
+              "settingsMs": 121.63900000000012,
+              "activeSettingsMs": 319.6996000000004,
+              "rendered": 100,
+              "activeScrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                60
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 204.82299999999987,
+              "settingsMs": 125.4947000000002,
+              "activeSettingsMs": 316.71589999999924,
+              "rendered": 100,
+              "activeScrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                57
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 1000,
+          "stateMs": [
+            1.3351000000002387,
+            1.4119000000000597,
+            0.9940999999998894,
+            0.9268000000001848,
+            0.8745999999991909
+          ],
+          "serializeMs": [
+            0.6055999999998676,
+            0.5716000000002168,
+            0.5814000000000306,
+            0.6230999999997948,
+            0.9043999999994412
+          ],
+          "payloadBytes": 416136,
+          "trials": [
+            {
+              "readyMs": 232.10369999999966,
+              "settingsMs": 136.44869999999992,
+              "activeSettingsMs": 330.4246000000003,
+              "rendered": 200,
+              "activeScrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                58
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 222.4436999999998,
+              "settingsMs": 134.92879999999968,
+              "activeSettingsMs": 332.1364999999987,
+              "rendered": 200,
+              "activeScrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                60
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 231.4337000000014,
+              "settingsMs": 136.53839999999946,
+              "activeSettingsMs": 332.927099999999,
+              "rendered": 200,
+              "activeScrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                62
+              ],
+              "errors": []
+            }
+          ]
+        },
+        {
+          "count": 10000,
+          "stateMs": [
+            11.304399999999077,
+            11.471299999999246,
+            9.707400000001144,
+            13.05909999999858,
+            7.956299999999828
+          ],
+          "serializeMs": [
+            6.907500000001164,
+            6.675100000000384,
+            6.343300000000454,
+            6.267299999999523,
+            6.1863999999986845
+          ],
+          "payloadBytes": 4020636,
+          "trials": [
+            {
+              "readyMs": 624.0653000000002,
+              "settingsMs": 130.72090000000026,
+              "activeSettingsMs": 333.33300000000054,
+              "rendered": 200,
+              "activeScrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                135,
+                62
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 592.7507999999998,
+              "settingsMs": 131.26659999999902,
+              "activeSettingsMs": 340.54479999999967,
+              "rendered": 200,
+              "activeScrollFrameP95": 2.9000000953674316,
+              "longTasks": [
+                136,
+                58
+              ],
+              "errors": []
+            },
+            {
+              "readyMs": 558.6664999999994,
+              "settingsMs": 139.47220000000016,
+              "activeSettingsMs": 333.59300000000076,
+              "rendered": 200,
+              "activeScrollFrameP95": 3,
+              "longTasks": [
+                132,
+                63
+              ],
+              "errors": []
+            }
+          ]
+        }
+      ]
+    },
+    "baseline-core": {
+      "platform": "win32",
+      "node": "v24.19.0",
+      "results": [
+        {
+          "count": 100,
+          "trials": [
+            {
+              "contextMs": 0.14120000000000132,
+              "retained": 100,
+              "serializeMs": 0.1186000000000007,
+              "diskWriteMs": 0.7820999999999998,
+              "flushMs": 0.6426999999999978,
+              "bytes": 37645
+            },
+            {
+              "contextMs": 0.048500000000004206,
+              "retained": 100,
+              "serializeMs": 0.0583999999999989,
+              "diskWriteMs": 5.127899999999997,
+              "flushMs": 0.8592000000000013,
+              "bytes": 37645
+            },
+            {
+              "contextMs": 0.04690000000000083,
+              "retained": 100,
+              "serializeMs": 0.07179999999999609,
+              "diskWriteMs": 3.359900000000003,
+              "flushMs": 0.6096999999999966,
+              "bytes": 37645
+            }
+          ]
+        },
+        {
+          "count": 1000,
+          "trials": [
+            {
+              "contextMs": 127.81140000000002,
+              "retained": 126,
+              "serializeMs": 0.7960999999999956,
+              "diskWriteMs": 0.8315000000000055,
+              "flushMs": 1.4849999999999852,
+              "bytes": 380095
+            },
+            {
+              "contextMs": 130.69799999999998,
+              "retained": 126,
+              "serializeMs": 0.6504000000000474,
+              "diskWriteMs": 0.9091999999999985,
+              "flushMs": 2.15949999999998,
+              "bytes": 380095
+            },
+            {
+              "contextMs": 108.97590000000002,
+              "retained": 126,
+              "serializeMs": 0.7145999999999617,
+              "diskWriteMs": 0.8220000000000027,
+              "flushMs": 1.498199999999997,
+              "bytes": 380095
+            }
+          ]
+        },
+        {
+          "count": 10000,
+          "trials": [
+            {
+              "contextMs": 9563.1311,
+              "retained": 122,
+              "serializeMs": 9.209600000000137,
+              "diskWriteMs": 5.9068999999999505,
+              "flushMs": 12.30659999999989,
+              "bytes": 3903595
+            },
+            {
+              "contextMs": 9307.725,
+              "retained": 122,
+              "serializeMs": 5.689300000001822,
+              "diskWriteMs": 3.3211000000010245,
+              "flushMs": 9.349200000000565,
+              "bytes": 3903595
+            },
+            {
+              "contextMs": 9309.213799999998,
+              "retained": 122,
+              "serializeMs": 5.63720000000103,
+              "diskWriteMs": 6.306000000000495,
+              "flushMs": 8.939300000001822,
+              "bytes": 3903595
+            }
+          ]
+        }
+      ]
+    },
+    "candidate-core": {
+      "platform": "win32",
+      "node": "v24.19.0",
+      "results": [
+        {
+          "count": 100,
+          "trials": [
+            {
+              "contextMs": 0.13240000000000052,
+              "retained": 100,
+              "serializeMs": 0.12259999999999849,
+              "diskWriteMs": 0.7027000000000001,
+              "flushMs": 0.6452999999999989,
+              "bytes": 37645
+            },
+            {
+              "contextMs": 0.03829999999999956,
+              "retained": 100,
+              "serializeMs": 0.07220000000000226,
+              "diskWriteMs": 4.869199999999999,
+              "flushMs": 0.920100000000005,
+              "bytes": 37645
+            },
+            {
+              "contextMs": 0.031299999999994554,
+              "retained": 100,
+              "serializeMs": 0.05310000000000059,
+              "diskWriteMs": 3.255100000000006,
+              "flushMs": 0.5975999999999999,
+              "bytes": 37645
+            }
+          ]
+        },
+        {
+          "count": 1000,
+          "trials": [
+            {
+              "contextMs": 0.9553000000000011,
+              "retained": 126,
+              "serializeMs": 0.6285999999999987,
+              "diskWriteMs": 0.9589999999999961,
+              "flushMs": 1.4414999999999978,
+              "bytes": 380095
+            },
+            {
+              "contextMs": 1.007400000000004,
+              "retained": 126,
+              "serializeMs": 0.7049000000000021,
+              "diskWriteMs": 0.656800000000004,
+              "flushMs": 1.4566000000000017,
+              "bytes": 380095
+            },
+            {
+              "contextMs": 0.5013999999999967,
+              "retained": 126,
+              "serializeMs": 0.6325999999999965,
+              "diskWriteMs": 1.841699999999996,
+              "flushMs": 1.3581000000000003,
+              "bytes": 380095
+            }
+          ]
+        },
+        {
+          "count": 10000,
+          "trials": [
+            {
+              "contextMs": 10.284199999999998,
+              "retained": 122,
+              "serializeMs": 5.601799999999997,
+              "diskWriteMs": 3.1696000000000026,
+              "flushMs": 8.320099999999996,
+              "bytes": 3903595
+            },
+            {
+              "contextMs": 5.750100000000003,
+              "retained": 122,
+              "serializeMs": 5.227399999999989,
+              "diskWriteMs": 3.1632000000000033,
+              "flushMs": 8.316500000000005,
+              "bytes": 3903595
+            },
+            {
+              "contextMs": 6.554400000000015,
+              "retained": 122,
+              "serializeMs": 5.662800000000004,
+              "diskWriteMs": 3.2852000000000032,
+              "flushMs": 8.525000000000006,
+              "bytes": 3903595
+            }
+          ]
+        }
+      ]
+    },
+    "baseline-desktop": {
+      "platform": "win32",
+      "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor           ",
+      "logicalCPUs": 16,
+      "results": [
+        {
+          "startupMs": 513.5245,
+          "processes": [
+            {
+              "type": "Browser",
+              "cpuPercent": 0.02037608556477203,
+              "workingSetKB": 119516
+            },
+            {
+              "type": "GPU",
+              "cpuPercent": 0.003920509221335921,
+              "workingSetKB": 103696
+            },
+            {
+              "type": "Utility",
+              "cpuPercent": 0,
+              "workingSetKB": 50668
+            },
+            {
+              "type": "Tab",
+              "cpuPercent": 0.0006617037436153356,
+              "workingSetKB": 102580
+            }
+          ],
+          "eventLoopP99Ms": 16.154623
+        },
+        {
+          "startupMs": 482.9702000000002,
+          "processes": [
+            {
+              "type": "Browser",
+              "cpuPercent": 0.020975526393539737,
+              "workingSetKB": 119820
+            },
+            {
+              "type": "GPU",
+              "cpuPercent": 0.0047550137213441136,
+              "workingSetKB": 102908
+            },
+            {
+              "type": "Utility",
+              "cpuPercent": 0,
+              "workingSetKB": 50748
+            },
+            {
+              "type": "Tab",
+              "cpuPercent": 0.0007878352752901974,
+              "workingSetKB": 101128
+            }
+          ],
+          "eventLoopP99Ms": 16.105471
+        },
+        {
+          "startupMs": 462.6112999999996,
+          "processes": [
+            {
+              "type": "Browser",
+              "cpuPercent": 0.020493440362351813,
+              "workingSetKB": 120000
+            },
+            {
+              "type": "GPU",
+              "cpuPercent": 0.0045000173673999016,
+              "workingSetKB": 103316
+            },
+            {
+              "type": "Utility",
+              "cpuPercent": 0,
+              "workingSetKB": 49920
+            },
+            {
+              "type": "Tab",
+              "cpuPercent": 0.0008032454340924406,
+              "workingSetKB": 101276
+            }
+          ],
+          "eventLoopP99Ms": 16.064511
+        }
+      ]
+    },
+    "candidate-desktop": {
+      "platform": "win32",
+      "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor           ",
+      "logicalCPUs": 16,
+      "results": [
+        {
+          "startupMs": 466.8749,
+          "processes": [
+            {
+              "type": "Browser",
+              "cpuPercent": 0.020235942905608446,
+              "workingSetKB": 119776
+            },
+            {
+              "type": "GPU",
+              "cpuPercent": 0.004140870234122011,
+              "workingSetKB": 103492
+            },
+            {
+              "type": "Utility",
+              "cpuPercent": 0,
+              "workingSetKB": 49916
+            },
+            {
+              "type": "Tab",
+              "cpuPercent": 0.0005862364340546667,
+              "workingSetKB": 101436
+            }
+          ],
+          "eventLoopP99Ms": 16.138239
+        },
+        {
+          "startupMs": 455.27199999999993,
+          "processes": [
+            {
+              "type": "Browser",
+              "cpuPercent": 0.020407322718051932,
+              "workingSetKB": 119768
+            },
+            {
+              "type": "GPU",
+              "cpuPercent": 0.004342002948592174,
+              "workingSetKB": 103468
+            },
+            {
+              "type": "Utility",
+              "cpuPercent": 0,
+              "workingSetKB": 49992
+            },
+            {
+              "type": "Tab",
+              "cpuPercent": 0.0007691563347467615,
+              "workingSetKB": 103900
+            }
+          ],
+          "eventLoopP99Ms": 16.097279
+        },
+        {
+          "startupMs": 456.8003000000008,
+          "processes": [
+            {
+              "type": "Browser",
+              "cpuPercent": 0.02047322739435666,
+              "workingSetKB": 119780
+            },
+            {
+              "type": "GPU",
+              "cpuPercent": 0.004180228634938277,
+              "workingSetKB": 103756
+            },
+            {
+              "type": "Utility",
+              "cpuPercent": 0,
+              "workingSetKB": 50016
+            },
+            {
+              "type": "Tab",
+              "cpuPercent": 0.000682232821501597,
+              "workingSetKB": 104016
+            }
+          ],
+          "eventLoopP99Ms": 16.064511
+        }
+      ]
+    }
+  }
+}

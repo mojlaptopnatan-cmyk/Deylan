@@ -63,16 +63,19 @@ export class ContextIndex {
 }
 export function compactConversation(chat, maxChars) {
   // Compact only complete previous turns; the latest turn is never split from its tool results.
-  const users = chat.messages.map((m, i) => m.role === 'user' && !m.toolCapture ? i : -1).filter(i => i >= 0);
-  let start = 0;
-  const size = messages => JSON.stringify(withoutVersions(messages)).length;
-  for (const index of users.slice(0, -1)) {
-    if (size(chat.messages.slice(start)) <= maxChars) break;
-    start = users[users.indexOf(index) + 1];
+  const messages = withoutVersions(chat.messages);
+  const users = messages.flatMap((m, i) => m.role === "user" && !m.toolCapture ? [i] : []);
+  // JSON array overhead is two brackets plus one comma between messages.
+  // Count each message once instead of serializing every shrinking suffix.
+  const lengths = messages.map(m => JSON.stringify(m).length + 1);
+  let remaining = 1 + lengths.reduce((sum, length) => sum + length, 0), start = 0;
+  for (let turn = 1; turn < users.length && remaining > maxChars; turn++) {
+    const next = users[turn];
+    while (start < next) remaining -= lengths[start++];
   }
   if (start > chat.summarizedCount) {
     const removed = chat.messages.slice(chat.summarizedCount, start).map(m => m.role === 'tool' ? `Tool ${m.name}: ${JSON.stringify(m.result).slice(0, 350)}` : `${m.role}: ${(m.text || '').slice(0, 800)}`).join('\n');
     chat.summary = (chat.summary + '\n' + removed).slice(-8000); chat.summarizedCount = start;
   }
-  return withoutVersions(chat.messages.slice(start));
+  return messages.slice(start);
 }

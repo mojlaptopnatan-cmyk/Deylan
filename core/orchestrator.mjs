@@ -29,7 +29,17 @@ export class ActionQueue {
   constructor() { this.tail = Promise.resolve(); }
   async run(operation, signal) {
     let release; const next = new Promise(r => release = r); const previous = this.tail; this.tail = previous.then(() => next);
-    await previous; try { signal.throwIfAborted(); return await operation(); } finally { release(); }
+    let abort;
+    try {
+      signal.throwIfAborted();
+      await new Promise((resolve, reject) => {
+        abort = () => reject(signal.reason || new Error('Task cancelled.'));
+        signal.addEventListener('abort', abort, { once: true });
+        previous.then(resolve, reject);
+      });
+      signal.removeEventListener('abort', abort); signal.throwIfAborted();
+      return await operation();
+    } finally { if (abort) signal.removeEventListener('abort', abort); release(); }
   }
 }
 

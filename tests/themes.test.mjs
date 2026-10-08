@@ -81,6 +81,13 @@ test('native Deylan themes install, keep their rules and need no adapter', async
   assert.match(styles.theme, /--background-primary: ?#101820/); assert.match(styles.theme, /\.deylan-composer/); assert.equal(styles.adapter, '');
 });
 
+test('built-in Daylight selects light appearance independently of the dark default', async t => {
+  const { themes } = await manager(t);
+  const daylight = themes.builtins.find(theme => theme.name === 'Daylight');
+  assert.ok(daylight); themes.setActive(daylight.id);
+  assert.equal(themes.styles().mode, 'light');
+});
+
 test('BetterDiscord themes apply verbatim, with outdated Discord class names upgraded', async t => {
   const { themes } = await manager(t);
   const theme = await themes.importFile({ fileName: 'neon.theme.css', content: BD_VARIABLES });

@@ -32,7 +32,7 @@ export function parseStudios(result){
  return list.map(s=>({id:String(s.studio_id??s.id??s.studioId??''),name:String(s.name??s.place_name??s.placeName??'Studio'),placeId:s.place_id??s.placeId})).filter(s=>s.id);
 }
 export class Connections{
- constructor({store,vault,mcp,permissions,emit,discoveryOptions={},clientFactory=(c,o)=>new MCPClient(c,o),run=runProcess,installUV=ensureUV}){Object.assign(this,{store,vault,mcp,permissions,emit,discoveryOptions,clientFactory,run,installUV});this.jobs=new Map();this.controller=new AbortController();this.closed=false;this.discovered=[];this.states=Object.fromEntries(MCP_REGISTRY.map(d=>[d.id,{status:'disconnected',message:'',diagnostics:[],tools:[]} ]));}
+ constructor({store,vault,mcp,permissions,emit,discoveryOptions={},clientFactory=(c,o)=>new MCPClient(c,o),run=runProcess,installUV=ensureUV}){Object.assign(this,{store,vault,mcp,permissions,emit,discoveryOptions,clientFactory,run,installUV});this.jobs=new Map();this.starts=new Map();this.generations=new Map();this.kindGenerations=new Map();this.controller=new AbortController();this.closed=false;this.discovered=[];this.states=Object.fromEntries(MCP_REGISTRY.map(d=>[d.id,{status:'disconnected',message:'',diagnostics:[],tools:[]} ]));}
  state(){return Object.fromEntries(MCP_REGISTRY.map(d=>{const config=this.store.data.settings.mcp.find(c=>c.integration===d.id),client=config&&this.mcp.get(config.id),s=this.states[d.id];return[d.id,{name:d.name,...s,...(s.status==='connected'&&(client?.status!=='connected'||client?.healthReady===false)?{status:'error',message:'MCP disconnected. Repair the connection.'}:{}),serverId:config?.id,source:d.source,installation:d.installation,tools:client?.status==='connected'&&client.healthReady?client.tools.map(t=>({name:t.name,description:t.description})):[]}];}));}
  update(kind,patch){Object.assign(this.states[kind],patch);this.emit({type:'connections-updated'});}
  async discover(){
@@ -46,25 +46,40 @@ export class Connections{
  }
  add(input){return this.save(input.mode==='automatic'?{...automaticConfig(input.source,input.name),env:input.env||{},headers:input.headers||{},enabledGlobally:input.enabledGlobally}:input);}
  async import(key){await this.discover();const item=this.discovered.find(c=>c.key===key);if(!item)throw new Error('Refresh discovery; this result is no longer available.');return this.save(item.input);}
- async start(id){
-  if(this.closed)throw new Error('Connections are closing.');const config=this.store.data.settings.mcp.find(c=>c.id===id);if(!config)throw new Error('MCP configuration not found.');await this.mcp.get(id)?.stop();this.controller.signal.throwIfAborted();
-  const client=this.clientFactory({...config,...this.vault.getConnection(id)},{emit:this.emit,roots:()=>this.store.data.projects.filter(p=>p.mcpIds.includes(id)).map(p=>({name:p.name,uri:pathToFileURL(p.folder).href}))});client.healthReady=!config.integration;this.mcp.set(id,client);await client.start();if(config.integration)await this.health(config,client);return client.tools.map(t=>({name:t.name,description:t.description}));
+ start(id){
+  if(this.closed)return Promise.reject(new Error('Connections are closing.'));
+  if(this.starts.has(id))return this.starts.get(id);
+  const generation=(this.generations.get(id)||0)+1;this.generations.set(id,generation);
+  const current=()=>!this.closed&&this.generations.get(id)===generation;
+  const check=()=>{if(!current())throw new Error('Connection attempt cancelled.');};
+  const task=(async()=>{
+   const config=this.store.data.settings.mcp.find(c=>c.id===id);if(!config)throw new Error('MCP configuration not found.');
+   await this.mcp.get(id)?.stop();check();
+   const client=this.clientFactory({...config,...this.vault.getConnection(id)},{emit:event=>{if(current())this.emit(event);},roots:()=>this.store.data.projects.filter(p=>p.mcpIds.includes(id)).map(p=>({name:p.name,uri:pathToFileURL(p.folder).href}))});
+   client.healthReady=!config.integration;this.mcp.set(id,client);
+   try{await client.start();check();if(config.integration)await this.health(config,client,check);check();return client.tools.map(t=>({name:t.name,description:t.description}));}
+   catch(error){client.healthReady=false;await client.stop();throw error;}
+  })();
+  const pending=task.finally(()=>{if(this.starts.get(id)===pending)this.starts.delete(id);});this.starts.set(id,pending);return pending;
  }
- async health(config,client){
+ async health(config,client,check=()=>{}){
   const d=MCP_REGISTRY.find(x=>x.id===config.integration);if(!d)throw new Error('Unknown integration.');for(const name of d.healthTools)if(!client.tools.some(t=>t.name===name))throw new Error('Handshake succeeded but '+name+' is missing. This server is incompatible. '+d.help);
-  const call=async(name,args)=>{const r=await client.call(name,args,this.controller.signal,15000);if(r.isError)throw new Error(name+' failed: '+(r.content?.filter(c=>c.type==='text').map(c=>c.text).join(' ').slice(0,800)||'application unavailable'));return r;};
+  const call=async(name,args)=>{const r=await client.call(name,args,this.controller.signal,15000);check();if(r.isError)throw new Error(name+' failed: '+(r.content?.filter(c=>c.type==='text').map(c=>c.text).join(' ').slice(0,800)||'application unavailable'));return r;};
   if(config.integration==='roblox'){
    const instances=parseStudios(await call('list_roblox_studios',{}));this.update('roblox',{instances});if(!instances.length)throw new Error('MCP is running, but no Studio window is available. '+d.help);
    if(!config.studioId||!instances.some(s=>s.id===config.studioId)){if(instances.length!==1)throw new Error('Choose the Studio window below, then connect.');config.studioId=instances[0].id;this.store.save();}
    client.config.studioId=config.studioId;await call('get_studio_state',{studio_id:config.studioId});
   }else await call('get_scene_info',{});
-  client.healthReady=true;this.update(d.id,{status:'connected',message:'Verified with a live application tool call.',diagnostics:[{label:'MCP handshake',ok:true},{label:'Tool discovery',ok:true},{label:'Live application request',ok:true}]});
+  check();client.healthReady=true;this.update(d.id,{status:'connected',message:'Verified with a live application tool call.',diagnostics:[{label:'MCP handshake',ok:true},{label:'Tool discovery',ok:true},{label:'Live application request',ok:true}]});
  }
  connect(kind,options={}){if(this.jobs.has(kind))return this.jobs.get(kind);const task=this.connectImpl(kind,options).finally(()=>this.jobs.delete(kind));this.jobs.set(kind,task);return task;}
  async connectImpl(kind,{install=false,repair=false,projectId}={}){
+  const generation=this.kindGenerations.get(kind)||0;
+  const current=()=>!this.closed&&(this.kindGenerations.get(kind)||0)===generation;
+  const check=()=>{if(!current())throw new Error('Connection attempt cancelled.');};
   this.controller.signal.throwIfAborted();const d=MCP_REGISTRY.find(x=>x.id===kind);if(!d)throw new Error('Unknown connection.');this.update(kind,{status:'checking',message:'Detecting application and existing MCP setup…',diagnostics:[]});let config;
   try{
-   const discovery=await this.discover(),app=discovery.applications[kind];this.update(kind,{diagnostics:[{label:'Application installed',ok:app.installed},{label:'Application running',ok:this.running.some(p=>p.ProcessName?.toLowerCase()===d.target.toLowerCase())}]});
+   const discovery=await this.discover(),app=discovery.applications[kind];check();this.update(kind,{diagnostics:[{label:'Application installed',ok:app.installed},{label:'Application running',ok:this.running.some(p=>p.ProcessName?.toLowerCase()===d.target.toLowerCase())}]});
    config=this.store.data.settings.mcp.find(c=>c.integration===kind);const imported=this.discovered.find(c=>d.matches(c.input));if(!config&&imported)config=this.save(imported.input,kind);
    // Studio updates and imported client settings can leave an obsolete launcher.
    // Use the current official launcher on every connect, retaining identity,
@@ -86,11 +101,16 @@ export class Connections{
    }
    if(!config)throw new Error((app.installed?'Application detected; MCP server unavailable. ':'Application not found. ')+d.help);
    if(projectId){const p=this.store.project(projectId);if(!p.mcpIds.includes(config.id)){p.mcpIds.push(config.id);this.store.save();}}
-   this.update(kind,{status:'connecting',message:'Starting standard MCP, discovering tools and checking the live application…'});await this.start(config.id);return this.state()[kind];
-  }catch(e){const client=config&&this.mcp.get(config.id);if(client)client.healthReady=false;const reachable=kind==='blender'?await probePort(9876):undefined;this.update(kind,{status:'error',message:this.vault.redact(e.message)+' '+d.help,diagnostics:[...this.states[kind].diagnostics,{label:'MCP handshake',ok:client?.status==='connected'},{label:'MCP process',ok:Boolean(client?.child?.pid)},...(reachable===undefined?[]:[{label:'Blender MCP endpoint reachable',ok:reachable}]),{label:'Live application request',ok:false}]});return this.state()[kind];}
+   check();this.update(kind,{status:'connecting',message:'Starting standard MCP, discovering tools and checking the live application…'});await this.start(config.id);return this.state()[kind];
+  }catch(e){if(!current())return this.state()[kind];const client=config&&this.mcp.get(config.id);if(client)client.healthReady=false;const reachable=kind==='blender'?await probePort(9876):undefined;if(!current())return this.state()[kind];this.update(kind,{status:'error',message:this.vault.redact(e.message)+' '+d.help,diagnostics:[...this.states[kind].diagnostics,{label:'MCP handshake',ok:client?.status==='connected'},{label:'MCP process',ok:Boolean(client?.child?.pid)},...(reachable===undefined?[]:[{label:'Blender MCP endpoint reachable',ok:reachable}]),{label:'Live application request',ok:false}]});return this.state()[kind];}
  }
  async selectStudio(id){const config=this.store.data.settings.mcp.find(c=>c.integration==='roblox');if(!config||!this.states.roblox.instances?.some(s=>s.id===id))throw new Error('Choose a detected Studio window.');config.studioId=id;this.store.save();return this.connect('roblox');}
- async stop(id){await this.mcp.get(id)?.stop();const config=this.store.data.settings.mcp.find(c=>c.id===id);if(config?.integration)this.update(config.integration,{status:'disconnected',message:''});}
+ async stop(id){
+  this.generations.set(id,(this.generations.get(id)||0)+1);this.starts.delete(id);
+  const config=this.store.data.settings.mcp.find(c=>c.id===id);
+  if(config?.integration){this.kindGenerations.set(config.integration,(this.kindGenerations.get(config.integration)||0)+1);this.update(config.integration,{status:'disconnected',message:''});}
+  const client=this.mcp.get(id);if(client)client.healthReady=false;await client?.stop();
+ }
  async remove(id){await this.stop(id);this.mcp.delete(id);this.vault.removeConnection(id);this.store.data.settings.mcp=this.store.data.settings.mcp.filter(c=>c.id!==id);for(const p of this.store.data.projects)p.mcpIds=p.mcpIds.filter(x=>x!==id);this.store.save();}
- async close(){this.closed=true;this.controller.abort();for(const c of this.mcp.values())await c.stop();await Promise.allSettled([...this.jobs.values()]);for(const c of this.mcp.values())await c.stop();}
+ async close(){this.closed=true;this.controller.abort();for(const c of this.mcp.values())await c.stop();await Promise.allSettled([...this.jobs.values(),...this.starts.values()]);for(const c of this.mcp.values())await c.stop();}
 }
