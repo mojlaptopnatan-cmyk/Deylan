@@ -104,7 +104,8 @@ function ChatMessage({ message: m, start, copy, chat, running }) {
   const { state, action, safely, navigate } = useApp(); const menu = useMenu();
   const [editing, setEditing] = useState(false); const article = useRef();
   const user = m.role === 'user';
-  const name = user ? (m.toolCapture ? 'Tool capture' : 'You') : 'Deylan';
+  const generated = m.toolCapture && /^Generated image/.test(m.text || '');
+  const name = user ? (generated ? 'Generated image' : m.toolCapture ? 'Tool capture' : 'You') : 'Deylan';
   const canRevise = !running && !chat.team && !m.toolCapture && (user || m.role === 'assistant');
   const retry = model => safely(action('retryMessage', { chatId: chat.id, messageId: m.id, model }));
   const branch = () => safely(action('branchChat', { chatId: chat.id, messageId: m.id }, 'Branched into a new chat').then(created => created && navigate({ chatId: created.id })));

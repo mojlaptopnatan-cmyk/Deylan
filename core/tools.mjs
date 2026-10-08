@@ -6,6 +6,7 @@ import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
 import { hashText } from './undo.mjs';
 import { RENDER_TOOL, RENDER_ROUNDS, renderCheck, blenderClient } from './blender-loop.mjs';
+import { IMAGE_TOOL, generateImage, imageProvider } from './images.mjs';
 import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient, RUN_TESTS_TOOL, TESTS_FOLDER, runSavedTests } from './playtest.mjs';
 
@@ -47,12 +48,14 @@ async function canonical(file) {
   }
 }
 export class Tools {
-  constructor({ store, permissions, mcp, desktop, servers, index, semantic, vault }) {
-    Object.assign(this, { store, permissions, mcp, desktop, servers, index, semantic, vault });
+  constructor({ store, permissions, mcp, desktop, servers, index, semantic, vault, providers }) {
+    Object.assign(this, { store, permissions, mcp, desktop, servers, index, semantic, vault, providers });
     this.backups = path.join(store.directory, 'recovery');
   }
   definitions(project) {
     const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL];
+    // Image generation needs a Gemini or OpenAI API key.
+    if (this.providers && this.vault?.status && imageProvider(this.vault)) tools.push(IMAGE_TOOL);
     // The playtest loop is offered while Roblox Studio is connected.
     const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) { tools.push(PLAYTEST_TOOL); if (project && studio.tools.some(t => t.name === 'run_script_in_play_mode')) tools.push(RUN_TESTS_TOOL); }
     const blender = blenderClient(this.mcp); if (blender && (project?.mcpIds?.includes(blender.config.id) || blender.config.enabledGlobally)) tools.push(RENDER_TOOL);
@@ -76,7 +79,7 @@ export class Tools {
     if (Array.isArray(names) && names.length) { const wanted = new Set(names.map(String)); tests = tests.filter(t => wanted.has(t.name)); if (!tests.length) throw new Error(`No saved tests named ${names.join(', ')}.`); }
     return tests.sort((a, b) => a.name.localeCompare(b.name));
   }
-  isReadOnly(name) {if(['roblox_playtest','roblox_run_tests','remember','blender_render'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  isReadOnly(name) {if(['roblox_playtest','roblox_run_tests','remember','blender_render','generate_image'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -114,6 +117,15 @@ export class Tools {
       if (args.action === 'forget') { const removed = removeMemory(list, String(args.id || '')); this.store.save(); return { forgotten: removed.text }; }
       const entry = addMemory(list, args.text, { source: 'deylan', chatId: chatId || null }); this.store.save();
       return { remembered: entry.text, id: entry.id, scope: project ? 'project' : 'personal' };
+    }
+    if (name === IMAGE_TOOL.name) {
+      validateArguments(args, IMAGE_TOOL.schema);
+      const provider = this.vault && imageProvider(this.vault); if (!provider) throw new Error('Image generation needs a Gemini or OpenAI API key. Add one in Settings → Accounts.');
+      // Generating an image is a paid request to the provider and writes a file, so it is approved like one.
+      await this.permissions.request(project?.id, project ? 'write_project' : 'network', { tool: 'Generate an image', provider: provider === 'gemini' ? 'Gemini' : 'OpenAI', arguments: { prompt: args.prompt, kind: args.kind || 'concept', ...(project ? { saveTo: args.path || 'assets/generated/' } : {}) } }, signal);
+      const result = await generateImage({ providers: this.providers, vault: this.vault, args, project, tools: this, directory: path.join(this.store.directory, 'generated'), signal });
+      if (project) { this.index.indexes?.delete?.(project.id); this.store.rememberFile?.(project.id, result.saved); }
+      return result;
     }
     if (name === RENDER_TOOL.name) {
       validateArguments(args, RENDER_TOOL.schema);

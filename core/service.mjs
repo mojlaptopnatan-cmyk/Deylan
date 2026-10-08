@@ -55,7 +55,7 @@ export class AppService extends EventEmitter {
     this.providers = new Providers(this.vault, { ...providersOptions, subscriptions: this.subscriptions, accountMethods: () => this.store.data.settings.accountMethods, local: () => this.store.data.settings.ollama || {} }); this.index = new ContextIndex({ privateDirectory: this.store.directory }); this.mcp = new Map();
     this.semantic = new SemanticSearch({ store: this.store, providers: this.providers, permissions: this.permissions, index: this.index });
     this.connections = new Connections({store:this.store,vault:this.vault,mcp:this.mcp,permissions:this.permissions,emit:this.emitEvent,...connectionsOptions}); this.servers = new Servers(this.emitEvent);
-    this.tools = new Tools({ store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault });
+    this.tools = new Tools({ store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault, providers: this.providers });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
     // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
     this.themes = new ThemeManager({ directory, emit: this.emitEvent, ...themesOptions }); this.themeStore = new ThemeStore(this.themes);
