@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { AppService } from '../core/service.mjs';
 import { setRasterWasm } from '../core/raster.mjs';
+import { createBackup } from '../core/backup.mjs';
 import { Desktop } from './desktop.mjs';
 import { RunNotifier } from '../core/notify.mjs';
 import { swapScript } from '../core/updater.mjs';
@@ -91,6 +92,16 @@ try {
         setTimeout(() => app.quit(), 200); return { installed: true };
       }
       // Export chats as Markdown: one chat to a chosen file, several into a chosen folder.
+      if (method === 'exportBackup') {
+        const result = await dialog.showSaveDialog(window, { title: 'Back up your Deylan workspace', defaultPath: path.join(app.getPath('documents'), `Deylan backup ${new Date().toISOString().slice(0, 10)}.deylanbackup`), filters: [{ name: 'Deylan backup', extensions: ['deylanbackup'] }] });
+        if (result.canceled || !result.filePath) return { saved: false };
+        service.store.flush(); await fs.writeFile(result.filePath, createBackup(service.store.data, { version: app.getVersion() })); return { saved: true, file: path.basename(result.filePath) };
+      }
+      if (method === 'importBackup') {
+        const result = await dialog.showOpenDialog(window, { title: 'Restore a Deylan backup', properties: ['openFile'], filters: [{ name: 'Deylan backup', extensions: ['deylanbackup'] }] });
+        if (result.canceled || !result.filePaths[0]) return null;
+        return { data: (await fs.readFile(result.filePaths[0])).toString('base64'), fileName: path.basename(result.filePaths[0]) };
+      }
       if (method === 'savePack') {
         const pack = await service.rpc('exportPack', params);
         const result = await dialog.showSaveDialog(window, { title: 'Share a pack', defaultPath: path.join(app.getPath('documents'), pack.fileName), filters: [{ name: 'Deylan pack', extensions: ['deylanpack'] }] });

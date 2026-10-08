@@ -27,6 +27,8 @@ import { IconLibrary } from './icons.mjs';
 import { OpenCloud } from './opencloud.mjs';
 import { Sync, recordDeleted } from './sync.mjs';
 import { StudioSync } from './studio-sync/index.mjs';
+import { Backups, missingFolders, readBackup, summarize as summarizeBackup } from './backup.mjs';
+import fsSync from 'node:fs';
 import { projectFiles, cleanFiles } from './attachments.mjs';
 import { enumerate } from './context.mjs';
 import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
@@ -74,6 +76,7 @@ export class AppService extends EventEmitter {
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
     this.studioSync = new StudioSync({ store: this.store, license: this.license, vault: this.vault, mcp: this.mcp, emit: this.emitEvent, backup: file => this.tools.backup(file), ...(studioSyncOptions || {}) });
     this.agent.studioSync = this.studioSync; this.tools.recentWrites = new Map(); this.studioSync.writes = this.tools.recentWrites;
+    this.backups = new Backups({ store: this.store, version: updates?.current || null });
     this.sync = new Sync({ store: this.store, license: this.license, emit: this.emitEvent });
     this.scheduler = new Scheduler({ store: this.store, agent: this.agent, emit: this.emitEvent, ...schedulerOptions });
     // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
@@ -85,6 +88,8 @@ export class AppService extends EventEmitter {
     this.scheduler.start();
     this.sync.start();
     this.studioSync.resume().catch(() => {});
+    const backup = () => this.backups.automatic().catch(() => {});
+    backup(); this.backupTimer = setInterval(backup, 6 * 3600 * 1000); this.backupTimer.unref?.();
     // The license is re-checked once a day; offline, Pro keeps working for a grace period.
     const checkLicense = () => this.license.validate().then(() => this.emitEvent({ type: 'settings-updated' })).catch(() => {});
     if (this.proConfig.storeId) { checkLicense(); this.licenseTimer = setInterval(checkLicense, 6 * 3600 * 1000); this.licenseTimer.unref?.(); }
@@ -137,7 +142,7 @@ export class AppService extends EventEmitter {
     return { ...structuredClone(data), chats: chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(), update: this.publicUpdate(),
       connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
       autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState(),
-      pro: this.license.state(), sync: this.sync.status(), proConfig: { onSale: Boolean(this.proConfig.storeId), checkoutURL: this.proConfig.checkoutURL || null }, ...teamState(this), ...assetState(this),
+      pro: this.license.state(), sync: this.sync.status(), missingFolders: missingFolders(this.store.data.projects, folder => fsSync.existsSync(folder)), proConfig: { onSale: Boolean(this.proConfig.storeId), checkoutURL: this.proConfig.checkoutURL || null }, ...teamState(this), ...assetState(this),
       modelLocks: Object.fromEntries(listModels(this.store.data.settings, this.providers.accounts()).filter(m => m.locked).map(m => [m.selection, m.locked])) };
   }
   async rpc(method, params = {}) {
@@ -360,6 +365,7 @@ export class AppService extends EventEmitter {
       }
       case 'updateSettings': {
         const settings = this.store.data.settings;
+        if (p.autoBackup !== undefined) { if (typeof p.autoBackup !== 'boolean') throw new Error('Invalid backup setting.'); settings.autoBackup = p.autoBackup; }
         if (p.modelEfforts !== undefined) {
           if (!p.modelEfforts || typeof p.modelEfforts !== 'object' || Array.isArray(p.modelEfforts) || Object.keys(p.modelEfforts).length > 200) throw new Error('Invalid model effort preferences.');
           for (const [selection, effort] of Object.entries(p.modelEfforts)) { validateModel(selection); validateEffort(settings, selection, effort); }
@@ -428,7 +434,7 @@ export class AppService extends EventEmitter {
       }
     }
   }
-  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); await this.studioSync.close(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
+  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); clearInterval(this.backupTimer); await this.studioSync.close(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

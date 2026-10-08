@@ -205,6 +205,7 @@ function ProjectSidebar() {
       onClick={e => menu.open(e.currentTarget, items(), { label: current.name, align: 'center' })}><span className={dc('guildHeaderContent') + ' header-label'}><span className={dc('guildName')}>{current.name}</span></span><Icon name="chevron" size={18}/></button>
     <ScrollArea discord="channelScroller" className="sidebar-content">
       <div className="sidebar-search-wrap"><button type="button" className={searchClass} onClick={() => safely(createChat({ projectId: current.id }))}><Icon name="plus" size={14}/>New chat<kbd>Ctrl N</kbd></button></div>
+      {state.missingFolders?.includes(current.id) && <div className="missing-folder" role="alert"><strong>Folder not found</strong><span className="mono">{current.folder}</span><Button size="sm" onClick={() => safely(api.call('chooseFolder').then(folder => folder && action('relinkProject', { id: current.id, folder }, 'Project folder updated')))}>Locate folder</Button></div>}
       <ChatTree projectId={current.id} chats={chats} emptyHint={`Start a chat to work on ${current.name}.`}/>
       <GameSection project={current}/>
       <ConnectionLinks/>

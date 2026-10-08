@@ -256,3 +256,4 @@
 .price-cell, .price-edit { display: inline-flex; align-items: center; gap: 6px; }
 .price-edit input { width: 54px; padding: 3px 6px; border: 0; border-radius: 4px; background: var(--background-base-lowest, var(--background-tertiary)); color: var(--text-default); font: inherit; font-size: 12px; }
 .usage-member { display: flex; align-items: center; gap: 6px; }
+.missing-folder { display: grid; gap: 4px; margin: 8px; padding: 10px; border-radius: 8px; background: var(--danger-muted, rgba(237,66,69,.15)); font-size: 13px; } .missing-folder .mono { color: var(--text-muted); overflow-wrap: anywhere; } .missing-folder .deylan-button { justify-self: start; }

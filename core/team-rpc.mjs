@@ -1,3 +1,4 @@
+import { readBackup, summarize as summarizeBackup } from './backup.mjs';
 // Requests for members, skills, team templates and the Pro license.
 // `teamRPC` returns undefined for methods it does not handle.
 import { cleanMember, memberFromPreset, cleanSkill, MEMBER_LIMIT } from './members.mjs';
@@ -134,6 +135,23 @@ export async function teamRPC(service, method, p) {
       const num = v => { const n = Number(v); if (!Number.isFinite(n) || n < 0 || n > 10000) throw new Error('Enter a price in dollars per million tokens.'); return n; };
       if (p.input === null || p.input === '') delete prices[p.selection]; else prices[p.selection] = { input: num(p.input), output: num(p.output ?? p.input) };
       service.store.save(); return { saved: true };
+    }
+    case 'backupNow': { const file = await service.backups.write(`manual-${Date.now()}.deylanbackup`); return { saved: file.split(/[\\/]/).pop() }; }
+    case 'listBackups': return service.backups.list();
+    case 'previewBackup': return summarizeBackup(readBackup(Buffer.from(String(p.data || ''), 'base64')));
+    case 'restoreBackup': {
+      if (service.agent.runs.size) throw new Error('Stop running tasks before restoring a backup.');
+      let buffer;
+      if (p.name) { if (!/^[\w.-]+\.deylanbackup$/.test(p.name)) throw new Error('Unknown backup.'); const { default: fsp } = await import('node:fs/promises'); buffer = await fsp.readFile(`${service.backups.folder}/${p.name}`); }
+      else buffer = Buffer.from(String(p.data || ''), 'base64');
+      await service.studioSync.stop();
+      const result = await service.backups.restore(buffer);
+      service.emitEvent({ type: 'settings-updated' }); return result;
+    }
+    case 'relinkProject': {
+      const target = project(service, p.id); const { default: fsp } = await import('node:fs/promises');
+      if (typeof p.folder !== 'string' || !(await fsp.stat(p.folder).catch(() => null))?.isDirectory()) throw new Error('Choose a folder that exists.');
+      target.folder = p.folder; service.index.indexes.delete(target.id); service.store.save(); return { folder: target.folder };
     }
     case 'setSyncFolder': return service.sync.configure(p.folder ?? null);
     case 'syncNow': { service.license.require('sync'); return service.sync.run(); }
