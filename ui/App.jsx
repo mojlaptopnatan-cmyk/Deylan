@@ -94,7 +94,7 @@ function Workspace() {
       if (event.type === 'permission-closed') setApprovals(a => a.filter(x => x.id !== event.id));
       if (event.type === 'approval-mode') setState(s => s && ({ ...s, autoApprove: event.enabled }));
       if (event.type === 'mcp-status') setState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
-      if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated', 'schedules-updated', 'members-updated', 'sync-updated'].includes(event.type)) refresh().catch(() => {});
+      if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated', 'schedules-updated', 'members-updated', 'sync-updated', 'reviews-updated', 'board-updated'].includes(event.type)) { refresh().catch(() => {}); window.dispatchEvent(new CustomEvent('deylan-work', { detail: event })); }
       if (event.type === 'themes-updated') { refresh().catch(() => {}); applyThemes(); }
       if (event.type === 'studio-sync') syncEvents.dispatchEvent(new Event('changed'));
       if (event.type === 'publish-progress') publishProgress.dispatchEvent(new CustomEvent('step', { detail: event.text }));

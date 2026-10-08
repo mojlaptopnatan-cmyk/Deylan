@@ -16,6 +16,8 @@ import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
 import { undoChange } from './undo.mjs';
+import { historyEntries, revertTargets } from './project-history.mjs';
+import { workRPC, afterRun } from './work-rpc.mjs';
 import { insertAsset } from './marketplace.mjs';
 import { robloxClient } from './playtest.mjs';
 import { cleanCommand } from './commands.mjs';
@@ -52,6 +54,7 @@ export class AppService extends EventEmitter {
     this.emitEvent = event => {
       // Redact all events crossing into the renderer, including third-party logs.
       this.emit('event', this.vault.publicValue(event));
+      if (event.type === 'run-end' && !this.closed) setImmediate(() => afterRun(this, event.chatId).catch(() => {}));
     };
     this.permissions = new Permissions(this.store, this.emitEvent);
     this.subscriptions = new Subscriptions(directory, subscriptionsOptions);
@@ -75,7 +78,7 @@ export class AppService extends EventEmitter {
     this.tools = new Tools({ license: this.license, icons: this.icons, openCloud: this.openCloud, store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault, providers: this.providers });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
     this.studioSync = new StudioSync({ store: this.store, license: this.license, vault: this.vault, mcp: this.mcp, emit: this.emitEvent, backup: file => this.tools.backup(file), ...(studioSyncOptions || {}) });
-    this.agent.studioSync = this.studioSync; this.tools.recentWrites = new Map(); this.studioSync.writes = this.tools.recentWrites;
+    this.agent.studioSync = this.studioSync; this.tools.recentWrites = new Map(); this.tools.onReview = projectId => this.emitEvent({ type: 'reviews-updated', projectId }); this.tools.onBoard = projectId => this.emitEvent({ type: 'board-updated', projectId }); this.studioSync.writes = this.tools.recentWrites;
     this.backups = new Backups({ store: this.store, version: updates?.current || null });
     this.sync = new Sync({ store: this.store, license: this.license, emit: this.emitEvent });
     this.scheduler = new Scheduler({ store: this.store, agent: this.agent, emit: this.emitEvent, ...schedulerOptions });
@@ -99,6 +102,22 @@ export class AppService extends EventEmitter {
       this.updateTimers = [setTimeout(check, this.updates.firstCheckDelay ?? 20000), setInterval(check, 6 * 3600 * 1000)];
       for (const timer of this.updateTimers) timer.unref?.();
     }
+  }
+  /** Reverses recorded changes, newest first; stops and asks when a file was edited since. */
+  async revertChanges(items, force = false) {
+    items = [...items].sort((a, b) => (b.message.undo.at || b.message.at) - (a.message.undo.at || a.message.at));
+    for (const { chat } of items) if (this.agent.runs.has(chat.id)) throw new Error('Stop the task before undoing its changes.');
+    const done = new Map(); const note = () => { for (const [chat, list] of done) if (list.length) this.recordUndo(chat, list); };
+    let count = 0;
+    for (const { chat, message } of items) {
+      const record = message.undo; const project = record.projectId ? this.store.data.projects.find(x => x.id === record.projectId) : null;
+      if (!project) { note(); throw new Error('The project for this change no longer exists.'); }
+      if (within(this.store.directory, record.file)) { note(); throw new Error('This change cannot be undone.'); }
+      try { const result = await undoChange(record, { backup: file => this.tools.backup(file), force }); if (!done.has(chat)) done.set(chat, []); done.get(chat).push(result); count++; }
+      catch (error) { note(); if (error.code === 'changed') return { needsConfirm: true, message: error.message, undone: count }; throw error; }
+      record.undoneAt = Date.now(); this.index.indexes.delete(project.id); this.semantic?.invalidate?.(project.id);
+    }
+    note(); return { undone: count };
   }
   recordUndo(chat, done) {
     const list = done.map(d => d.removed ? `removed ${d.removed}` : `restored ${d.restored}`).join(', ');
@@ -138,8 +157,9 @@ export class AppService extends EventEmitter {
     } finally { this.emitEvent({ type: 'accounts-updated' }); }
   }
   state() {
-    const { chats, ...data } = this.store.data;
-    return { ...structuredClone(data), chats: chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(), update: this.publicUpdate(),
+    const { chats, projects, ...data } = this.store.data;
+    // Review contents travel on request (listReviews); the state only says how many are open.
+    return { ...structuredClone(data), projects: projects.map(({ reviews, ...project }) => ({ ...structuredClone(project), openReviews: (reviews || []).filter(r => r.status === 'open').length })), chats: chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(), update: this.publicUpdate(),
       connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
       autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState(),
       pro: this.license.state(), sync: this.sync.status(), missingFolders: missingFolders(this.store.data.projects, folder => fsSync.existsSync(folder)), proConfig: { onSale: Boolean(this.proConfig.storeId), checkoutURL: this.proConfig.checkoutURL || null }, ...teamState(this), ...assetState(this),
@@ -305,20 +325,18 @@ export class AppService extends EventEmitter {
       case 'removeMemory': { removeMemory(memoryList(this.store.data, p.projectId || null), p.id); this.store.save(); return { removed: true }; }
       case 'undoChanges': {
         // Newest first, so a file edited twice goes back step by step.
-        const chat = this.store.chat(p.chatId); if (this.agent.runs.has(p.chatId)) throw new Error('Stop the task before undoing its changes.');
+        const chat = this.store.chat(p.chatId);
         if (!Array.isArray(p.messageIds) || !p.messageIds.length || p.messageIds.length > 200) throw new Error('Choose changes to undo.');
         const targets = chat.messages.filter(m => p.messageIds.includes(m.id) && m.undo && !m.undo.undoneAt).reverse();
         if (!targets.length) throw new Error('Those changes were already undone.');
-        const done = [];
-        for (const message of targets) {
-          const record = message.undo; const project = record.projectId ? this.store.data.projects.find(x => x.id === record.projectId) : null;
-          if (!project) throw new Error('The project for this change no longer exists.');
-          if (within(this.store.directory, record.file)) throw new Error('This change cannot be undone.');
-          try { done.push(await undoChange(record, { backup: file => this.tools.backup(file), force: p.force === true })); }
-          catch (error) { if (done.length) this.recordUndo(chat, done); if (error.code === 'changed') return { needsConfirm: true, message: error.message, undone: done.length }; throw error; }
-          record.undoneAt = Date.now(); this.index.indexes.delete(project.id); this.semantic?.invalidate?.(project.id);
-        }
-        this.recordUndo(chat, done); return { undone: done.length };
+        return this.revertChanges(targets.map(message => ({ chat, message })), p.force === true);
+      }
+      case 'projectHistory': { this.store.project(p.projectId); const entries = historyEntries(this.store.data, p.projectId); return { entries: entries.slice(0, Math.min(2000, Math.max(1, Number(p.limit) || 500))), total: entries.length }; }
+      case 'revertHistory': {
+        this.store.project(p.projectId);
+        const targets = revertTargets(historyEntries(this.store.data, p.projectId), { ids: p.ids, memberId: p.memberId, since: p.since === undefined ? undefined : Number(p.since) });
+        if (!targets.length) return { undone: 0 };
+        return this.revertChanges(targets.map(e => { const chat = this.store.chat(e.chatId); return { chat, message: chat.messages.find(m => m.id === e.messageId) }; }), p.force === true);
       }
       case 'switchVersion': {
         const chat = this.store.chat(p.chatId); if (this.agent.runs.has(p.chatId)) throw new Error('Stop the task before switching versions.');
@@ -432,7 +450,7 @@ export class AppService extends EventEmitter {
         const result = await this.index.index(project); if (this.store.data.settings.semanticSearch) return { ...result, semantic: await this.semantic.build(project) }; return result;
       }
       default: {
-        const result = (await teamRPC(this, method, p)) ?? (await assetRPC(this, method, p));
+        const result = (await teamRPC(this, method, p)) ?? (await workRPC(this, method, p)) ?? (await assetRPC(this, method, p));
         if (result === undefined) throw new Error('This operation is not supported.');
         return result;
       }

@@ -5,6 +5,8 @@ import path from 'node:path';
 import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
 import { hashText } from './undo.mjs';
+import { TASK_BOARD_TOOL, runTaskTool } from './tasks.mjs';
+import { gateOn, openReview, propose, viewText } from './reviews.mjs';
 import { RENDER_TOOL, RENDER_ROUNDS, renderCheck, blenderClient } from './blender-loop.mjs';
 import { SEARCH_TOOL, INSERT_TOOL, codeRunner, searchMarketplace, insertAsset } from './marketplace.mjs';
 import { IMAGE_TOOL, generateImage, imageProvider } from './images.mjs';
@@ -57,7 +59,7 @@ export class Tools {
     this.backups = path.join(store.directory, 'recovery');
   }
   definitions(project) {
-    const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL, USE_SKILL_TOOL];
+    const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL, USE_SKILL_TOOL, ...(project ? [TASK_BOARD_TOOL] : [])];
     // The icon library, and Open Cloud once a key is added (Pro).
     if (this.icons) tools.push(...ICON_TOOLS, ROBLOX_ICON_TOOL);
     if (this.license?.active) tools.push(KIT_TOOL, PUBLISH_CHECK_TOOL);
@@ -111,7 +113,7 @@ export class Tools {
       await fs.copyFile(file, backup); await fs.writeFile(backup + '.json', JSON.stringify({ original: file, at: Date.now() })); return backup;
     } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
   }
-  async run(name, args, { project, signal, chatId } = {}) {
+  async run(name, args, { project, signal, chatId, actor = null, memberId = null } = {}) {
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Invalid tool arguments.');
     signal?.throwIfAborted();
     if (name.startsWith('mcp_')) {
@@ -121,6 +123,11 @@ export class Tools {
       validateArguments(input,tool.inputSchema||{type:'object'});await this.permissions.request(project?.id,'external_tool',{server:client.config.name,tool:tool.name,arguments:input},signal);return client.call(tool.name,input,signal);
     }
     if (ASSET_TOOL_NAMES.has(name)) { validateArguments(args, [...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL, ROBLOX_ICON_TOOL].find(t => t.name === name).schema); return runAssetTool(this, name, args, { project, signal }); }
+    if (name === TASK_BOARD_TOOL.name) {
+      // No approval: the board is Deylan's own notes; the user sees every card.
+      validateArguments(args, TASK_BOARD_TOOL.schema);
+      const result = runTaskTool(project, args, { actor: actor || 'Deylan' }); if (args.action !== 'list') { this.store.save(); this.onBoard?.(project.id); } return result;
+    }
     if (name === USE_SKILL_TOOL.name) { validateArguments(args, USE_SKILL_TOOL.schema); return useSkill(this.skills(), args.id); }
     if (name === REMEMBER_TOOL.name) {
       // No approval: memory is context only, and every save is shown in the chat with a Forget button.
@@ -207,8 +214,15 @@ export class Tools {
         const entries = await fs.readdir(directory, { withFileTypes: true });
         return entries.filter(e => !sensitivePath(e.name)).slice(0, 1000).map(e => ({ name: e.name, type: e.isSymbolicLink() ? 'link' : e.isDirectory() ? 'folder' : 'file' }));
       }
+      const gated = gateOn(project) && ['write_file', 'edit_file', 'move_file', 'delete_file'].includes(name);
+      const hold = (file, after) => { const result = propose(project, { chatId, chatTitle: this.store.data.chats.find(c => c.id === chatId)?.title, file, after, actor, memberId }); return result.then(r => { this.store.save(); this.onReview?.(project.id); return r; }); };
       if (name === 'move_file') {
         const from = await this.file(project, args.source, signal); const to = await this.file(project, args.destination, signal);
+        if (gated) {
+          const text = await viewText(project, chatId, from); if (text === null) throw new Error('File does not exist.');
+          if (await viewText(project, chatId, to) !== null) throw new Error('The destination already exists.');
+          await hold(to, text); return hold(from, null);
+        }
         if (!(await fs.stat(from)).isFile()) throw new Error('Only files may be moved.');
         await fs.mkdir(path.dirname(to), { recursive: true });
         await fs.copyFile(from, to, 1); // COPYFILE_EXCL: refuse to overwrite.
@@ -216,9 +230,23 @@ export class Tools {
         this.store.rememberFile(project.id, args.destination); return { moved: args.destination, __undo: { kind: 'move', file: to, path: args.destination, from, fromPath: args.source, after: hashText(await fs.readFile(to)) } };
       }
       const file = await this.file(project, args.path, signal);
+      const proposal = chatId && openReview(project, chatId)?.files[path.relative(project.folder, file).split(path.sep).join('/')];
+      if (gated) {
+        if (name === 'delete_file') { if (await viewText(project, chatId, file) === null) throw new Error('File does not exist.'); return hold(file, null); }
+        let content = args.content;
+        if (name === 'edit_file') {
+          if (typeof args.oldText !== 'string' || !args.oldText) throw new Error('oldText cannot be empty.');
+          const old = await viewText(project, chatId, file); if (old === null) throw new Error('File does not exist.'); const index = old.indexOf(args.oldText);
+          if (index < 0 || old.indexOf(args.oldText, index + 1) >= 0) throw new Error('The text was not found exactly once. Read the file again before editing.');
+          content = old.slice(0, index) + args.newText + old.slice(index + args.oldText.length);
+        }
+        if (typeof content !== 'string' || Buffer.byteLength(content) > 1000000) throw new Error('Writes must contain text under 1 MB.');
+        return hold(file, content);
+      }
       if (name === 'read_file') {
-        const stat = await fs.stat(file); if (!stat.isFile() || stat.size > 1000000) throw new Error('Read limit is 1 MB for text files.');
-        const text = await fs.readFile(file, 'utf8'); if (text.includes('\0')) throw new Error('This is a binary file.');
+        if (proposal && proposal.after === null) throw new Error('This file is deleted in the changes waiting for review.');
+        const stat = proposal ? null : await fs.stat(file); if (stat && (!stat.isFile() || stat.size > 1000000)) throw new Error('Read limit is 1 MB for text files.');
+        const text = proposal ? proposal.after : await fs.readFile(file, 'utf8'); if (text.includes('\0')) throw new Error('This is a binary file.');
         const lines = text.split('\n'); const start = Math.max(1, Math.floor(args.startLine || 1)); const end = Math.min(lines.length, Math.floor(args.endLine || start + 300), start + 1000);
         this.store.rememberFile(project.id, args.path); return { path: args.path, totalLines: lines.length, startLine: start, endLine: end, text: lines.slice(start - 1, end).map((l, i) => `${start + i}: ${l}`).join('\n') };
       }
