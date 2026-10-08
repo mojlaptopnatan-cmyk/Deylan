@@ -56,6 +56,10 @@ export function AdvancedSection() {
       <Slider label={title} min={min} max={max} step={step} value={values[key]} format={v => v.toLocaleString()} onChange={value => setValues(v => ({ ...v, [key]: value }))}/>
     </SettingsRow>)}
     <Updates/>
+    <div className="settings-section-title">Prompts</div>
+    <SettingsRow title="Improve every prompt before sending" description="Off by default. Each request you type is first rewritten to be clearer and more complete (same request, nothing added), then shown to you: press Enter or Send it to send, or keep yours. You can always use Improve (Ctrl+I) or /improve by hand. Uses one quick model call per prompt.">
+      <Switch label="Improve every prompt before sending" checked={Boolean(state.settings.autoImprove)} onChange={on => action('updateSettings', { autoImprove: on }, on ? 'Prompts are improved before sending' : 'Prompts are sent as you type them').catch(() => {})}/>
+    </SettingsRow>
     <div className="settings-section-title">Notifications</div>
     <SettingsRow title="Desktop notifications" description="While Deylan is in the background, show a Windows notification when a task that ran longer than 20 seconds or a Dev Mode run finishes, and when an action needs your approval.">
       <Switch label="Desktop notifications" checked={values.notifications !== false} onChange={on => setValues(v => ({ ...v, notifications: on }))}/>

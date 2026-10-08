@@ -4,7 +4,7 @@ import { openKits } from '../dialogs/KitsDialog.jsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Autocomplete, rank, composerDrops } from './Autocomplete.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { IconButton } from '../components/Button.jsx';
+import { Button, IconButton } from '../components/Button.jsx';
 import { ComposerControl } from '../components/Navigation.jsx';
 import { Presence } from '../components/Display.jsx';
 import { Tooltip } from '../components/Tooltip.jsx';
@@ -36,6 +36,18 @@ export function Composer() {
   const [showCommands, setShowCommands] = useState(false); const undo = useUndo(chat?.id);
   const commands = useMemo(() => allCommands(state.settings.commands), [state.settings.commands]);
   const [busy, setBusy] = useState(false); const [dragging, setDragging] = useState(false); const [files, setFiles] = useState([]);
+  // Prompt improver: a clearer, fuller version of the draft to review before it is used.
+  const [improved, setImproved] = useState(null); const [improving, setImproving] = useState(false);
+  async function improve(source) {
+    const text = (typeof source === 'string' ? source : draftText).trim();
+    if (!text || improving) return;
+    if (text.startsWith('/')) { toast('Commands are sent as they are. Write a request to improve it.', { tone: 'info' }); return; }
+    setImproving(true);
+    try { const result = await api.call('improvePrompt', { chatId: chat?.id || null, projectId: project?.id || null, text }); setImproved({ original: text, text: result.text, model: result.model }); }
+    catch (error) { toast(cleanError(error), { tone: 'danger' }); }
+    finally { setImproving(false); }
+  }
+  const useImproved = () => { pendingCaret.current = 'end'; setDraft(improved.text); setImproved(null); };
   // Where the cursor goes after the app changes the text: applied in the same commit, before more typing.
   const pendingCaret = useRef(null); const [focusTick, setFocusTick] = useState(0);
   const [caret, setCaret] = useState(0); const [pick, setPick] = useState(0); const [closedAt, setClosedAt] = useState(null); const [projectFileList, setProjectFileList] = useState(null);
@@ -75,6 +87,7 @@ export function Composer() {
       setModel(found.selection); toast(`Model: ${found.label}`, { tone: 'success' }); return true;
     }
     if (name === 'remember') { if (!input) return fail('Write the fact after /remember.'); await action('addMemory', { projectId: chat ? chat.projectId || null : project?.id || null, text: input }, 'Remembered'); return true; }
+    if (name === 'improve') { await improve(input || draftText.replace(/^\/improve\s*/i, '')); return false; }
     if (name === 'undo') {
       if (!chat) return fail('Nothing to undo here.');
       const lastPrompt = chat.messages.findLastIndex(m => m.role === 'user' && !m.toolCapture);
@@ -99,8 +112,10 @@ export function Composer() {
   }
   async function send(spoken) {
     const draft = typeof spoken === 'string' ? spoken : draftText;
-    if (!draft.trim() || busy || running) return;
+    if (!draft.trim() || busy || running || improving) return;
     const parsed = parseCommand(draft, commands);
+    // With auto-improve on, a typed request is improved first; you see it and press Enter (or Send it) to send.
+    if (typeof spoken !== 'string' && state.settings.autoImprove && !parsed && !draft.trim().startsWith('/')) { await improve(draft); return; }
     if (!parsed && /^\/[a-z][\w-]*$/i.test(draft.trim())) { toast(`There is no ${draft.trim()} command. Open Commands to see them all.`, { tone: 'warning', action: { label: 'Commands', run: () => setShowCommands(true) } }); return; }
     if (parsed?.command.kind === 'action') { setBusy(true); try { if (await runAction(parsed.command.name, parsed.input)) setDraft(''); } catch {} finally { setBusy(false); } return; }
     const text = parsed ? expandCommand(parsed.command, parsed.input) : draft;
@@ -185,6 +200,8 @@ export function Composer() {
       {dragging && <div className="drop-overlay">Drop images or text files to attach</div>}
       {popupOpen && <Autocomplete title={trigger.kind === 'command' ? 'Commands' : project?.members?.length ? `Members and files matching “${trigger.query}”` : `Project files matching “${trigger.query}”`} items={suggestions} active={pick} onPick={choose} onHover={setPick} empty={trigger.kind === 'command' ? 'No command matches. Open Commands to see them all.' : 'No matching files in this project.'}/>}
       {showCommands && <CommandsPanel close={() => setShowCommands(false)} onUse={useCommand}/>}
+      {improved && <ImprovedPrompt improved={improved} setImproved={setImproved} busy={busy || running} use={useImproved} close={() => { setImproved(null); setFocusTick(t => t + 1); }}
+        send={() => { const text = improved.text; setImproved(null); send(text).then(() => setDraft(current => current.trim() === improved.original.trim() || current.trim() === text.trim() ? '' : current)); }}/>}
       {files.length > 0 && <div className="file-attachments" aria-label="Attached files">{files.map((f, i) => <span className="file-chip" key={i}><Icon name="files" size={14}/><span>{f.name}</span><small>{fileSize(f.size)}</small><IconButton icon="close" size="sm" iconSize={12} label={`Remove ${f.name}`} onClick={() => setFiles(current => current.filter((_, n) => n !== i))}/></span>)}</div>}
       {images.length > 0 && <div className="attachments">{images.map((image, i) => <div className="attachment" key={i}><img src={image.url} alt={image.name}/><small>{image.name}</small><IconButton icon="trash" size="sm" label="Remove image" onClick={() => setImages(current => current.filter((_, n) => n !== i))}/></div>)}</div>}
       <div className={dc('scrollableContainer') + ' composer-scrollable'}>
@@ -195,6 +212,7 @@ export function Composer() {
             <textarea ref={composer} rows={1} aria-label="Message" placeholder={placeholder} value={draft} disabled={busy} onChange={e => { setDraft(e.target.value); setCaret(e.target.selectionStart); setClosedAt(null); }} onSelect={e => setCaret(e.currentTarget.selectionStart)}
               onPaste={e => { const pasted = [...e.clipboardData.files]; if (pasted.length) { e.preventDefault(); attach(pasted).catch(() => {}); } }}
               onKeyDown={e => {
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); improve(); return; }
                 if (popupOpen) {
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick(p => suggestions.length ? (p + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length : 0); return; }
                   if ((e.key === 'Enter' || e.key === 'Tab') && suggestions[pick] && !e.nativeEvent.isComposing) { e.preventDefault(); choose(suggestions[pick]); return; }
@@ -215,6 +233,7 @@ export function Composer() {
         {selection !== 'AUTO' && <EffortSelect state={state} selection={selection} value={effort} compact placement="above" disabled={locked} onChange={setEffort}/>}
         <span className="control-divider" aria-hidden="true"/>
         <Tooltip text="Dev Mode" detail="Director plans the work and assigns specialist agents"><ComposerControl icon="spark" pressed={Boolean(chat?.team)} disabled={locked} onClick={() => safely(configureChat({ model: 'AUTO', effort: 'default', team: !chat?.team }))}>Dev Mode</ComposerControl></Tooltip>
+        <Tooltip text="Improve prompt" detail={state.settings.autoImprove ? 'On for every prompt · Ctrl+I' : 'Clearer and more detailed, same request · Ctrl+I'}><ComposerControl icon="edit" pressed={Boolean(improved) || improving} disabled={!draft.trim() || improving || busy} onClick={() => improve()}>{improving ? 'Improving…' : 'Improve'}</ComposerControl></Tooltip>
         <Tooltip text="Automatically approve every Deylan action" detail="This session only. Off when Deylan restarts."><ComposerControl icon={state.autoApprove ? 'shieldCheck' : 'shield'} tone="warning" pressed={Boolean(state.autoApprove)} onClick={() => safely(action('setAutoApprove', { enabled: !state.autoApprove }))}>Auto Approve</ComposerControl></Tooltip>
         <Tooltip text="Commands" detail="See every / command and what it does"><ComposerControl icon="terminal" aria-haspopup="dialog" onClick={() => setShowCommands(true)}>Commands</ComposerControl></Tooltip>
         <span className="spacer"/>
@@ -246,4 +265,25 @@ function SpeakingStop() {
   const [on, setOn] = useState(false);
   useEffect(() => { const update = () => setOn(speaking()); speechEvents.addEventListener('change', update); return () => speechEvents.removeEventListener('change', update); }, []);
   return on ? <button type="button" className="deylan-icon-button composer-voice speaking" aria-label="Stop reading aloud" title="Stop reading aloud" onClick={stopSpeaking}><Icon name="stop" size={18}/></button> : null;
+}
+
+
+/** The improved prompt, to review before it is used: edit it, use it, send it, or keep yours. */
+function ImprovedPrompt({ improved, setImproved, busy, use, send, close }) {
+  const [showOriginal, setShowOriginal] = useState(false); const area = useRef();
+  useEffect(() => { area.current?.closest('.improved-prompt')?.querySelector('[data-autofocus]')?.focus(); }, []);
+  useLayoutEffect(() => { const el = area.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`; } }, [improved.text]);
+  const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } };
+  return <section className="improved-prompt" role="dialog" aria-label="Improved prompt" onKeyDown={key}>
+    <header><Icon name="edit" size={16}/><strong>Improved prompt</strong><span>Same request, clearer and more complete{improved.model ? ` · ${improved.model}` : ''}. Edit it if you like.</span><IconButton icon="close" size="sm" label="Keep my prompt" onClick={close}/></header>
+    <textarea ref={area} aria-label="Improved prompt text" value={improved.text} onChange={e => setImproved(current => ({ ...current, text: e.target.value }))} maxLength={20000}/>
+    {showOriginal && <div className="improved-original"><small>Your version</small><p>{improved.original}</p></div>}
+    <footer>
+      <button type="button" className="deylan-button link" onClick={() => setShowOriginal(v => !v)}>{showOriginal ? 'Hide my version' : 'Compare with mine'}</button>
+      <span className="spacer"/>
+      <Button size="sm" variant="ghost" onClick={close}>Keep mine</Button>
+      <Button size="sm" variant="secondary" onClick={use}>Use it</Button>
+      <Button size="sm" icon="send" data-autofocus disabled={busy || !improved.text.trim()} onClick={send}>Send it</Button>
+    </footer>
+  </section>;
 }

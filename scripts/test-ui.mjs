@@ -24,7 +24,9 @@ const provider = http.createServer(async (req, res) => {
   const body = JSON.parse(raw); const end = body.input?.at(-1) || body.messages?.at(-1);
   let output;
   const decision = /MYAI_DIRECTOR_([A-Z_]+)/.exec(body.instructions || body.system || '')?.[1];
-  if (decision) {
+  if (JSON.stringify(body).includes("You rewrite a user's request")) {
+    output = [{ type: 'message', content: [{ type: 'output_text', text: 'Make the shop GUI work well on phones.\n\nWhat I want:\n- Buttons big enough to tap\n- The item list scrolls with one finger\n\nDone when: I can buy an item on a phone screen without zooming.' }] }];
+  } else if (decision) {
     let answer;
     if (decision === 'PLAN') answer = { goal: 'Complete the user task', architecture: 'Preserve existing systems.', criteria: ['Requested output is complete'], tasks: [{ id: 'worker', role: 'Programming', task: 'Complete the original user task', dependencies: [], difficulty: 3, skills: { coding: 2 }, access: 'work', toolNames:['write_file'], needsImages: false, model: 'openai:gpt-ui-test', effort: 'high', acceptance: ['Complete the requested task and report actual validation'] }] };
     else if (decision === 'INTEGRATION') {
@@ -194,6 +196,22 @@ try {
   await page.getByRole('heading', { name: 'Create or edit project files' }).waitFor(); await page.getByRole('button', { name: 'Allow once', exact: true }).click();
   await page.getByText('Saved inventory.luau after approval. Studio testing has not run.', { exact: true }).waitFor(); assert.equal(await fs.readFile(path.join(folder, 'inventory.luau'), 'utf8'), 'return { equipped = true }');
   await page.getByRole('button', { name: 'Back to the chat' }).click();
+  // Prompt improver: same request, clearer; reviewed before use; nothing is sent until you choose.
+  const box = page.getByLabel('Message', { exact: true });
+  await box.fill('make shop gui work on phone');
+  const messagesBefore = service.store.data.chats[0].messages.length;
+  await page.getByRole('button', { name: 'Improve', exact: true }).click();
+  const improvedPanel = page.getByRole('dialog', { name: 'Improved prompt' });
+  await improvedPanel.getByLabel('Improved prompt text').waitFor();
+  assert.match(await improvedPanel.getByLabel('Improved prompt text').inputValue(), /^Make the shop GUI work well on phones\.[\s\S]*Done when:/);
+  assert.equal(service.store.data.chats[0].messages.length, messagesBefore, 'improving sends nothing');
+  await improvedPanel.getByRole('button', { name: 'Compare with mine' }).click(); await improvedPanel.getByText('make shop gui work on phone').waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Improve-Prompt.png'), animations: 'disabled' }).catch(() => {});
+  await improvedPanel.getByRole('button', { name: 'Keep mine' }).click(); await improvedPanel.waitFor({ state: 'detached' });
+  assert.equal(await box.inputValue(), 'make shop gui work on phone');
+  await box.press('Control+i'); await improvedPanel.getByRole('button', { name: 'Use it' }).click();
+  assert.match(await box.inputValue(), /^Make the shop GUI work well on phones\./);
+  await box.fill('');
   // Undo all the file changes of that reply (a Dev Mode specialist made them).
   await page.getByRole('group', { name: 'File changes in this reply' }).last().getByRole('button', { name: 'Undo all', exact: true }).click();
   await page.getByText(/Undid 1 file change/).first().waitFor(); await assert.rejects(fs.stat(path.join(folder, 'inventory.luau')), /ENOENT/);
@@ -591,5 +609,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode in its own #dev- text channel (pinned stats, plan, reports, answer, details) and the in-chat link; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions, removing a member from a layered confirmation and Deylan Pro; #tasks board and stand-up; history and revert; the optional review gate; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode in its own #dev- text channel (pinned stats, plan, reports, answer, details) and the in-chat link; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; the prompt improver (Improve, Ctrl+I, compare, keep mine, use it); scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions, removing a member from a layered confirmation and Deylan Pro; #tasks board and stand-up; history and revert; the optional review gate; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

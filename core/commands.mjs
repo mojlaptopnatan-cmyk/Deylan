@@ -24,6 +24,7 @@ export const BUILTIN_COMMANDS = [
   { name: 'dev', kind: 'action', group: 'Chat', description: 'Turn Dev Mode on or off (a Director plans and assigns specialists).', example: '/dev' },
   { name: 'remember', kind: 'action', group: 'Memory', input: 'a lasting fact', description: 'Save a fact to memory for future chats.', example: '/remember the currency is Gems, never Coins' },
   { name: 'undo', kind: 'action', group: 'Chat', description: 'Undo the file changes of the last reply.', example: '/undo' },
+  { name: 'improve', kind: 'action', group: 'Chat', input: 'a prompt (or leave empty to improve what you typed)', description: 'Rewrite a prompt to be clearer and more detailed, without changing what you ask.', example: '/improve make shop gui work on phone' },
   { name: 'standup', kind: 'action', group: 'Team', description: 'Stand-up report: what each member finished, is doing and does next.', example: '/standup' },
   { name: 'task', kind: 'action', group: 'Team', input: 'a card title, optionally @Member', description: 'Add a card to the task board.', example: '/task @Kai make the shop work on phones' },
   { name: 'export', kind: 'action', group: 'Chat', description: 'Export this chat as a Markdown file.', example: '/export' },

@@ -323,6 +323,11 @@ export class AppService extends EventEmitter {
       case 'addMemory': { const entry = addMemory(memoryList(this.store.data, p.projectId || null), p.text, { source: 'user' }); this.store.save(); return entry; }
       case 'updateMemory': { const entry = updateMemory(memoryList(this.store.data, p.projectId || null), p.id, { text: p.text, pinned: p.pinned }); this.store.save(); return entry; }
       case 'removeMemory': { removeMemory(memoryList(this.store.data, p.projectId || null), p.id); this.store.save(); return { removed: true }; }
+      case 'improvePrompt': {
+        const chat = p.chatId ? this.store.chat(p.chatId) : null;
+        const project = chat?.projectId ? this.store.project(chat.projectId) : p.projectId ? this.store.project(p.projectId) : null;
+        return this.agent.improvePrompt(p.text, { project, chatId: chat?.id || null });
+      }
       case 'teamNote': {
         // A message from you in the Dev Mode team chat; the Director and specialists read it on their next step.
         const chat = this.store.chat(p.chatId); const o = chat.orchestration;
@@ -393,6 +398,7 @@ export class AppService extends EventEmitter {
       }
       case 'updateSettings': {
         const settings = this.store.data.settings;
+        if (p.autoImprove !== undefined) { if (typeof p.autoImprove !== 'boolean') throw new Error('Invalid setting.'); settings.autoImprove = p.autoImprove; }
         if (p.speakReplies !== undefined) { if (typeof p.speakReplies !== 'boolean') throw new Error('Invalid voice setting.'); settings.speakReplies = p.speakReplies; }
         if (p.speechVoice !== undefined) { if (p.speechVoice !== null && (typeof p.speechVoice !== 'string' || p.speechVoice.length > 200)) throw new Error('Invalid voice.'); settings.speechVoice = p.speechVoice; }
         if (p.speechRate !== undefined) { const r = Number(p.speechRate); if (!(r >= 0.5 && r <= 2)) throw new Error('Invalid speed.'); settings.speechRate = r; }

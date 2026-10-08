@@ -8,6 +8,7 @@ import { cleanFiles, readMentions, withAttachments } from './attachments.mjs';
 import { learnedBias, needsJudge, judgeModel, judgePrompt, recordAutoFeedback } from './auto.mjs';
 import { modelInfo, validateEffort, availableModels, rankModels, chooseEffort, assessPrompt, modelLock, isCreditError } from './models.mjs';
 import { Orchestrator, publicChat, ActionQueue } from './orchestrator.mjs';
+import { IMPROVER_SYSTEM, improverInput, cleanImproved } from './prompt-improver.mjs';
 import { findMention, mentionsEveryone, memberPrompt, memberTools, skillIndex } from './members.mjs';
 
 export function routeModel(selection, text, settings, accounts) {
@@ -127,6 +128,20 @@ export class Agent {
       chat.messages.push({ id: newId(), role: 'notice', text: message, at: Date.now() }); this.store.save(); this.changed(chat);
     } finally { if (member) this.memberActivity(project, member, chatId, null); this.runs.delete(chatId); this.runUsage.delete(chatId); this.emit({ type: 'run-end', chatId }); }
     return result;
+  }
+  /** Rewrites a draft prompt to be clearer and fuller, without doing the task. */
+  async improvePrompt(text, { project = null, chatId = null, signal } = {}) {
+    if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new Error('Write a prompt under 20,000 characters to improve.');
+    const settings = this.store.data.settings; const accounts = this.providers.accounts ? this.providers.accounts() : this.vault.status();
+    this.checkLimits(project, null);
+    const ranked = rankModels(availableModels(settings, accounts), { difficulty: 3, skills: { coding: 1, reasoning: 2, design: 1 } })[0];
+    if (!ranked) throw new Error('Sign in to an account to improve prompts.');
+    const chosen = { ...ranked, effort: chooseEffort(ranked, 2) };
+    const connected = [...(this.tools.mcp?.values?.() || [])].filter(c => c.status === 'connected').map(c => c.config?.name).filter(Boolean).slice(0, 8);
+    const output = await this.providers.complete({ ...chosen, system: IMPROVER_SYSTEM, messages: [{ role: 'user', text: improverInput(this.vault.redact(text), { project, members: project?.members || [], connected }) }], tools: [], maxTokens: 3000, signal });
+    const used = usageTokens(output.usage);
+    if (used) recordUsage(this.store.data, { provider: chosen.provider, model: chosen.model, chatId, projectId: project?.id || null, memberId: null, ...used });
+    return { text: this.vault.redact(cleanImproved(output.text, text)), model: chosen.model };
   }
   /** One short answer from a member (a review comment, a stand-up report): no tools, member's model or the best available one. */
   async memberComplete(project, member, { chatId = null, instruction, text, signal, maxTokens = 1500 }) {
