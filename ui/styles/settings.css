@@ -169,3 +169,16 @@
 .update-progress { height: 6px; margin: 0 0 10px; border-radius: 3px; background: var(--background-modifier-accent, rgba(255,255,255,.08)); overflow: hidden; }
 .update-progress span { display: block; height: 100%; background: var(--brand-experiment, var(--brand-500)); transition: width .2s; }
 .update-notes { max-height: 240px; overflow: auto; margin: 8px 0 0; padding: 10px; border-radius: 4px; background: var(--background-base-lowest, var(--background-tertiary)); color: var(--text-default); font-size: 13px; white-space: pre-wrap; }
+
+/* Memory */
+.deylan-memory-toolbar { display: flex; gap: 8px; margin: 12px 0; }
+.deylan-memory-toolbar select { flex: 1; }
+.deylan-memory-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.deylan-memory-list > li { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--border-subtle, var(--background-modifier-accent)); }
+.deylan-memory-list > li .input-row { flex: 1; }
+.deylan-memory-list > li.pinned { background: color-mix(in srgb, var(--brand-experiment) 8%, transparent); }
+.deylan-memory-list .memory-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.deylan-memory-list .memory-text span { color: var(--text-default); font-size: 14px; overflow-wrap: anywhere; }
+.deylan-memory-list .memory-text small { color: var(--text-muted); font-size: 12px; }
+.deylan-memory-list .memory-actions { display: flex; gap: 2px; opacity: .6; }
+.deylan-memory-list > li:hover .memory-actions, .deylan-memory-list .memory-actions:focus-within { opacity: 1; }

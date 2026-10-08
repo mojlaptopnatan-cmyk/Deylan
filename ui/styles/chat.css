@@ -246,3 +246,10 @@
 .deylan-changes-bar > svg { flex: none; color: var(--brand-experiment); }
 .deylan-changes-bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deylan-changes-bar small { margin-left: 6px; color: var(--text-muted); font-size: 12px; }
+
+/* Memory notes in the chat */
+.deylan-memory-note { display: flex; align-items: center; gap: 8px; margin: 2px 48px 2px 72px; max-width: 640px; padding: 6px 8px 6px 10px; border-radius: var(--radius-small); background: var(--background-base-lower); color: var(--text-default); font-size: 13px; }
+.deylan-memory-note .icon { flex: none; color: var(--brand-experiment); }
+.deylan-memory-note > span:nth-child(2) { flex: 1; min-width: 0; }
+.deylan-memory-note.gone { opacity: .6; }
+.deylan-memory-note small { color: var(--text-muted); }

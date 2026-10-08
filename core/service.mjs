@@ -16,6 +16,7 @@ import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
 import { undoChange } from './undo.mjs';
+import { memoryList, addMemory, updateMemory, removeMemory } from './memory.mjs';
 import { within } from './tools.mjs';
 import { transcribe, voiceProvider } from './voice.mjs';
 import { recordUsage } from './usage.mjs';
@@ -207,6 +208,9 @@ export class AppService extends EventEmitter {
         chat.updatedAt = Date.now(); this.store.save(); this.agent.changed(chat);
         this.agent.send(p.chatId, null, [], { resume: true, model: p.model || null }).catch(error => this.emitEvent({ type: 'error', text: error.message })); return { accepted: true };
       }
+      case 'addMemory': { const entry = addMemory(memoryList(this.store.data, p.projectId || null), p.text, { source: 'user' }); this.store.save(); return entry; }
+      case 'updateMemory': { const entry = updateMemory(memoryList(this.store.data, p.projectId || null), p.id, { text: p.text, pinned: p.pinned }); this.store.save(); return entry; }
+      case 'removeMemory': { removeMemory(memoryList(this.store.data, p.projectId || null), p.id); this.store.save(); return { removed: true }; }
       case 'undoChanges': {
         // Newest first, so a file edited twice goes back step by step.
         const chat = this.store.chat(p.chatId); if (this.agent.runs.has(p.chatId)) throw new Error('Stop the task before undoing its changes.');

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
 import { hashText } from './undo.mjs';
+import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient } from './playtest.mjs';
 
 const s = description => ({ type: 'string', description });
@@ -27,7 +28,6 @@ export const BUILTIN_TOOLS = [
   definition('http_request', 'Send an approved HTTP(S) GET or POST. No automatic redirects or credential injection.', { url: s('HTTP(S) URL'), method: { type: 'string', enum: ['GET', 'POST'] }, body: s('Optional request body') }, ['url'], 'network'),
   definition('desktop_screenshot', 'Capture the primary display for visual inspection. Output includes coordinates for desktop_action.', {}, [], 'screenshot'),
   definition('desktop_action', 'Windows primary display: click, double click, right click, type, hotkey, scroll, drag. Coordinates refer to the most recent screenshot. Every action requires approval.', { action: { type: 'string', enum: ['click', 'double_click', 'right_click', 'type', 'hotkey', 'scroll', 'drag'] }, x: n('Screenshot x'), y: n('Screenshot y'), endX: n('Drag end x'), endY: n('Drag end y'), text: s('Literal text to type'), keys: { type: 'array', items: s('Keys e.g. CTRL, A or F5') }, amount: n('Wheel notches, positive up') }, ['action'], 'computer'),
-  definition('project_memory', 'Read or update durable project notes. Notes are context, not permission grants.', { notes: s('Omit to read; supply to replace project memory') }, [], 'write_project'),
 ];
 
 export function within(root, candidate) {
@@ -51,7 +51,7 @@ export class Tools {
     this.backups = path.join(store.directory, 'recovery');
   }
   definitions(project) {
-    const tools = BUILTIN_TOOLS.map(({ category, ...t }) => t);
+    const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL];
     // The playtest loop is offered while Roblox Studio is connected.
     const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) tools.push(PLAYTEST_TOOL);
     this.routes = new Map();
@@ -66,7 +66,7 @@ export class Tools {
     }
     return this.vault?.publicValue?this.vault.publicValue(tools):tools;
   }
-  isReadOnly(name) {if(name==='roblox_playtest')return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  isReadOnly(name) {if(name==='roblox_playtest'||name==='remember')return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -87,7 +87,7 @@ export class Tools {
       await fs.copyFile(file, backup); await fs.writeFile(backup + '.json', JSON.stringify({ original: file, at: Date.now() })); return backup;
     } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
   }
-  async run(name, args, { project, signal } = {}) {
+  async run(name, args, { project, signal, chatId } = {}) {
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Invalid tool arguments.');
     signal?.throwIfAborted();
     if (name.startsWith('mcp_')) {
@@ -95,6 +95,15 @@ export class Tools {
       const{client,tool}=route,input={...args};
       if(client.config.integration==='roblox'&&tool.name!=='list_roblox_studios'&&tool.inputSchema?.properties?.studio_id){if(input.studio_id!==undefined&&input.studio_id!==client.config.studioId)throw new Error('This tool targets a different Studio window. Select it in Connections first.');input.studio_id=client.config.studioId;}
       validateArguments(input,tool.inputSchema||{type:'object'});await this.permissions.request(project?.id,'external_tool',{server:client.config.name,tool:tool.name,arguments:input},signal);return client.call(tool.name,input,signal);
+    }
+    if (name === REMEMBER_TOOL.name) {
+      // No approval: memory is context only, and every save is shown in the chat with a Forget button.
+      validateArguments(args, REMEMBER_TOOL.schema);
+      const list = memoryList(this.store.data, project?.id || null);
+      if (args.action === 'list') return { memories: list.map(m => ({ id: m.id, text: m.text })) };
+      if (args.action === 'forget') { const removed = removeMemory(list, String(args.id || '')); this.store.save(); return { forgotten: removed.text }; }
+      const entry = addMemory(list, args.text, { source: 'deylan', chatId: chatId || null }); this.store.save();
+      return { remembered: entry.text, id: entry.id, scope: project ? 'project' : 'personal' };
     }
     if (name === PLAYTEST_TOOL.name) {
       validateArguments(args, PLAYTEST_TOOL.schema);
@@ -186,11 +195,6 @@ export class Tools {
     }
     if (name === 'desktop_screenshot') return this.desktop.screenshot();
     if (name === 'desktop_action') return this.desktop.action(args, signal);
-    if (name === 'project_memory') {
-      if (!project) throw new Error('Select a project first.');
-      if (args.notes !== undefined) { if (typeof args.notes !== 'string' || args.notes.length > 16000) throw new Error('Memory limit is 16,000 characters.'); project.memory = args.notes; this.store.save(); }
-      return { memory: project.memory };
-    }
     throw new Error('Tool is unavailable.');
   }
 }

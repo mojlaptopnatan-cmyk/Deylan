@@ -37,6 +37,19 @@ export function useUndo(chatId) {
   };
 }
 
+/** A memory Deylan saved, shown in the chat with a way to forget it. */
+function MemoryNote({ message: m, chat }) {
+  const { state, action, safely } = useApp(); const r = m.result || {};
+  const list = (chat.projectId ? state.projects.find(p => p.id === chat.projectId)?.memories : state.settings.memories) || [];
+  const exists = r.id && list.some(x => x.id === r.id);
+  const text = r.remembered || r.forgotten; if (!text || r.error) return null;
+  return <div className={'deylan-memory-note' + (r.remembered && !exists ? ' gone' : '')} role="note"><Icon name="brain" size={16} className="icon"/>
+    <span>{r.remembered ? <>Remembered{r.scope === 'personal' ? ' (personal)' : ''}: <strong>{text}</strong></> : <>Forgot: <s>{text}</s></>}</span>
+    {r.remembered && exists && <Button variant="ghost" size="sm" onClick={() => safely(action('removeMemory', { projectId: chat.projectId || null, id: r.id }, 'Forgotten'))}>Forget</Button>}
+    {r.remembered && !exists && <small>forgotten</small>}
+  </div>;
+}
+
 function ToolResult({ message: m, chatId, running }) {
   const failed = Boolean(m.result?.error); const undo = useUndo(chatId); const u = m.undo;
   return <details className={'deylan-tool-result ' + (failed ? 'failed' : '') + (u?.undoneAt ? ' undone' : '')}>
@@ -179,7 +192,8 @@ export function MessageList({ chat }) {
   let previous = null;
   return chat.messages.map(m => {
     let node;
-    if (m.role === 'tool' || m.role === 'change') { node = <li className="deylan-list-item"><ToolResult message={m} chatId={chat.id} running={running}/></li>; previous = null; }
+    if (m.role === 'tool' && m.name === 'remember' && (m.result?.remembered || m.result?.forgotten)) { node = <li className="deylan-list-item"><MemoryNote message={m} chat={chat}/></li>; previous = null; }
+    else if (m.role === 'tool' || m.role === 'change') { node = <li className="deylan-list-item"><ToolResult message={m} chatId={chat.id} running={running}/></li>; previous = null; }
     else if (m.role === 'notice') { node = <li className={dc('messageListItem') + ' deylan-list-item'}><div className={dc('systemMessage') + ' deylan-system-message'} role="note"><Icon name="info" size={18}/><span>{m.text}</span></div></li>; previous = null; }
     else {
       const start = !previous || authorOf(previous) !== authorOf(m) || (m.at || 0) - (previous.at || 0) > GROUP_WINDOW || Boolean(m.toolCapture);

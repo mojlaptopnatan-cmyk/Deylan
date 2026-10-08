@@ -30,6 +30,8 @@ export class Store {
     // Workspaces from before Gemini was added.
     this.data.settings.models = { ...defaultSettings().models, ...this.data.settings.models };
     this.data.settings.modelCatalog = { ...defaultSettings().modelCatalog, ...this.data.settings.modelCatalog };
+    // Free-text project memory from earlier versions becomes the first memory entry.
+    for (const project of this.data.projects) if (!project.memories) { project.memories = project.memory?.trim() ? [{ id: newId(), text: project.memory.trim().slice(0, 2000), source: 'user', chatId: null, at: Date.now() }] : []; project.memory = ''; }
     const legacyModes = this.data.chats.some(chat => Object.hasOwn(chat, 'mode'));
     for (const chat of this.data.chats) delete chat.mode;
     if (legacyModes) this.flush();
@@ -61,7 +63,7 @@ export class Store {
     if (typeof name !== 'string' || !name.trim()) throw new Error('Give the project a name.');
     const resolved = fs.realpathSync(folder);
     if (!fs.statSync(resolved).isDirectory()) throw new Error('Choose a folder.');
-    const project = { id: newId(), name: name.trim().slice(0, 120), folder: resolved, instructions: '', defaultModel: 'AUTO', defaultEffort: 'default', policies: {}, mcpIds: [], files: [], memory: '', createdAt: Date.now() };
+    const project = { id: newId(), name: name.trim().slice(0, 120), folder: resolved, instructions: '', defaultModel: 'AUTO', defaultEffort: 'default', policies: {}, mcpIds: [], files: [], memory: '', memories: [], createdAt: Date.now() };
     this.data.projects.push(project); this.save(); return project;
   }
   category(id) {
