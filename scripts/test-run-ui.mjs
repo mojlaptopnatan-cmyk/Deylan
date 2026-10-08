@@ -87,7 +87,7 @@ try {
   // In the chat the live run is a link with live numbers; the Agents view has the live details.
   await page.getByRole('group', { name: 'Dev Mode progress' }).getByText(/working now/).waitFor();
   assert.match(await page.getByRole('group', { name: 'Dev Mode progress' }).innerText(), /1m \d+s/);
-  await page.getByRole('button', { name: 'Agents', exact: true }).click();
+  await page.getByRole('button', { name: 'Agents', exact: true }).click(); await page.getByRole('tab', { name: 'Dev Mode runs' }).click();
   const activity = page.locator('.deylan-dev-run.full');
   await activity.locator('.dev-now-row').getByText('Model is reasoning', { exact: true }).waitFor();
   assert.match(await activity.innerText(), /1m \d+s/);
@@ -132,7 +132,7 @@ try {
     activity: [step(1, 'director', 'Alex · Lead', 'Planning tasks and selecting specialists', 'stage', 'Plan'), step(14, 'director', 'Alex · Lead', 'Plan ready · 3 specialist assignments', 'complete', 'Plan'), step(20, 'server', 'Kai · Veteran Scripter', 'Running write_file', 'stage'), step(130, 'gui', 'Rin · UI Designer', 'Needs revision: Buttons are 30px on phones', 'retry', 'Review'), step(220, 'data', 'Odin · Data Engineer', 'Set aside after 2 revisions: Still no BindToClose.', 'error', 'Review')] };
   chat.messages.push({ id: 'shop-answer', role: 'assistant', partial: true, text: 'The shop and its GUI are done.\n\n**Still open**\n- **Odin · Data Engineer:** Coins are not saved when the server shuts down.', at: t0 + 250000 });
   service.agent.changed(chat);
-  await page.getByRole('button', { name: 'Agents', exact: true }).click();
+  await page.getByRole('button', { name: 'Agents', exact: true }).click(); await page.getByRole('tab', { name: 'Dev Mode runs' }).click();
   const full = page.locator('.deylan-dev-run.full');
   await full.getByRole('region', { name: 'Still open' }).getByText('1 item still open').waitFor();
   // The run opens on its team chat: messages by member, mentions, a reply to a result, actions, and the member list.
