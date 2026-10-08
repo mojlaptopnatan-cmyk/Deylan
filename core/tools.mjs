@@ -6,7 +6,7 @@ import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
 import { hashText } from './undo.mjs';
 import { TASK_BOARD_TOOL, runTaskTool } from './tasks.mjs';
-import { gateOn, openReview, propose, viewText } from './reviews.mjs';
+import { gateOn, openReview, propose, viewText, reviewPath } from './reviews.mjs';
 import { RENDER_TOOL, RENDER_ROUNDS, renderCheck, blenderClient } from './blender-loop.mjs';
 import { SEARCH_TOOL, INSERT_TOOL, codeRunner, searchMarketplace, insertAsset } from './marketplace.mjs';
 import { IMAGE_TOOL, generateImage, imageProvider } from './images.mjs';
@@ -230,7 +230,7 @@ export class Tools {
         this.store.rememberFile(project.id, args.destination); return { moved: args.destination, __undo: { kind: 'move', file: to, path: args.destination, from, fromPath: args.source, after: hashText(await fs.readFile(to)) } };
       }
       const file = await this.file(project, args.path, signal);
-      const proposal = chatId && openReview(project, chatId)?.files[path.relative(project.folder, file).split(path.sep).join('/')];
+      const proposal = chatId && openReview(project, chatId)?.files[await reviewPath(project, file)];
       if (gated) {
         if (name === 'delete_file') { if (await viewText(project, chatId, file) === null) throw new Error('File does not exist.'); return hold(file, null); }
         let content = args.content;

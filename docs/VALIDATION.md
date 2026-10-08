@@ -39,6 +39,11 @@ usage, daily limits, voices, history, reviews and task-board behavior.
   elapsed-time and provider-wait display, response counts, history and an
   incomplete run's visible error. External wallpaper URLs were replaced
   by gradients for offline QA; app rendering and theme rules were real.
+- The first Windows build caught a review-path mismatch between a stored
+  project folder and canonical tool paths. Review proposals and reads now
+  resolve the root with the same async realpath API as file tools. Added a
+  folder-alias/junction regression covering relative keys and proposed reads.
+  All 20 focused file/review/history/task-board tests passed locally.
 - Live authenticated model responses and the user's Windows Studio were
   not available in this environment. Execution regression tests use real
   file tools and approvals with controlled provider fixtures.

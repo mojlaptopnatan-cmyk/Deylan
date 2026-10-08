@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { AppService } from '../core/service.mjs';
-import { lineDiff } from '../core/reviews.mjs';
+import { lineDiff, propose, viewText, reviewPath } from '../core/reviews.mjs';
 import { fixture } from './helpers.mjs';
 
 async function setup(t) {
@@ -25,6 +25,19 @@ async function setup(t) {
 }
 const read = (folder, file) => fs.readFile(path.join(folder, file), 'utf8').catch(e => e.code);
 const idle = async s => { for (let i = 0; i < 100 && s.agent.runs.size; i++) await new Promise(r => setTimeout(r, 20)); await new Promise(r => setTimeout(r, 30)); };
+
+test('review paths and proposed reads use the canonical project root through a folder alias', async t => {
+  const f = await fixture(t); const alias = path.join(f.root, 'project-link');
+  await fs.symlink(f.folder, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const project = { ...f.project, folder: alias };
+  const file = path.join(await fs.realpath(f.folder), 'shop.luau');
+  await fs.writeFile(file, 'original');
+  assert.equal(await reviewPath(project, file), 'shop.luau');
+  const held = await propose(project, { chatId: 'alias-test', file, after: 'proposed' });
+  assert.equal(held.proposed, 'shop.luau');
+  assert.equal(await viewText(project, 'alias-test', file), 'proposed');
+  assert.equal(await fs.readFile(file, 'utf8'), 'original');
+});
 
 test('history lists every change with its member and reverts by change, member or time', async t => {
   const { s, scripts, chat, folder, project } = await setup(t);

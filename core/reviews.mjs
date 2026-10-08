@@ -26,11 +26,17 @@ async function diskText(file) {
 
 /** The text a chat sees for a file: its open review's proposal, else the disk. */
 export async function viewText(project, chatId, file) {
-  const entry = chatId && openReview(project, chatId)?.files[relative(project, file)];
+  const entry = chatId && openReview(project, chatId)?.files[await reviewPath(project, file)];
   return entry ? entry.after : diskText(file);
 }
 
-const relative = (project, file) => path.relative(project.folder, file).split(path.sep).join('/');
+// Tools return real paths. Resolve the stored project folder through the same
+// async realpath API so Windows junctions/drive aliases do not turn an in-project
+// file into an apparent traversal outside the project.
+export async function reviewPath(project, file) {
+  const root = await fs.realpath(project.folder);
+  return path.relative(root, file).split(path.sep).join('/');
+}
 
 /** Holds a change in the chat's open review instead of writing it. */
 export async function propose(project, { chatId, chatTitle, file, after, actor = null, memberId = null }) {
@@ -38,7 +44,7 @@ export async function propose(project, { chatId, chatTitle, file, after, actor =
   project.reviews ||= [];
   let review = openReview(project, chatId);
   if (!review) { review = { id: newId(), chatId, title: chatTitle || 'Changes', status: 'open', files: {}, comments: [], createdAt: Date.now(), updatedAt: Date.now() }; project.reviews.push(review); }
-  const key = relative(project, file);
+  const key = await reviewPath(project, file);
   if (!review.files[key] && Object.keys(review.files).length >= MAX_FILES) throw new Error(`A review holds up to ${MAX_FILES} files. Ask the user to apply or reject it first.`);
   const entry = review.files[key] || { before: await diskText(file) };
   Object.assign(entry, { after, actor, memberId, at: Date.now() });
