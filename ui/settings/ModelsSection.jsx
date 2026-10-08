@@ -7,6 +7,7 @@ import { Select } from '../components/Select.jsx';
 import { EffortSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
 import { providerLabel, PROVIDERS } from '../lib/api.js';
+import { dc } from '../theme/discord.js';
 
 export function ModelsSection() {
   const { state, action } = useApp();
@@ -14,7 +15,7 @@ export function ModelsSection() {
     <p className="lead">Choose provider defaults and supported reasoning levels. Capability ratings are estimates; provider metadata controls which effort settings are available.</p>
     {PROVIDERS.map(provider => {
       const model = state.settings.models[provider];
-      return <section className="settings-group" key={provider} aria-label={`${providerLabel(provider)} models`}>
+      return <section className={dc('settingsCard') + ' settings-group'} key={provider} aria-label={`${providerLabel(provider)} models`}>
         <div className="group-header"><h3>{providerLabel(provider)}</h3><Badge tone={state.accounts[provider] ? 'success' : 'neutral'}>{state.settings.modelCatalog[provider]?.length || 0} models</Badge><Button variant="secondary" size="sm" icon="refresh" disabled={!state.accounts[provider]} onClick={() => action('refreshModels', { provider }, 'Model list refreshed').catch(() => {})}>Refresh</Button></div>
         <SettingsRow title="Default model" description="Used when a chat picks this provider.">
           <div className="row-select"><Select ariaLabel={`${providerLabel(provider)} default model`} value={model} options={[{ value: '', label: 'Choose a default model' }, ...(state.settings.modelCatalog[provider] || []).map(m => ({ value: m.id, label: m.label, disabled: Boolean(state.modelLocks?.[`${provider}:${m.id}`]), description: state.modelLocks?.[`${provider}:${m.id}`] }))]} onChange={value => action('updateSettings', { models: { [provider]: value } }).catch(() => {})}/></div>
@@ -39,7 +40,7 @@ export function ModelsSection() {
 function AutoSettings() {
   const { state, action } = useApp();
   const learned = Object.keys(state.settings.autoLearning || {}).length;
-  return <section className="settings-group" aria-label="Auto">
+  return <section className={dc('settingsCard') + ' settings-group'} aria-label="Auto">
     <div className="group-header"><h3>Auto</h3></div>
     <SettingsRow title="Second opinion for borderline prompts" description="When Auto is unsure how hard a prompt is, your fastest, cheapest model rates it first (a few seconds, a few hundred tokens).">
       <Switch label="Second opinion for borderline prompts" checked={state.settings.autoJudge !== false} onChange={on => action('updateSettings', { autoJudge: on }).catch(() => {})}/>
