@@ -21,28 +21,33 @@ const provider = http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   if (req.url.startsWith('/v1beta/models?')) { res.end(JSON.stringify({ models: [{ name: 'models/gemini-ui-test', displayName: 'Gemini UI Test', supportedGenerationMethods: ['generateContent'] }] })); return; }
   if (req.url.startsWith('/v1/models')) { res.end(JSON.stringify({ data: [{ id: req.headers['x-api-key'] ? 'claude-ui-test' : 'gpt-ui-test', supportedReasoningEfforts: ['low', 'high'], capabilities: { coding: 8, reasoning: 8, design: 8, tools: true, vision: true } }] })); return; }
-  const body = JSON.parse(raw); const end = body.input?.at(-1) || body.messages?.at(-1);
+  const body = JSON.parse(raw);
+  // OpenAI Responses, Anthropic Messages and Gemini requests, read the same way.
+  const gemini = req.url.includes('enerateContent'); const claude = Boolean(req.headers['x-api-key']);
+  const turns = body.input || body.messages || body.contents || []; const end = turns.at(-1);
+  const toolOutput = (() => {
+    if (end?.type === 'function_call_output') return end.output;
+    const result = Array.isArray(end?.content) && end.content.find(c => c.type === 'tool_result'); if (result) return typeof result.content === 'string' ? result.content : JSON.stringify(result.content);
+    const response = end?.parts?.find(p => p.functionResponse); if (response) return JSON.stringify(response.functionResponse.response?.result ?? response.functionResponse.response);
+    return null;
+  })();
+  const parsed = (() => { try { const v = JSON.parse(toolOutput); return typeof v === 'string' ? JSON.parse(v) : v; } catch { return {}; } })();
+  const toolNames = (body.tools || []).flatMap(t => t.functionDeclarations ? t.functionDeclarations.map(f => f.name) : [t.name]);
+  // The newest thing you typed in the app (tool captures aside).
+  const prompt = typeof service === 'undefined' ? '' : service.store.data.chats.flatMap(c => c.messages).filter(m => m.role === 'user' && !m.toolCapture).sort((a, b) => a.at - b.at).at(-1)?.text || '';
+  const lead = /MYAI_DEV_LEAD/.test(JSON.stringify(body.instructions || body.system || body.systemInstruction || ''));
+  const say = text => [{ type: 'message', content: [{ type: 'output_text', text }] }];
+  const call = (name, args) => { nextCall++; return [{ type: 'function_call', call_id: `ui_call_${nextCall}`, name, arguments: JSON.stringify(args) }]; };
   let output;
-  const decision = /MYAI_DIRECTOR_([A-Z_]+)/.exec(body.instructions || body.system || '')?.[1];
-  if (JSON.stringify(body).includes("You rewrite a user's request")) {
-    output = [{ type: 'message', content: [{ type: 'output_text', text: 'Make the shop GUI work well on phones.\n\nWhat I want:\n- Buttons big enough to tap\n- The item list scrolls with one finger\n\nDone when: I can buy an item on a phone screen without zooming.' }] }];
-  } else if (decision) {
-    let answer;
-    if (decision === 'PLAN') answer = { goal: 'Complete the user task', architecture: 'Preserve existing systems.', criteria: ['Requested output is complete'], tasks: [{ id: 'worker', role: 'Programming', task: 'Complete the original user task', dependencies: [], difficulty: 3, skills: { coding: 2 }, access: 'work', toolNames:['write_file'], needsImages: false, model: 'openai:gpt-ui-test', effort: 'high', acceptance: ['Complete the requested task and report actual validation'] }] };
-    else if (decision === 'INTEGRATION') {
-      const payload = JSON.parse(end.content.at(-1).text); answer = { text: payload.tasks[0].result };
-    } else answer = { passed: true, issues: [] };
-    output = [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }];
-  } else if (end?.type === 'function_call_output') {
-    const result = JSON.parse(end.output);
-    output = [{ type: 'message', content: [{ type: 'output_text', text: result.error ? 'The write was denied. No file was created.' : 'Saved inventory.luau after approval. Studio testing has not run.' }] }];
-  } else if (body.tools?.some(t => t.name === 'write_file') && [...(body.input || [])].reverse().find(m => m.role === 'user')?.content?.[0]?.text?.includes('Create ')) {
-    nextCall++; const latest = [...body.input].reverse().find(m => m.role === 'user');
-    const text = latest?.content?.[0]?.text || '';
-    output = [{ type: 'function_call', call_id: 'ui_call_' + nextCall, name: 'write_file', arguments: JSON.stringify({ path: text.includes('denied') ? 'denied.luau' : 'inventory.luau', content: 'return { equipped = true }' }) }];
-  } else output = [{ type: 'message', content: [{ type: 'output_text', text: 'I can help you inspect your inventory system. This is a mocked provider reply for the interface test.' }] }];
-  if (req.url.includes('enerateContent')) { res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: output.filter(m => m.type === 'message').flatMap(m => m.content.map(c => ({ text: c.text }))) }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 42, candidatesTokenCount: 10 } })); return; }
-  res.end(JSON.stringify(req.headers['x-api-key'] ? { content: output.filter(m => m.type === 'message').flatMap(m => m.content.map(c => ({ type: 'text', text: c.text }))), usage: { input_tokens: 42, output_tokens: 10 } } : { output, usage: { input_tokens: 42, output_tokens: 10 } }));
+  if (JSON.stringify(body).includes("You rewrite a user's request")) output = say('Make the shop GUI work well on phones.\n\nWhat I want:\n- Buttons big enough to tap\n- The item list scrolls with one finger\n\nDone when: I can buy an item on a phone screen without zooming.');
+  else if (lead && parsed?.results) output = say(parsed.results[0].report); // the lead answers with its teammate's report
+  else if (toolOutput) output = say(parsed?.error ? 'The write was denied. No file was created.' : 'Saved inventory.luau after approval. Studio testing has not run.');
+  else if (lead && prompt.includes('Explain the inventory')) output = call('delegate', { tasks: [{ to: 'Programming', task: 'Complete the original user task' }] });
+  else if (toolNames.includes('write_file') && prompt.includes('Create ')) output = call('write_file', { path: prompt.includes('denied') ? 'denied.luau' : 'inventory.luau', content: 'return { equipped = true }' });
+  else output = say('I can help you inspect your inventory system. This is a mocked provider reply for the interface test.');
+  const texts = output.filter(m => m.type === 'message').flatMap(m => m.content.map(c => c.text)); const calls = output.filter(m => m.type === 'function_call');
+  if (gemini) { res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [...texts.map(text => ({ text })), ...calls.map(c => ({ functionCall: { name: c.name, args: JSON.parse(c.arguments) } }))] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 42, candidatesTokenCount: 10 } })); return; }
+  res.end(JSON.stringify(claude ? { content: [...texts.map(text => ({ type: 'text', text })), ...calls.map(c => ({ type: 'tool_use', id: c.call_id, name: c.name, input: JSON.parse(c.arguments) }))], stop_reason: calls.length ? 'tool_use' : 'end_turn', usage: { input_tokens: 42, output_tokens: 10 } } : { output, usage: { input_tokens: 42, output_tokens: 10 } }));
 });
 await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${provider.address().port}`;

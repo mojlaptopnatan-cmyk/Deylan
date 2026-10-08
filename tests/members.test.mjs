@@ -158,36 +158,31 @@ test('@Name sends the message to that member: their persona, skills, model and p
   assert.match(skill.templates[0].code, /BindToClose/);
 });
 
-test('@everyone runs Dev Mode with the members: the lead directs and tasks go to members', async t => {
+test('@everyone runs Dev Mode with the members: the lead works and hands tasks to members by name', async t => {
   const { s, project } = await service(t);
   await s.rpc('activateLicense', { key: 'DEYLAN-PRO-TEST-KEY-0001' });
   s.vault.set('openai', 'sk-test-openai-key-123456');
   s.store.data.settings.modelCatalog = { openai: [normalizeModel('openai', { id: 'boss', capabilities: { coding: 8, reasoning: 10, tools: true } })] };
   s.store.data.settings.models.openai = 'boss'; s.permissions.setAutoApprove(true);
   const { added } = await s.rpc('addTeam', { projectId: project.id, templateId: 'starter' });
-  const [alex, kai, rin] = added; const json = d => ({ text: JSON.stringify(d), calls: [] });
-  const plans = []; const specialists = [];
+  const [alex, kai, rin] = added;
+  const leads = []; const mates = [];
   s.providers.complete = async o => {
-    const phase = /MYAI_DIRECTOR_([A-Z_]+)/.exec(o.system)?.[1];
-    if (phase === 'PLAN') {
-      plans.push(o); const data = JSON.parse(o.messages.at(-1).text);
-      assert.deepEqual(data.members.map(m => m.name), ['Kai', 'Rin'], 'the lead directs; the others take tasks');
-      return json({ goal: 'Shop', architecture: 'Server module', criteria: ['Works'], tasks: [
-        { id: 'code', memberId: kai.id, role: 'x', task: 'Write the shop', dependencies: [], difficulty: 3, skills: { coding: 3 }, access: 'work', toolNames: ['write_file'], acceptance: ['Saved'] },
-        { id: 'test', memberId: rin.id, role: 'x', task: 'Test the shop', dependencies: ['code'], difficulty: 2, skills: { reasoning: 2 }, access: 'work', toolNames: ['write_file', 'run_command'], acceptance: ['Tested'] }] });
+    if (/MYAI_DEV_LEAD/.test(o.system)) {
+      leads.push(o);
+      if (leads.length === 1) return { text: 'Kai writes it, Rin tests it.', calls: [{ id: 'd1', name: 'delegate', args: { tasks: [{ to: 'Kai', task: 'Write the shop in shop.lua' }, { to: '@rin', task: 'Check shop.lua' }] } }] };
+      return { text: 'The shop is written and tested.', calls: [] };
     }
-    if (phase === 'REVIEW' || phase === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
-    if (phase === 'INTEGRATION') return json({ text: 'The shop is written and tested.' });
-    specialists.push(o); return { text: 'Done.', calls: [] };
+    mates.push(o); return { text: 'Done.', calls: [] };
   };
   const chat = s.store.addChat(project.id);
   await s.agent.send(chat.id, '@everyone build a shop');
-  assert.match(plans[0].system, /You direct as Alex, the team's Lead Developer/);
+  assert.match(leads[0].system, /You are Alex/); assert.match(leads[0].system, /Your team: Kai \(Veteran Scripter\), Rin \(QA Tester\)/);
   const agents = chat.orchestration.agents;
   assert.equal(agents[0].role, 'Alex · Lead Developer');
   assert.deepEqual(agents.slice(1).map(a => [a.role, a.memberId]), [['Kai · Veteran Scripter', kai.id], ['Rin · QA Tester', rin.id]]);
-  assert.deepEqual(agents[2].toolNames, ['write_file'], "Rin's permissions drop tools she may not use");
-  assert.match(specialists[0].system, /You are Kai/); assert.match(specialists[1].system, /You are Rin/);
-  assert.equal(chat.messages.at(-1).member.name, 'Alex');
+  assert.ok(mates.some(o => /You are Kai/.test(o.system)) && mates.some(o => /You are Rin/.test(o.system)));
+  assert.ok(!mates.find(o => /You are Rin/.test(o.system)).tools.some(x => x.name === 'run_command'), "Rin's permissions still apply");
+  assert.equal(chat.messages.at(-1).member.name, 'Alex'); assert.equal(chat.messages.at(-1).text, 'The shop is written and tested.');
   assert.equal(alex.presetId, 'lead');
 });

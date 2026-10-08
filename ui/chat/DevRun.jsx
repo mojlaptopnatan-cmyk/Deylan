@@ -14,12 +14,14 @@ import { DevChat } from './DevChat.jsx';
 // what the reviews said, what is still open, and everything that happened.
 
 const EFFORT = { none: 'No', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', default: 'Default' };
+// Dev Mode 2: one lead works, delegates in parallel and checks; no plan or review rounds.
+export const LEAD_PHASES = [['Plan', 'Plan', 'The lead reads the request and the current state'], ['Build', 'Build', 'The lead and teammates work, in parallel where it helps'], ['Review', 'Check', 'The lead checks the work with tools'], ['Done', 'Done', '']];
 export const PHASES = [['Plan', 'Plan', 'Director splits the request into assignments'], ['Build', 'Build', 'Specialists work, in parallel where possible'], ['Review', 'Review', 'Director checks every result against the evidence'], ['Integrate', 'Combine', 'Accepted work is combined into one answer'], ['Final check', 'Final check', 'Last quality check against the request'], ['Done', 'Done', '']];
 const LIVE = new Set(['Planning', 'Working', 'Reworking', 'Reviewing']);
 export const FINISHED = new Set(['Complete', 'Partly complete', 'Stopped', 'Incomplete']);
 export const elapsed = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`; };
 const tone = status => ({ Complete: 'success', 'Partly complete': 'warning', Stopped: 'danger', Incomplete: 'danger' })[status] || 'accent';
-export const phaseOf = run => ['Plan', 'Planning'].includes(run.status) ? 'Plan' : ['Working'].includes(run.status) ? 'Build' : run.status === 'Integration' ? 'Integrate' : run.status === 'Final Review' ? 'Final check' : FINISHED.has(run.status) ? 'Done' : run.status;
+export const phaseOf = run => ['Plan', 'Planning'].includes(run.status) ? 'Plan' : ['Working'].includes(run.status) ? 'Build' : run.status === 'Reviewing' ? 'Review' : run.status === 'Needs your input' ? 'Done' : run.status === 'Integration' ? 'Integrate' : run.status === 'Final Review' ? 'Final check' : FINISHED.has(run.status) ? 'Done' : run.status;
 
 function useNow(live) {
   const [now, setNow] = useState(Date.now());
@@ -73,7 +75,7 @@ export function DevRun({ run, chat, full = false }) {
     </header>
     {!collapsed && <>
       <ol className="dev-phases" aria-label="Run stages">
-        {PHASES.map(([key, label, hint]) => {
+        {(run.version === 2 ? LEAD_PHASES : PHASES).map(([key, label, hint]) => {
           const visits = phases.filter(p => p.name === key); const spent = visits.reduce((s, p) => s + ((p.endedAt || (live ? now : run.finishedAt || now)) - p.startedAt), 0);
           const state = current === key && live ? 'current' : visits.length || (key === 'Done' && !live) ? 'done' : '';
           return <li key={key} className={state} aria-current={state === 'current' ? 'step' : undefined} title={hint}>
@@ -113,7 +115,7 @@ export function DevRun({ run, chat, full = false }) {
           {director && <AgentCard node={director} run={run} now={now}/>}
           {team.length > 1 && full && <FlowMap nodes={team}/>}
           <div className="dev-cards">{team.map(node => <AgentCard key={node.id} node={node} run={run} now={now}/>)}</div>
-          {!team.length && <p className="subtext">The director has not assigned work yet.</p>}
+          {!team.length && <p className="subtext">No teammates yet: the lead is on it.</p>}
         </div>
         {(full || run.criteria?.length > 0) && <aside className="dev-side">
           {run.criteria?.length > 0 && <div className="dev-panel"><h4>Done when</h4><ul className="dev-criteria">{run.criteria.map((c, i) => <li key={i} className={run.complete ? 'met' : FINISHED.has(run.status) ? 'unknown' : ''}><Icon name={run.complete ? 'check' : 'info'} size={14}/>{c}</li>)}</ul></div>}
@@ -141,7 +143,7 @@ export function AgentCard({ node, run, now }) {
   return <details className={dc('settingsCard') + ' dev-agent ' + status + (director ? ' director' : '')} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>
       <Who node={node}/>
-      <span className="who"><strong>{node.role}{director && <Badge tone="accent">Director</Badge>}</strong>
+      <span className="who"><strong>{node.role}{director && <Badge tone="accent">Lead</Badge>}</strong>
         <small>{node.model} · {EFFORT[node.effort] || node.effort} effort{node.revisions ? ` · revision ${node.revisions}` : ''}{took ? ` · ${elapsed(took)}` : ''}</small></span>
       <span className={'status-text ' + status}>{node.status}</span>
     </summary>

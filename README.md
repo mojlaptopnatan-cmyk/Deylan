@@ -34,10 +34,12 @@ get the strongest available model with high reasoning, and images or project
 tools restrict the choice to models that support them. Choosing a specific model
 shows its reasoning levels next to it and sends exactly that model and level.
 
-Dev Mode uses a director to plan tasks and dependencies, choose models and
-effort, assign specialists, review evidence, request revisions/switches/splits,
-and check the integrated result. Bounds for calls, team size and revisions are
-in Settings. Model quality judgments cannot independently guarantee that a real
+Dev Mode puts one lead on your strongest connected model. The lead sees the
+whole conversation, uses every tool its permissions allow (with room for long
+scripts), does the work itself, hands independent parts to teammates who work
+at the same time, and checks the result with tools before answering. There are
+no separate plan or review rounds. Bounds for calls and teammates are in
+Settings. Model quality judgments cannot independently guarantee that a real
 game works.
 
 ## Approve everything
@@ -120,7 +122,7 @@ With **Auto** selected, Deylan rates each message locally (length, code, and
 words that signal complex, design or analysis work) and picks a connected model
 and reasoning effort for it: quick replies go to fast models at low effort, hard
 multi-file work to the strongest models at high effort. **Dev Mode** in the
-composer runs the Director and specialist agents instead. Models that bill usage
+composer runs a lead with teammates instead. Models that bill usage
 credits, such as Fable, are locked in every model menu and skipped by Auto and
 Dev Mode until you turn on usage credits for that provider in Settings → Models.
 If a provider refuses a model for missing credits, Deylan locks that model too,

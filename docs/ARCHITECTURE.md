@@ -32,24 +32,29 @@ servers, or invoke arbitrary IPC operations. External file/tool content is
 identified as untrusted in the model's system context. The renderer has a strict
 content policy, no remote script loading, no Node access, and no navigation/webviews.
 
-Auto uses core/orchestrator.mjs. The director returns a validated dependency DAG,
-then independent specialists run in separate message contexts with relevant
-dependencies and shared architecture. Work is reviewed before downstream tasks
-run; final integration receives another review. Revisions include prior results
-and specific feedback. Changed dependencies invalidate downstream results. Limits
-apply to agent requests, team size, parallelism and revisions; incomplete runs are
-never labeled complete. Every tool still crosses the existing permission backend,
-and an owned action queue serializes tools across app runs.
+Dev Mode uses core/orchestrator.mjs. One lead on the strongest connected model
+runs the normal agent loop with the whole conversation, every tool its member
+permissions allow, a 16k-token output allowance and a `delegate` tool. Delegated
+tasks run as teammates in parallel, each in its own message context with a
+self-contained brief and every tool its permissions allow (read tools only for
+read-only checks); their reports return to the lead as the tool result, and the
+lead verifies with tools and answers. There are no JSON plans or review rounds.
+Notes from the team chat are injected into the lead's next step; a reply cut
+off at the output limit runs nothing and the model continues in smaller pieces.
+At the call budget the lead is told to wrap up, and a run that still does not
+finish ends with what was done instead of an error. Every tool still crosses
+the existing permission backend, and an owned action queue serializes tools
+across app runs.
 
 core/models.mjs normalizes discovered capability metadata, validates supported
 effort, and ranks connected catalog entries by workload requirements. Documented
 support and estimated workload profiles are kept in core/model-profiles.json;
 ratings are not benchmarks or live prices. Selected effort is sent as Codex
 turn/start.effort, Claude --effort (or the documented thinking controls), OpenAI
-reasoning.effort, or Anthropic output_config.effort/adaptive thinking. Director
-decisions and native reasoning blocks are not shown as a reasoning transcript.
-Specialist transcripts are persisted for continuity but omitted from renderer
-state; public status exposes roles, task, model, effort, dependencies and revisions.
+reasoning.effort, or Anthropic output_config.effort/adaptive thinking. Native
+reasoning blocks are not shown as a reasoning transcript. Teammate transcripts
+are omitted from renderer state; public status exposes roles, task, model,
+effort and status.
 
 API credentials use official key authentication. No provider cookie extraction,
 subscription impersonation, embedded consumer-site automation, or unofficial
@@ -91,6 +96,6 @@ Connections owns discovery, registry-driven setup, live health, diagnostics and
 repair. The SDK supplies remote MCP transports. Encrypted env/headers live in
 Vault; standard child environments omit provider credentials. Tools creates
 stable aliases, validates schemas and injects explicitly selected Studio IDs.
-Director inventory produces per-specialist tool allowlists enforced before
+Member permissions produce each teammate's tool list, enforced before
 execution. Permissions.autoApprove is a user-controlled in-memory flag bypassing
 all policy categories while active, without rewriting persistent policy.

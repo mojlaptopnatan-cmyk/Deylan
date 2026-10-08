@@ -8,7 +8,7 @@ import { Blocks, parseBlocks, renderInline } from '../lib/markdown.jsx';
 import { agentPresence, hue, shortTime } from '../lib/format.js';
 import { MemberAvatar } from '../team/MemberAvatar.jsx';
 
-// Dev Mode as a group chat: the Director and the specialists talk in one
+// Dev Mode as a group chat: the lead and its teammates talk in one
 // channel, the way a team does in Discord. Everything shown is real: the
 // plan, the actions they run, their results and the reviews.
 
@@ -95,7 +95,7 @@ export function DevChat({ run, chat, full = false }) {
         <div className="dc-gutter">{grouped ? <time>{shortTime(entry.at)}</time> : <Face run={run} entry={entry}/>}</div>
         <div className="dc-content">
           {!grouped && <h4 className="dc-head"><span className="dc-name" style={{ color: colorOf(run, entry) }}>{entry.name}</span>
-            {entry.author === 'director' && <Badge tone="accent">Director</Badge>}
+            {entry.author === 'director' && <Badge tone="accent">Lead</Badge>}
             {entry.role && entry.role !== entry.name && !entry.role.startsWith(`${entry.name} ·`) ? <span className="dc-role">{entry.role}</span> : entry.role?.includes(' · ') ? <span className="dc-role">{entry.role.split(' · ').slice(1).join(' · ')}</span> : null}
             <time>{shortTime(entry.at)}</time></h4>}
           <Body run={run} entry={entry}/>
@@ -110,7 +110,7 @@ export function DevChat({ run, chat, full = false }) {
     <div className="dc-main">
       <div className="dc-channel"><Icon name="hash" size={18}/><strong>dev-team</strong><span>{run.goal || 'The team plans, builds and reviews here'}</span></div>
       <ol className="dc-list" ref={list} aria-label="Team chat" aria-live="polite">
-        <li className="dc-start"><span className="dc-start-icon"><Icon name="hash" size={28}/></span><h3>Welcome to #dev-team</h3><p>{people.length > 1 ? `${people.length} teammates on this run.` : 'The Director is planning the team.'} Everything below is what they actually planned, did and reviewed.</p></li>
+        <li className="dc-start"><span className="dc-start-icon"><Icon name="hash" size={28}/></span><h3>Welcome to #dev-team</h3><p>{people.length > 1 ? `${people.length} teammates on this run.` : 'The lead is on it.'} Everything below is what they actually planned, did and reviewed.</p></li>
         {rows}
         {!feed.length && <li className="dc-empty">{live ? 'The Director is reading your request…' : 'This run has no team messages (it ran before the team chat existed).'}</li>}
       </ol>

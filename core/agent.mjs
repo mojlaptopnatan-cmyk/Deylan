@@ -239,8 +239,12 @@ export class Agent {
     const activity = (text, kind = 'stage') => { if (options.onActivity) options.onActivity(text, kind); else this.emit({ type: 'activity', chatId: chat.id, text }); };
     const compatible = m => { const copy = { ...m }; if (m.provider !== chosen.provider || m.model !== chosen.model) { delete copy.openaiOutput; delete copy.anthropicContent; delete copy.geminiContent; } return copy; };
     let messages = [...context.messages, ...(options.budget ? compactConversation(chat, settings.contextChars) : [])].map(compatible);
-    for (let step = 0; step < settings.maxSteps; step++) {
-      signal.throwIfAborted(); activity(`Waiting for ${chosen.model} · step ${step + 1}`);
+    const maxSteps = options.maxSteps || settings.maxSteps; let maxTokens = options.maxTokens || settings.maxOutputTokens;
+    for (let step = 0; step < maxSteps; step++) {
+      signal.throwIfAborted();
+      // Messages that arrive during the run (notes from the user in Dev Mode) are read on the next step.
+      for (const extra of options.inject?.() || []) messages.push(extra);
+      activity(`Waiting for ${chosen.model} · step ${step + 1}`);
       options.onResponse?.onStart?.();
       this.checkLimits(project, options.member || (options.memberId && project?.members?.find(m => m.id === options.memberId)) || null);
       options.budget?.take();
@@ -251,9 +255,15 @@ export class Agent {
       const publish = () => { timer = null; last = Date.now(); this.emit({ type: 'stream', chatId: chat.id, actor: options.actor || null, text, usage: { input: totals.input + (stepUsage?.input || 0), output: totals.output + Math.max(stepUsage?.output || 0, estimateTokens(text)), live: true } }); };
       const schedule = () => { if (!timer) timer = setTimeout(publish, Math.max(0, 80 - (Date.now() - last))); };
       let output;
+      const ask = () => this.providers.complete({ ...chosen, system, messages, tools: available, maxTokens, signal,
+        onText: value => { text = this.vault.redact(value); options.onResponse?.onText?.(text); schedule(); }, onUsage: usage => { stepUsage = usageTokens(usage) || stepUsage; options.onResponse?.onUsage?.(usage); schedule(); }, onProgress: options.onResponse?.onProgress });
       try {
-        output = await this.providers.complete({ ...chosen, system, messages, tools: available, maxTokens: settings.maxOutputTokens, signal,
-          onText: value => { text = this.vault.redact(value); options.onResponse?.onText?.(text); schedule(); }, onUsage: usage => { stepUsage = usageTokens(usage) || stepUsage; options.onResponse?.onUsage?.(usage); schedule(); }, onProgress: options.onResponse?.onProgress });
+        try { output = await ask(); }
+        catch (e) {
+          // A model with a lower output limit than asked for: retry once at the normal limit.
+          if (signal.aborted || maxTokens <= settings.maxOutputTokens || !/max_?(output_)?tokens|maximum.{0,30}tokens|output.{0,20}limit/i.test(e.message)) throw e;
+          maxTokens = settings.maxOutputTokens; output = await ask();
+        }
       } finally { clearTimeout(timer); }
       const used = usageTokens(output.usage) || stepUsage || { input: 0, output: estimateTokens(output.text) };
       totals.input += used.input; totals.output += used.output;
@@ -262,6 +272,13 @@ export class Agent {
       signal.throwIfAborted();
       const assistant = { id: newId(), role: 'assistant', ...output, text: this.vault.redact(output.text), tokens: used, provider: chosen.provider, model: chosen.model, effort: chosen.effort || 'default', ...(chosen.auto ? { auto: chosen.auto } : {}), ...(options.member ? { member: { id: options.member.id, name: options.member.name, role: options.member.role, color: options.member.color, icon: options.member.icon } } : {}), at: Date.now() };
       chat.messages.push(assistant); messages.push(assistant); this.store.save(); changed();
+      options.onAssistant?.(assistant);
+      if (output.truncated && options.continueOnTruncated) {
+        // Cut off at the output limit: nothing in the cut-off reply runs; the model is told to work in smaller pieces.
+        assistant.calls = []; delete assistant.anthropicContent; delete assistant.openaiOutput; delete assistant.geminiContent; delete assistant.truncated;
+        const note = { id: newId(), role: 'user', text: 'Your last reply was cut off at the output limit, so none of its actions ran. Continue in smaller pieces: write big scripts as several smaller files or edits.', at: Date.now() };
+        chat.messages.push(note); messages.push(note); continue;
+      }
       if (output.truncated) { if (options.budget) throw new Error('The specialist response was truncated; the result needs revision.'); chat.messages.push({ id: newId(), role: 'notice', text: 'The provider reached the response limit. Increase output tokens in Advanced settings if needed.', at: Date.now() }); this.store.save(); changed(); }
       if (!output.calls.length) return assistant;
       if (output.calls.length > 8) throw new Error('The provider requested too many actions at once. No action in this batch was executed.');
@@ -270,12 +287,14 @@ export class Agent {
         activity(`Queued ${call.name}`, 'tool');
         try {
           if (!available.some(t => t.name === call.name)) throw new Error('The tool is not available in this run.');
+          const local = options.localTools?.[call.name];
+          if (local) { activity(`Running ${call.name}`, 'tool'); result = await local(call.args || {}); }
           const operation = () => {
             activity(`Running ${call.name}${typeof call.args?.path === 'string' ? ` · ${this.vault.redact(call.args.path).slice(0, 160)}` : ''}`, 'tool');
             const run = () => this.tools.run(call.name, call.args, { project, signal, actor: options.actor, memberId: options.member?.id || options.memberId || null, chatId: options.reviewChatId || chat.id });
             return this.tools.permissions?.withActivity ? this.tools.permissions.withActivity(activity, run) : run();
           };
-          result = options.queue ? await options.queue.run(operation, signal) : await operation();
+          if (!local) result = options.queue ? await options.queue.run(operation, signal) : await operation();
         } catch (e) { if (signal.aborted) throw e; result = { error: this.vault.redact(e.message) }; }
         activity(result?.error || result?.isError ? `${call.name} failed · ${result.error || 'Tool reported an error'}` : `${call.name} finished`, result?.error || result?.isError ? 'error' : 'complete');
         // How to undo a file change stays with the chat, not in what the model sees.
@@ -298,7 +317,7 @@ export class Agent {
         this.store.save(); changed();
       }
     }
-    throw new Error(`Stopped after ${settings.maxSteps} model steps. Review progress before continuing.`);
+    throw new Error(`Stopped after ${maxSteps} model steps. Review progress before continuing.`);
   }
   stop(chatId) { this.runs.get(chatId)?.abort(); }
   close() { for (const controller of this.runs.values()) controller.abort(); }

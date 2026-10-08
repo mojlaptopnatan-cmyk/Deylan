@@ -25,13 +25,13 @@ export function AgentsView() {
   return <RunsView tabs={tabs}/>;
 }
 
-/** Dev Mode runs: the Director and its specialists for one chat at a time. */
+/** Dev Mode runs: the lead and its teammates for one chat at a time. */
 function RunsView({ tabs }) {
   const { state, nav, navigate, openChat, createChat, safely } = useApp();
   const runs = state.chats.filter(c => c.orchestration).sort((a, b) => (b.orchestration.startedAt || 0) - (a.orchestration.startedAt || 0));
   const chat = runs.find(c => c.id === nav.runChatId) || runs[0];
-  const header = <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name="bot" size={22}/><h1>{chat ? chat.title : 'Agents'}</h1><span className="divider" aria-hidden="true"/><span className="topic">Director and specialist agents in Auto Mode</span></header>;
-  if (!chat) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Agents">{header}{tabs}<EmptyState icon="bot" title="No Dev Mode runs yet" action={<Button icon="spark" onClick={() => safely(createChat({ team: true }))}>Start a Dev Mode chat</Button>}>Dev Mode lets a Director plan the task, pick models and reasoning effort, assign specialists, review their work and integrate the result.</EmptyState></section>;
+  const header = <header className={dc('chatTitle') + ' deylan-chat-header'} data-deylan-region="header"><Icon name="bot" size={22}/><h1>{chat ? chat.title : 'Agents'}</h1><span className="divider" aria-hidden="true"/><span className="topic">The lead and its teammates in Dev Mode</span></header>;
+  if (!chat) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Agents">{header}{tabs}<EmptyState icon="bot" title="No Dev Mode runs yet" action={<Button icon="spark" onClick={() => safely(createChat({ team: true }))}>Start a Dev Mode chat</Button>}>In Dev Mode a lead on your strongest model does the work with every tool, hands independent parts to teammates who work at the same time, and checks the result.</EmptyState></section>;
   const all = [chat.orchestration, ...[...(chat.runs || [])].reverse()];
   const run = all.find(r => r.id === nav.runId) || all[0];
   return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Agents">

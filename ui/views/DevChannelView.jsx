@@ -11,7 +11,7 @@ import { agentPresence, shortTime, timestamp } from '../lib/format.js';
 import { MemberAvatar } from '../team/MemberAvatar.jsx';
 import { dc } from '../theme/discord.js';
 import { Action, Body, Face, LIVE, colorOf } from '../chat/DevChat.jsx';
-import { AgentCard, FINISHED, FlowMap, PHASES, elapsed, phaseOf } from '../chat/DevRun.jsx';
+import { AgentCard, FINISHED, FlowMap, LEAD_PHASES, PHASES as OLD_PHASES, elapsed, phaseOf } from '../chat/DevRun.jsx';
 
 // Dev Mode's own text channel, #dev-team: the team's conversation in a full
 // Discord channel (header, messages, message box, member list), with the
@@ -36,7 +36,7 @@ function StatsBar({ run, chat, now, live }) {
   const tokens = run.agents.reduce((sum, n) => sum + (n.tokens ? n.tokens.input + n.tokens.output : 0), 0);
   const revisions = team.reduce((sum, n) => sum + (n.revisions || 0), 0);
   const files = useMemo(() => { const start = chat.messages.findIndex(m => m.id === run.userMessageId); return start < 0 ? 0 : new Set(chat.messages.slice(start).filter(m => m.undo && !m.undo.undoneAt).map(m => m.undo.path)).size; }, [chat.messages, run.userMessageId]);
-  const current = phaseOf(run); const index = PHASES.findIndex(([k]) => k === current);
+  const PHASES = run.version === 2 ? LEAD_PHASES : OLD_PHASES; const current = phaseOf(run); const index = PHASES.findIndex(([k]) => k === current);
   const working = run.agents.filter(n => LIVE.has(n.status));
   const status = agentPresence(run.status);
   return <div className={'dev-statsbar status-' + status} role="region" aria-label="Run stats">
@@ -65,7 +65,7 @@ const Message = memo(function Message({ run, entry, grouped, reply }) {
         <div className="gutter">{grouped ? <time>{shortTime(entry.at)}</time> : <Face run={run} entry={entry}/>}</div>
         <div className="content">
           {!grouped && <h3 className={dc('messageHeader') + ' message-header'}><span className={dc('username') + ' author'} style={{ color: colorOf(run, entry) }}>{entry.name}</span>
-            {entry.author === 'director' && <Badge tone="accent">Director</Badge>}
+            {entry.author === 'director' && <Badge tone="accent">Lead</Badge>}
             {entry.role?.includes(' · ') ? <Badge tone="subtle">{entry.role.split(' · ').slice(1).join(' · ')}</Badge> : entry.role && entry.role !== entry.name ? <Badge tone="subtle">{entry.role}</Badge> : null}
             <span className={dc('timestamp')}><time>{timestamp(entry.at)}</time></span></h3>}
           <Body run={run} entry={entry}/>
@@ -163,7 +163,7 @@ export function DevChannelView() {
       ...(index > 0 ? [{ id: `run-${r.id}`, at: r.startedAt || ask?.at || 0, kind: 'run-divider', text: '' }] : []),
       ...(ask ? [{ id: `prompt-${ask.id}`, at: ask.at, author: 'you', name: 'You', kind: 'user', text: String(ask.text || '') }] : []),
       ...(r.feed || []).filter(f => f && typeof f === 'object').map(f => ({ ...f, text: String(f.text ?? ''), name: f.name || 'Deylan' })),
-      ...(reply && r.finishedAt ? [{ id: `answer-${reply.id}`, at: reply.at, author: 'director', name: director?.member?.name || 'Director', member: director?.member, role: director?.role, kind: 'answer', text: String(reply.text || '') }] : []),
+      ...(reply && r.finishedAt ? [{ id: `answer-${reply.id}`, at: reply.at, author: 'director', name: director?.member?.name || director?.role || 'Lead', member: director?.member, role: director?.role, kind: 'answer', text: String(reply.text || '') }] : []),
     ];
     for (const entry of list) { runOf.set(entry.id, r); entries.push(entry); }
   });
@@ -213,7 +213,7 @@ export function DevChannelView() {
               <ol className={dc('scrollerInner') + ' scroller-inner'} aria-label={`Messages in #${name}`}>
                 <li className="dch-welcome"><span className="dc-start-icon"><Icon name="hash" size={34}/></span><h2>Welcome to #{name}!</h2><p>This is where your Dev Mode team plans, builds and reviews. Everything here is what they actually did. {live ? 'Write below to give them a note while they work.' : 'Write below to start another run.'}</p></li>
                 {rows}
-                {!feed.length && <li className="dc-empty">{live ? 'The Director is reading your request…' : 'This run happened before team messages existed. Open the details for what it did.'}</li>}
+                {!feed.length && <li className="dc-empty">{live ? 'The lead is reading your request…' : 'This run happened before team messages existed. Open the details for what it did.'}</li>}
                 <li ref={bottom} className="scroller-spacer" aria-hidden="true"/>
               </ol>
             </div>
@@ -245,7 +245,7 @@ export function DevRunLink({ run, chat }) {
       <span className="dev-link-icon"><Icon name="hash" size={20}/></span>
       <span className="dev-link-text">
         <strong>{channelName(chat)}</strong><span className="dev-link-kicker">Dev Mode · {run.status}{live ? ' · working now' : ''}</span>
-        {last ? <span className="dev-link-last"><b style={{ color: colorOf(run, last) }}>{last.name}:</b> {last.text.replace(/\s+/g, ' ').slice(0, 140)}</span> : <span className="dev-link-last">{run.goal || 'The Director is planning the work…'}</span>}
+        {last ? <span className="dev-link-last"><b style={{ color: colorOf(run, last) }}>{last.name}:</b> {last.text.replace(/\s+/g, ' ').slice(0, 140)}</span> : <span className="dev-link-last">{run.goal || 'The lead is on it…'}</span>}
       </span>
       <span className="dev-link-faces">{run.agents.slice(0, 5).map(n => n.member ? <MemberAvatar key={n.id} member={n.member} size={24} status={agentPresence(n.status)}/> : <Avatar key={n.id} kind={n.id === 'director' ? 'director' : 'agent'} name={n.role} size={24} icon={n.id === 'director' ? 'crown' : undefined} status={agentPresence(n.status)}/>)}</span>
     </button>

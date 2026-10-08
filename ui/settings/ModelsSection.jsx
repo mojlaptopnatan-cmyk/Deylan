@@ -51,7 +51,7 @@ function AutoSettings() {
   </section>;
 }
 
-const AUTO_LIMITS = [['autoMaxCalls', 'Model calls per task', 'Upper bound for Director and specialist requests in one run.', 6, 120], ['autoMaxAgents', 'Specialists per task', 'How many specialists the Director may assign.', 1, 12], ['autoMaxRevisions', 'Revisions per specialist', 'How often the Director may send work back.', 0, 4], ['autoParallel', 'Parallel specialists', 'Independent specialists that run at the same time.', 1, 4]];
+const AUTO_LIMITS = [['autoMaxCalls', 'Model calls per task', 'Upper bound for the lead and teammates in one Dev Mode run.', 6, 200], ['autoMaxAgents', 'Teammates per task', 'How many teammate tasks the lead may hand out (twice this number).', 1, 12], ['autoParallel', 'Parallel teammates', 'Teammates that work at the same time.', 1, 4]];
 
 export function AutoModeSection() {
   const { state, action } = useApp();

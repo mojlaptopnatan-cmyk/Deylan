@@ -439,7 +439,7 @@ export class AppService extends EventEmitter {
         }
         if (p.autoFallback !== undefined) { checkProvider(p.autoFallback); settings.autoFallback = p.autoFallback; }
         if (p.routing !== undefined) { if (!Array.isArray(p.routing) || p.routing.length > 30 || p.routing.some(r => typeof r.keywords !== 'string' || r.keywords.length > 500 || !PROVIDERS.includes(r.provider))) throw new Error('Invalid routing rules.'); settings.routing = p.routing.map(({ keywords, provider }) => ({ keywords, provider })); }
-        for (const [key, min, max] of [['maxSteps', 1, 50], ['maxOutputTokens', 512, 16000], ['contextChars', 10000, 120000], ['teamBudget', 0, 3], ['autoMaxCalls', 6, 120], ['autoMaxAgents', 1, 12], ['autoMaxRevisions', 0, 4], ['autoParallel', 1, 4]]) {
+        for (const [key, min, max] of [['maxSteps', 1, 50], ['maxOutputTokens', 512, 16000], ['contextChars', 10000, 120000], ['teamBudget', 0, 3], ['autoMaxCalls', 6, 200], ['autoMaxAgents', 1, 12], ['autoMaxRevisions', 0, 4], ['autoParallel', 1, 4]]) {
           if (p[key] !== undefined) { if (!Number.isInteger(p[key]) || p[key] < min || p[key] > max) throw new Error(`${key} must be ${min}–${max}.`); settings[key] = p[key]; }
         }
         if (p.policies !== undefined) settings.policies = validatePolicies(p.policies);
