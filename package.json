@@ -1,7 +1,7 @@
 {
   "name": "deylan-desktop",
   "productName": "Deylan",
-  "version": "0.10.6",
+  "version": "0.10.7",
   "description": "A local Windows AI workspace for Roblox, Blender, and computer work",
   "author": "Deylan",
   "license": "MIT",
@@ -9,6 +9,9 @@
   "main": "app/bootstrap.cjs",
   "deylan": {
     "updates": "mojlaptopnatan-cmyk/Deylan",
+    "ownerKeys": [
+      "58cdeda8c6b36510b2785b62c3f74a58:1eaed34b888e862193ca46634200199bc5e4242894fc10f84db7c8af522fe31b"
+    ],
     "store": {
       "lemonSqueezyStoreId": null,
       "productIds": [],

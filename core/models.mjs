@@ -25,6 +25,29 @@ export function geminiThinking(model, effort = 'default') {
   if (effort === 'none' && /pro/.test(model)) return { thinkingBudget: 128 };
   return { thinkingBudget: GEMINI_BUDGETS[effort] ?? -1 };
 }
+const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable'];
+const cap = w => w[0].toUpperCase() + w.slice(1);
+/**
+ * Claude names with their version: "Claude Opus 4.6", not just "Opus".
+ * The version comes from the full model id (claude-opus-4-6-20260101), else
+ * from the catalog text ("Opus 4.6 · Most capable"); an alias with no version
+ * anywhere says it follows the newest one.
+ */
+export function claudeLabel(raw, id) {
+  const given = String(raw.label || raw.displayName || raw.display_name || '').trim();
+  const text = [given, raw.description, raw.resolvedModel, id].filter(Boolean).join(' ');
+  const fromId = /claude-(opus|sonnet|haiku|fable)-(\d+)(?:[-.](\d{1,2}))?(?![\d])/i.exec(`${raw.resolvedModel || ''} ${id || ''}`)
+    || /claude-(\d+)(?:[-.](\d{1,2}))?-(opus|sonnet|haiku|fable)/i.exec(`${raw.resolvedModel || ''} ${id || ''}`);
+  const fromText = /\b(opus|sonnet|haiku|fable)\s+(\d+(?:\.\d+)?)\b/i.exec(text);
+  let family = null, version = null;
+  if (fromId) { if (FAMILIES.includes(fromId[1].toLowerCase())) { family = fromId[1]; version = fromId[3] ? `${fromId[2]}.${fromId[3]}` : fromId[2]; } else { family = fromId[3]; version = fromId[2] ? `${fromId[1]}.${fromId[2]}` : fromId[1]; } }
+  else if (fromText) { family = fromText[1]; version = fromText[2]; }
+  else { const f = FAMILIES.find(x => new RegExp(`\\b${x}\\b`, 'i').test(`${given} ${id}`)); if (f) family = f; }
+  if (!family) return given || id;
+  const extras = [/\[1m\]|1m context/i.test(text) ? '1M context' : null, /\bdefault\b|recommended/i.test(`${raw.value || ''} ${given}`) && !version ? 'default' : null].filter(Boolean);
+  return `Claude ${cap(family.toLowerCase())} ${version || '(newest)'}${extras.length ? ` · ${extras.join(' · ')}` : ''}`.replace(/\s+/g, ' ').trim();
+}
+
 export function normalizeModel(provider, raw, transport = 'api') {
   const id = raw.id || raw.model || raw.value;
   const profile = profileFor(provider, raw.resolvedModel || id);
@@ -36,7 +59,7 @@ export function normalizeModel(provider, raw, transport = 'api') {
   const adaptive = c.thinking?.types?.adaptive?.supported;
   const legacy = c.thinking?.types?.enabled?.supported;
   const budget = !efforts.length && (legacy || profile[transport + 'Thinking'] === 'enabled');
-  return { id, label: raw.label || raw.displayName || raw.display_name || raw.value || id, description: raw.description || profile.description || '', capabilities: {
+  return { id, label: provider === 'anthropic' ? claudeLabel(raw, id) : raw.label || raw.displayName || raw.display_name || raw.value || id, description: raw.description || profile.description || '', capabilities: {
     supportedEfforts: budget ? ['none', 'thinking'] : efforts,
     defaultEffort: raw.defaultReasoningEffort || c.defaultEffort || profile.defaultEffort || 'default',
     reasoningControl: budget ? 'budget' : efforts.length ? 'effort' : null,

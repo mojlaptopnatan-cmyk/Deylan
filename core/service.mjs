@@ -11,7 +11,7 @@ import { Servers } from './servers.mjs';
 import { Agent } from './agent.mjs';
 import { Subscriptions } from './subscriptions.mjs';
 import { SemanticSearch } from './semantic.mjs';
-import { validateEffort, normalizeModel, listModels, modelLock } from './models.mjs';
+import { validateEffort, normalizeModel, listModels, modelLock, claudeLabel } from './models.mjs';
 import { publicChat } from './orchestrator.mjs';
 import { promptIndex, forkPrompt, switchVersion, branchChat } from './history.mjs';
 import { recordAutoFeedback } from './auto.mjs';
@@ -51,6 +51,8 @@ export class AppService extends EventEmitter {
     this.store = new Store(directory); this.vault = new Vault(directory, crypto);
     let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
     for (const provider of PROVIDERS) this.store.data.settings.modelCatalog[provider] = (this.store.data.settings.modelCatalog[provider] || []).map(m => m.capabilities ? m : normalizeModel(provider, m, this.store.data.settings.accountMethods[provider] === 'subscription' ? 'subscription' : 'api'));
+    // Claude models saved before names carried their version get them now ("Claude Opus 4.6", not "Opus").
+    this.store.data.settings.modelCatalog.anthropic = (this.store.data.settings.modelCatalog.anthropic || []).map(m => ({ ...m, label: claudeLabel({ label: m.label, description: m.description }, m.id) }));
     this.emitEvent = event => {
       // Redact all events crossing into the renderer, including third-party logs.
       this.emit('event', this.vault.publicValue(event));
@@ -95,7 +97,7 @@ export class AppService extends EventEmitter {
     backup(); this.backupTimer = setInterval(backup, 6 * 3600 * 1000); this.backupTimer.unref?.();
     // The license is re-checked once a day; offline, Pro keeps working for a grace period.
     const checkLicense = () => this.license.validate().then(() => this.emitEvent({ type: 'settings-updated' })).catch(() => {});
-    if (this.proConfig.storeId) { checkLicense(); this.licenseTimer = setInterval(checkLicense, 6 * 3600 * 1000); this.licenseTimer.unref?.(); }
+    if (this.proConfig.storeId || this.proConfig.ownerKeys?.length) { checkLicense(); this.licenseTimer = setInterval(checkLicense, 6 * 3600 * 1000); this.licenseTimer.unref?.(); }
     // Look for a new release shortly after start and every six hours; a failed check stays quiet.
     if (this.updates?.auto) {
       const check = () => { if (this.store.data.settings.autoUpdateCheck !== false) this.checkUpdate().catch(() => {}); };

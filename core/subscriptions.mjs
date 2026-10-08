@@ -154,7 +154,7 @@ export class Subscriptions extends EventEmitter {
           if (Array.isArray(response?.models) && response.models.length) return response.models.filter(m => m.value !== 'default').map(m => normalizeModel(provider, { ...m, id: m.value }, 'subscription'));
         } catch { /* Ignore non-catalog output. */ }
       }
-      return ['sonnet', 'opus', 'haiku'].map(id => normalizeModel(provider, { id, label: `Claude ${id[0].toUpperCase() + id.slice(1)} (current)` }, 'subscription'));
+      return ['sonnet', 'opus', 'haiku'].map(id => normalizeModel(provider, { id }, 'subscription'));
       } finally { this.active.delete(controller); }
     }
     const rpc = await this.codexClient(); const models = []; let cursor;

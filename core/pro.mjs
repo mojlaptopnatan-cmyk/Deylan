@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 // Deylan Pro: a Lemon Squeezy license key unlocks the paid features. The key
 // is kept encrypted in the vault; the app checks it with Lemon Squeezy once a
 // day and keeps working offline for a grace period. Everything here runs on
@@ -37,11 +38,23 @@ export class ProRequired extends Error {
 
 /** Public license state (never the key) from the encrypted license record. */
 export function proState(pro = {}, now = Date.now()) {
-  const active = pro.status === 'active' && (!pro.expiresAt || pro.expiresAt > now) && now - (pro.checkedAt || 0) < GRACE_DAYS * DAY;
-  return { active, status: pro.status || 'none', email: pro.email || null, plan: pro.plan || null, expiresAt: pro.expiresAt || null, checkedAt: pro.checkedAt || null, offlineUntil: pro.checkedAt ? pro.checkedAt + GRACE_DAYS * DAY : null, error: pro.error || null, key: pro.key || null };
+  // Owner keys are checked offline against this build, so they need no recent server check.
+  const active = pro.status === 'active' && (!pro.expiresAt || pro.expiresAt > now) && (pro.owner || now - (pro.checkedAt || 0) < GRACE_DAYS * DAY);
+  return { active, status: pro.status || 'none', email: pro.email || null, plan: pro.plan || null, expiresAt: pro.expiresAt || null, checkedAt: pro.checkedAt || null, offlineUntil: pro.checkedAt ? pro.checkedAt + GRACE_DAYS * DAY : null, error: pro.error || null, key: pro.key || null, owner: Boolean(pro.owner) };
 }
 
 const masked = key => key.length > 8 ? `${key.slice(0, 4)}…${key.slice(-4)}` : '…';
+
+/**
+ * Owner keys: Pro for the people who make Deylan, without a purchase. Only a
+ * salted scrypt hash of each key ships in package.json (deylan.ownerKeys), so
+ * the key itself is never in the code; it works offline and never expires.
+ */
+export function ownerKeyHash(key, salt = randomBytes(16).toString('hex')) { return `${salt}:${scryptSync(String(key), salt, 32).toString('hex')}`; }
+export function isOwnerKey(key, hashes = []) {
+  if (!/^DEYLAN-OWNER-[A-Z0-9-]{20,80}$/.test(String(key || ''))) return false;
+  return hashes.some(entry => { const [salt, hash] = String(entry).split(':'); if (!salt || !/^[0-9a-f]{64}$/.test(hash || '')) return false; const actual = scryptSync(String(key), salt, 32); return timingSafeEqual(actual, Buffer.from(hash, 'hex')); });
+}
 
 export class License {
   /** `store`: { storeId, productIds, checkoutURL } from package.json. */
@@ -74,6 +87,11 @@ export class License {
   }
   async activate(licenseKey, signal) {
     const key = String(licenseKey || '').trim();
+    if (key.startsWith('DEYLAN-OWNER-')) {
+      if (!isOwnerKey(key, this.config.ownerKeys)) throw new Error('That owner key is not valid for this build of Deylan.');
+      this.save({ status: 'active', plan: 'Owner', email: null, expiresAt: null, checkedAt: this.now(), owner: true, key: masked(key) }, { headers: { license: key }, owner: true });
+      return this.state();
+    }
     if (!/^[A-Za-z0-9-]{16,100}$/.test(key)) throw new Error('Paste the license key from your purchase email.');
     if (!this.config.storeId) throw new Error('Deylan Pro is not on sale yet.');
     const { body } = await this.call('activate', { license_key: key, instance_name: this.instanceName }, signal);
@@ -89,6 +107,8 @@ export class License {
     const secret = this.secret(); const key = secret.headers?.license;
     if (!key) return this.state();
     const last = secret.state || {};
+    // An owner key is checked here, offline, against the hashes this build ships with.
+    if (secret.owner) { this.save(isOwnerKey(key, this.config.ownerKeys) ? { ...last, status: 'active', checkedAt: this.now(), error: null } : { ...last, status: 'invalid', error: 'This owner key is no longer valid for this build.' }); return this.state(); }
     if (!force && this.now() - (last.checkedAt || 0) < DAY) return this.state();
     let result;
     try { result = await this.call('validate', { license_key: key, instance_id: secret.instanceId }, signal); }
@@ -100,7 +120,7 @@ export class License {
   }
   async deactivate(signal) {
     const secret = this.secret(); const key = secret.headers?.license;
-    if (key) await this.call('deactivate', { license_key: key, instance_id: secret.instanceId }, signal).catch(() => {});
+    if (key && !secret.owner) await this.call('deactivate', { license_key: key, instance_id: secret.instanceId }, signal).catch(() => {});
     try { this.vault.removeConnection('license'); } catch { /* Already gone. */ }
     this.store.data.settings.pro = proState({}, this.now()); this.store.save(); return this.state();
   }

@@ -25,18 +25,18 @@ export function ProSection() {
   return <>
     <div className={'deylan-pro-hero' + (pro.active ? ' active' : '')}>
       <Icon name="spark" size={28}/>
-      <div><h3>Deylan Pro {pro.active ? <Badge tone="success">Active</Badge> : null}</h3><p>{pro.active ? `${pro.plan || 'Pro'}${pro.email ? ` · ${pro.email}` : ''}${pro.expiresAt ? ` · renews or ends ${date(pro.expiresAt)}` : ''}` : 'A whole Roblox studio of AI teammates, with the tools to ship.'}</p></div>
+      <div><h3>Deylan Pro {pro.active ? <Badge tone="success">Active</Badge> : null}</h3><p>{pro.active ? pro.owner ? 'Owner · every Pro feature, no subscription, works offline' : `${pro.plan || 'Pro'}${pro.email ? ` · ${pro.email}` : ''}${pro.expiresAt ? ` · renews or ends ${date(pro.expiresAt)}` : ''}` : 'A whole Roblox studio of AI teammates, with the tools to ship.'}</p></div>
       {!pro.active && state.proConfig.checkoutURL && <Button onClick={() => safely(api.call('openURL', { url: state.proConfig.checkoutURL }))}>Get Pro</Button>}
     </div>
     <ul className="deylan-pro-features">{FEATURES.map(([icon, title, text]) => <li key={title} className={dc('settingsCard')}><Icon name={icon} size={20}/><div><strong>{title}</strong><span>{text}</span></div></li>)}</ul>
     {pro.error && <Notice tone="warning">{pro.error}</Notice>}
     {pro.active ? <div className="button-row">
-      <span className="subtext">Key {pro.key} · checked {date(pro.checkedAt)}</span>
-      <Button variant="secondary" onClick={() => safely(action('refreshLicense', {}, 'License checked'))}>Check now</Button>
+      <span className="subtext">Key {pro.key}{pro.owner ? ' · owner key' : ` · checked ${date(pro.checkedAt)}`}</span>
+      {!pro.owner && <Button variant="secondary" onClick={() => safely(action('refreshLicense', {}, 'License checked'))}>Check now</Button>}
       <Button variant="outline-danger" onClick={() => safely(action('deactivateLicense', {}, 'Pro removed from this computer'))}>Remove from this computer</Button>
-    </div> : !state.proConfig.onSale ? <Notice tone="info">Deylan Pro is not on sale yet.</Notice> : <form className="deylan-command-form" aria-label="License" onSubmit={e => { e.preventDefault(); safely(action('activateLicense', { key }, 'Deylan Pro is active').then(() => setKey(''))); }}>
-      <Field label="License key" description="From your purchase email. It is stored encrypted on this computer.">{id => <TextInput id={id} value={key} placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" onChange={e => setKey(e.target.value)}/>}</Field>
+    </div> : <>{!state.proConfig.onSale && <Notice tone="info">Deylan Pro is not on sale yet. If you have an owner key, enter it below.</Notice>}<form className="deylan-command-form" aria-label="License" onSubmit={e => { e.preventDefault(); safely(action('activateLicense', { key }, 'Deylan Pro is active').then(() => setKey(''))); }}>
+      <Field label="License key" description={state.proConfig.onSale ? 'From your purchase email (or your owner key). It is stored encrypted on this computer.' : 'Your owner key. It is stored encrypted on this computer.'}>{id => <TextInput id={id} value={key} placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" onChange={e => setKey(e.target.value)}/>}</Field>
       <div className="button-row"><Button type="submit" disabled={key.trim().length < 16}>Activate</Button></div>
-    </form>}
+    </form></>}
   </>;
 }

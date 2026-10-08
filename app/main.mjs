@@ -50,7 +50,7 @@ try {
   service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) },
     // Packaged builds update from GitHub Releases; the portable EXE can replace itself.
     // Deylan Pro is sold through Lemon Squeezy; the store and product ids come from package.json.
-    proOptions: { config: { storeId: packageInfo.deylan?.store?.lemonSqueezyStoreId || null, productIds: packageInfo.deylan?.store?.productIds || [], checkoutURL: packageInfo.deylan?.store?.checkoutURL || null } },
+    proOptions: { config: { ownerKeys: packageInfo.deylan?.ownerKeys || [], storeId: packageInfo.deylan?.store?.lemonSqueezyStoreId || null, productIds: packageInfo.deylan?.store?.productIds || [], checkoutURL: packageInfo.deylan?.store?.checkoutURL || null } },
     updates: app.isPackaged && packageInfo.deylan?.updates ? { repository: packageInfo.deylan.updates, current: app.getVersion(), auto: true, portable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE) && process.platform === 'win32' } : null });
   await service.start();
   startupLog('Workspace started');
