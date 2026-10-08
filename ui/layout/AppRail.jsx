@@ -19,7 +19,7 @@ function ProjectRailItem({ project }) {
     { separator: true },
     { label: 'Remove project', icon: 'trash', danger: true, onSelect: async () => { if (await confirm({ title: `Remove “${project.name}”?`, body: 'Deylan forgets this project. Its folder and files stay on your computer, and its chats move to Home.', confirmLabel: 'Remove project', danger: true })) safely(action('removeProject', { id: project.id }, 'Project removed')); } },
   ], project.name);
-  return <RailItem label={project.name} detail={running ? `${running} task${running > 1 ? 's' : ''} running` : project.folder} selected={(nav.area === 'project' || nav.area === 'script') && nav.projectId === project.id} unread={running > 0}
+  return <RailItem label={project.name} detail={running ? `${running} task${running > 1 ? 's' : ''} running` : project.folder} selected={['project', 'script', 'tasks', 'history', 'reviews'].includes(nav.area) && nav.projectId === project.id} unread={running > 0}
     badge={running ? '' : undefined} badgeTone="working" onClick={() => openProject(project.id)} onContextMenu={menu.onContextMenu} region="project">
     <span className={dc('acronym') + ' rail-initials'}>{initials(project.name)}</span>
   </RailItem>;

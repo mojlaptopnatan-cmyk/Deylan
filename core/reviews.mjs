@@ -92,8 +92,8 @@ export function lineDiff(a, b) {
   let i = 0; let j = 0;
   while (i < xs.length || j < ys.length) {
     if (i < xs.length && j < ys.length && xs[i] === ys[j]) { out.push(` ${xs[i]}`); i++; j++; }
-    else if (j < ys.length && (i >= xs.length || table[i][j + 1] >= table[i + 1][j])) out.push(`+${ys[j++]}`);
-    else out.push(`-${xs[i++]}`);
+    else if (i < xs.length && (j >= ys.length || table[i + 1][j] >= table[i][j + 1])) out.push(`-${xs[i++]}`);
+    else out.push(`+${ys[j++]}`);
   }
   for (let k = x.length - end; k < Math.min(x.length, x.length - end + 3); k++) out.push(` ${x[k]}`);
   return out;

@@ -126,6 +126,6 @@ test('task board: members pick up cards, move them to review, and the stand-up r
 });
 
 test('line diff keeps context and marks changes', () => {
-  assert.deepEqual(lineDiff('a\nb\nc', 'a\nB\nc'), [' a', '+B', '-b', ' c']);
+  assert.deepEqual(lineDiff('a\nb\nc', 'a\nB\nc'), [' a', '-b', '+B', ' c']);
   assert.deepEqual(lineDiff('', 'x'), ['+x']);
 });

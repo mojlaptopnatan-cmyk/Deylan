@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { AppService } from '../core/service.mjs';
+import { propose } from '../core/reviews.mjs';
 import { testCrypto, iconRegistry } from '../tests/helpers.mjs';
 
 const require = createRequire(path.resolve(process.env.MYAI_TEST_MODULES || 'package.json'));
@@ -343,6 +344,45 @@ try {
   const skillDialog = page.getByRole('dialog', { name: 'Safe player data' }); await skillDialog.getByText('PlayerData', { exact: false }).first().waitFor();
   await page.keyboard.press('Escape'); await skillDialog.waitFor({ state: 'detached' }); await page.keyboard.press('Escape');
   for (const text of ['joined the team', 'Deylan Pro is active', 'Kaito updated']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  // #tasks, history and the optional review gate.
+  const workProject = service.state().projects[0];
+  await page.locator('.deylan-sidebar').getByRole('button', { name: 'tasks', exact: true }).click();
+  const board = page.getByRole('region', { name: 'Task board' }).or(page.locator('section[aria-label="Task board"]'));
+  await board.getByLabel('Card title').fill('Make the shop work on phones'); await board.getByLabel('Assign to').selectOption({ label: 'Kaito' });
+  await board.getByRole('button', { name: 'Add card' }).click();
+  await board.getByRole('article', { name: 'Make the shop work on phones' }).getByText('Kaito').waitFor();
+  await service.rpc('addTask', { projectId: workProject.id, title: 'Leaderboard with top 10' });
+  const doneCard = await service.rpc('addTask', { projectId: workProject.id, title: 'Daily reward', assigneeId: kaito.id }); await service.rpc('updateTask', { projectId: workProject.id, id: doneCard.id, status: 'review' }); service.emitEvent({ type: 'board-updated', projectId: workProject.id });
+  await board.getByRole('article', { name: 'Daily reward' }).waitFor();
+  await board.getByRole('button', { name: 'Stand-up' }).click(); await page.getByRole('region', { name: 'Stand-up report' }).getByText(/Waiting for your review: Daily reward/).waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Tasks.png'), animations: 'disabled' }).catch(() => {});
+  await page.getByRole('region', { name: 'Stand-up report' }).getByRole('button', { name: 'Close stand-up' }).click();
+  await board.getByLabel('Column for Daily reward').selectOption('done');
+  for (let i = 0; i < 50 && service.state().projects[0].tasks.find(t => t.id === doneCard.id).status !== 'done'; i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(service.state().projects[0].tasks.find(t => t.id === doneCard.id).status, 'done');
+  await page.locator('.deylan-sidebar').getByRole('button', { name: 'history', exact: true }).click();
+  await page.locator('section[aria-label="History"]').waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-History.png'), animations: 'disabled' }).catch(() => {});
+  assert.equal(await page.locator('.deylan-sidebar').getByRole('button', { name: 'reviews', exact: true }).count(), 0, 'the review gate is off by default');
+  await service.rpc('setReviewGate', { projectId: workProject.id, gate: { enabled: true, reviewers: [] } });
+  const reviewChat = service.store.addChat(workProject.id); reviewChat.title = 'Cheaper shop';
+  await fs.writeFile(path.join(workProject.folder, 'shop-price.luau'), 'local price = 10\nreturn price\n');
+  await propose(service.store.data.projects[0], { chatId: reviewChat.id, chatTitle: reviewChat.title, file: path.join(workProject.folder, 'shop-price.luau'), after: 'local price = 5\nreturn price\n', actor: 'Kaito', memberId: kaito.id });
+  service.store.data.projects[0].reviews[0].comments.push({ id: 'c1', by: 'member', memberId: kaito.id, name: 'Kaito', text: 'Price drop is fine. Verdict: apply', at: Date.now() });
+  service.store.save(); service.emitEvent({ type: 'reviews-updated', projectId: workProject.id });
+  await page.locator('.deylan-sidebar').getByRole('button', { name: 'reviews', exact: true }).click();
+  const reviewCard = page.getByRole('article', { name: 'Review Cheaper shop' });
+  await reviewCard.getByLabel('Changes to shop-price.luau').getByText('+local price = 5').waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Reviews.png'), animations: 'disabled' }).catch(() => {});
+  await reviewCard.getByRole('button', { name: 'Apply changes' }).click(); await reviewCard.waitFor({ state: 'detached' });
+  assert.equal(await fs.readFile(path.join(workProject.folder, 'shop-price.luau'), 'utf8'), 'local price = 5\nreturn price\n');
+  await page.locator('.deylan-sidebar').getByRole('button', { name: 'history', exact: true }).click();
+  const historyRow = page.locator('.history-row').filter({ hasText: 'shop-price.luau' }); await historyRow.getByText('Reviewed').waitFor();
+  await historyRow.hover(); await historyRow.getByRole('button', { name: 'Revert' }).click();
+  await historyRow.getByText('Reverted').waitFor();
+  assert.equal(await fs.readFile(path.join(workProject.folder, 'shop-price.luau'), 'utf8'), 'local price = 10\nreturn price\n');
+  await service.rpc('setReviewGate', { projectId: workProject.id, gate: { enabled: false, reviewers: [] } });
+  while (await page.getByRole('button', { name: 'Dismiss notification' }).count()) await page.getByRole('button', { name: 'Dismiss notification' }).first().click().catch(() => {});
   // Asset library: download a set, search, style an icon and save it into the project with a credit.
   await page.getByRole('button', { name: 'Asset library' }).first().click();
   await page.locator('.icon-set-row').filter({ hasText: 'Game Icons' }).getByRole('button', { name: 'Get' }).click();
@@ -518,5 +558,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; #tasks board and stand-up; history and revert; the optional review gate; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

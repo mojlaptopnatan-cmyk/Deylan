@@ -257,3 +257,66 @@
 .price-edit input { width: 54px; padding: 3px 6px; border: 0; border-radius: 4px; background: var(--background-base-lowest, var(--background-tertiary)); color: var(--text-default); font: inherit; font-size: 12px; }
 .usage-member { display: flex; align-items: center; gap: 6px; }
 .missing-folder { display: grid; gap: 4px; margin: 8px; padding: 10px; border-radius: 8px; background: var(--danger-muted, rgba(237,66,69,.15)); font-size: 13px; } .missing-folder .mono { color: var(--text-muted); overflow-wrap: anywhere; } .missing-folder .deylan-button { justify-self: start; }
+
+/* #tasks, history and reviews */
+.deylan-work-view { display: flex; flex-direction: column; min-height: 0; }
+.deylan-work-view .deylan-chat-header { gap: 10px; }
+.deylan-work-view .topic { color: var(--text-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.deylan-work-view .script-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.work-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.deylan-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--status-danger); color: var(--white-500); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.task-add { display: flex; gap: 8px; align-items: center; }
+.task-add .deylan-input, .task-add input { flex: 1; min-width: 0; }
+.task-add select { width: auto; max-width: 180px; }
+.task-columns { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 12px; align-items: start; min-width: 0; overflow-x: auto; }
+.task-column { background: var(--background-secondary); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.task-column.droppable { outline: 1px dashed var(--background-modifier-accent); }
+.task-column h2 { margin: 0 0 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: var(--header-secondary); display: flex; gap: 6px; align-items: center; }
+.task-column h2 .count { color: var(--text-muted); font-weight: 600; }
+.task-card { background: var(--background-primary); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--background-modifier-accent); cursor: grab; }
+.task-card.live { border-color: var(--brand-experiment); }
+.task-title { font-weight: 600; color: var(--header-primary); overflow-wrap: anywhere; }
+.task-notes { margin: 0; font-size: 13px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.task-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.task-assignee { display: inline-flex; gap: 6px; align-items: center; color: var(--text-normal); }
+.task-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.task-actions select { width: auto; height: 28px; font-size: 12px; padding: 0 6px; }
+.task-empty { margin: 0; font-size: 13px; color: var(--text-muted); }
+.task-editor { display: flex; flex-direction: column; gap: 6px; }
+.standup-report { background: var(--background-secondary); border-left: 3px solid var(--brand-experiment); border-radius: 6px; padding: 10px 14px; }
+.standup-head { display: flex; justify-content: space-between; align-items: center; }
+.history-filters { display: flex; gap: 8px; padding: 12px 16px 0; align-items: center; flex-wrap: wrap; }
+.history-filters select { width: auto; }
+.history-filters input { max-width: 260px; }
+.history-day { margin: 8px 0 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+.history-row { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 6px; }
+.history-row:hover { background: var(--background-modifier-hover); }
+.history-row.undone { opacity: .55; }
+.history-icon { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-experiment); color: var(--white-500); flex-shrink: 0; }
+.history-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.history-main .mono { overflow-wrap: anywhere; }
+.history-actions { display: flex; gap: 6px; flex-shrink: 0; opacity: 0; }
+.history-row:hover .history-actions, .history-row:focus-within .history-actions { opacity: 1; }
+.link-button { background: none; border: 0; padding: 0; color: var(--text-link); cursor: pointer; font: inherit; }
+.link-button:hover { text-decoration: underline; }
+.review-gate-settings { background: var(--background-secondary); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.review-gate-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+.review-gate-row p { margin: 2px 0 0; }
+.reviewers { border: 0; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; }
+.reviewers legend { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+.reviewer { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.review-card { border: 1px solid var(--background-modifier-accent); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.review-card > header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.review-card > header .link-button { margin-left: auto; }
+.review-file summary { display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 4px 0; }
+.diff { margin: 6px 0 0; max-height: 360px; overflow: auto; background: var(--background-secondary-alt, var(--background-secondary)); border-radius: 6px; padding: 8px 0; font-size: 12px; line-height: 1.5; }
+.diff span { display: block; padding: 0 10px; white-space: pre; }
+.diff .add { background: var(--success-muted); color: var(--status-positive); }
+.diff .del { background: var(--danger-muted); color: var(--status-danger); }
+.review-comments { display: flex; flex-direction: column; gap: 8px; }
+.review-comment { display: flex; gap: 8px; align-items: flex-start; }
+.review-comment.failed { opacity: .7; }
+.review-comment p { margin: 2px 0; }
+@media (max-width: 900px) { .task-columns { grid-template-columns: repeat(4, 220px); } }
+.history-main > div:first-child { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.task-actions .deylan-select, .task-actions select { flex: 0 0 auto; }

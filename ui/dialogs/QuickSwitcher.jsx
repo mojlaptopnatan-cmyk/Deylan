@@ -52,7 +52,7 @@ function Switcher({ close }) {
     for (const p of state.projects) for (const m of p.members || []) list.push({ id: `m:${p.id}:${m.id}`, group: 'Members', label: m.name, detail: `${m.role} · ${p.name}`, member: m, run: () => { openProject(p.id); setDraft(d => `${d.trim() ? d.replace(/\s*$/, ' ') : ''}@${m.name} `); setTimeout(() => composer.current?.focus(), 50); } });
     for (const [, sections] of GROUPS) for (const [name] of sections) list.push({ id: `set:${name}`, group: 'Settings', label: name, detail: 'Settings', icon: 'settings', run: () => openSettings(name) });
     for (const c of allCommands(state.settings.commands)) list.push({ id: `cmd:${c.name}`, group: 'Commands', label: `/${c.name}`, detail: c.description, icon: 'terminal', run: () => { setDraft(`/${c.name} `); setTimeout(() => composer.current?.focus(), 50); } });
-    for (const [area, label, icon] of [['assets', 'Asset library', 'image'], ['agents', 'Agents', 'bot'], ['connections', 'MCP & integrations', 'plug'], ...(projectId ? [['tasks', 'Task board', 'check'], ['history', 'History', 'clock']] : [])]) list.push({ id: `area:${area}`, group: 'Go to', label, icon, run: () => navigate({ area, ...(projectId ? { projectId } : {}) }) });
+    for (const [area, label, icon] of [['assets', 'Asset library', 'image'], ['agents', 'Agents', 'bot'], ['connections', 'MCP & integrations', 'plug'], ...(projectId ? [['tasks', 'Task board', 'hash'], ['history', 'History', 'clock'], ['reviews', 'Reviews', 'shieldCheck']] : [])]) list.push({ id: `area:${area}`, group: 'Go to', label, icon, run: () => navigate({ area, ...(projectId ? { projectId } : {}) }) });
     return list;
   }, [state, scripts, projectId]);
   const results = useMemo(() => {

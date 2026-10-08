@@ -1,4 +1,5 @@
 import { speak } from './lib/speech.js';
+import { TasksView, HistoryView, ReviewsView } from './views/WorkViews.jsx';
 import { QuickSwitcher } from './dialogs/QuickSwitcher.jsx';
 import { ScriptView, StudioSyncDialog, syncEvents } from './game/GameTree.jsx';
 import { PublishCheckDialog, publishProgress } from './dialogs/PublishCheckDialog.jsx';
@@ -115,7 +116,7 @@ function Workspace() {
   }, [ready]);
 
   const chat = state?.chats.find(c => c.id === nav.chatId);
-  const projectId = nav.area === 'script' ? nav.projectId : chat ? chat.projectId : nav.area === 'project' ? nav.projectId : null;
+  const projectId = ['script', 'tasks', 'history', 'reviews'].includes(nav.area) ? nav.projectId : chat ? chat.projectId : nav.area === 'project' ? nav.projectId : null;
   const project = state?.projects.find(p => p.id === projectId) || null;
   const running = Boolean(state?.running.includes(nav.chatId));
 
@@ -180,7 +181,7 @@ function Workspace() {
                 <AppRail/>
                 <Sidebar/>
                 <main className={dc('page') + ' deylan-main'} data-deylan-region="main">
-                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'assets' ? <AssetsView/> : nav.area === 'script' ? <ScriptView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
+                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'assets' ? <AssetsView/> : nav.area === 'script' ? <ScriptView/> : nav.area === 'connections' ? <ConnectionsView/> : nav.area === 'tasks' ? <TasksView/> : nav.area === 'history' ? <HistoryView/> : nav.area === 'reviews' ? <ReviewsView/> : <ChatView/>}
                 </main>
               </div>
             </div>

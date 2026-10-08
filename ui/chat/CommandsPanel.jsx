@@ -3,7 +3,7 @@ import { Button } from '../components/Button.jsx';
 import { useApp } from '../AppContext.js';
 import { allCommands } from '../../core/commands.mjs';
 
-const GROUP_ORDER = ['Coding', 'Roblox', 'Blender', 'Create', 'Chat', 'Memory', 'Your commands'];
+const GROUP_ORDER = ['Coding', 'Roblox', 'Blender', 'Create', 'Team', 'Chat', 'Memory', 'Your commands'];
 
 /** Every slash command with what it does and an example, grouped. */
 export function CommandsPanel({ close, onUse }) {

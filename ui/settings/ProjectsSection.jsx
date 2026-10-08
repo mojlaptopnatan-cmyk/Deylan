@@ -7,6 +7,7 @@ import { Switch } from '../components/Controls.jsx';
 import { useConfirm } from '../components/Modal.jsx';
 import { ModelSelect, EffortSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
+import { ReviewGateSettings } from '../views/WorkViews.jsx';
 
 export function ProjectsSection({ close }) {
   const { state, project, action, navigate, openSettings } = useApp(); const confirm = useConfirm();
@@ -29,6 +30,8 @@ export function ProjectsSection({ close }) {
     <SettingsRow title="Daily token limit" description="All chats and members in this project stop before the next model call once they used this many tokens today. 0: no limit.">
       <div className="row-select"><TextInput aria-label="Project daily token limit" inputMode="numeric" defaultValue={project.dailyTokenLimit || ''} placeholder="No limit" onBlur={e => { const v = Number(e.target.value.replace(/[^\d]/g, '')) || 0; if (v !== (project.dailyTokenLimit || 0)) action('updateProject', { id: project.id, dailyTokenLimit: v }, 'Limit saved').catch(() => {}); }}/></div>
     </SettingsRow>
+    <div className="settings-section-title">Review gate</div>
+    <ReviewGateSettings project={project}/>
     <div className="settings-section-title">Enabled MCP servers</div>
     {!state.settings.mcp.length && <p className="subtext">Add a server in Connections. Global connections are available across workspaces.</p>}
     {state.settings.mcp.map(c => <SettingsRow key={c.id} title={c.name} description={c.transport || 'stdio'}><Switch label={`Enable ${c.name}`} checked={mcpIds.includes(c.id)} onChange={on => setIds(ids => on ? [...ids, c.id] : ids.filter(id => id !== c.id))}/></SettingsRow>)}

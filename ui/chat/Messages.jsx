@@ -245,6 +245,7 @@ export function MessageList({ chat }) {
     let node;
     if (m.role === 'tool' && m.name === 'remember' && (m.result?.remembered || m.result?.forgotten)) { node = <li className="deylan-list-item"><MemoryNote message={m} chat={chat}/></li>; previous = null; }
     else if (m.role === 'tool' || m.role === 'change') { node = <li className="deylan-list-item"><ToolResult message={m} chatId={chat.id} running={running}/></li>; previous = null; }
+    else if (m.role === 'notice' && m.report) { node = <li className={dc('messageListItem') + ' deylan-list-item'}><div className="standup-report" role="note" aria-label="Stand-up report"><Blocks blocks={parseBlocks(m.text)}/></div></li>; previous = null; }
     else if (m.role === 'notice') { node = <li className={dc('messageListItem') + ' deylan-list-item'}><div className={dc('systemMessage') + ' deylan-system-message'} role="note"><Icon name="info" size={18}/><span>{m.text}</span></div></li>; previous = null; }
     else {
       const start = !previous || authorOf(previous) !== authorOf(m) || (m.at || 0) - (previous.at || 0) > GROUP_WINDOW || Boolean(m.toolCapture);

@@ -206,6 +206,7 @@ function ProjectSidebar() {
     <ScrollArea discord="channelScroller" className="sidebar-content">
       <div className="sidebar-search-wrap"><button type="button" className={searchClass} onClick={() => safely(createChat({ projectId: current.id }))}><Icon name="plus" size={14}/>New chat<kbd>Ctrl N</kbd></button></div>
       {state.missingFolders?.includes(current.id) && <div className="missing-folder" role="alert"><strong>Folder not found</strong><span className="mono">{current.folder}</span><Button size="sm" onClick={() => safely(api.call('chooseFolder').then(folder => folder && action('relinkProject', { id: current.id, folder }, 'Project folder updated')))}>Locate folder</Button></div>}
+      <WorkChannels project={current}/>
       <ChatTree projectId={current.id} chats={chats} emptyHint={`Start a chat to work on ${current.name}.`}/>
       <GameSection project={current}/>
       <ConnectionLinks/>
@@ -213,6 +214,18 @@ function ProjectSidebar() {
     </ScrollArea>
     {creatingCategory && <CategoryDialog projectId={current.id} close={() => setCreatingCategory(false)}/>}
   </nav>;
+}
+
+function WorkChannels({ project }) {
+  const { nav, navigate, state } = useApp();
+  const open = (project.tasks || []).filter(t => t.status !== 'done').length; const review = (project.tasks || []).filter(t => t.status === 'review').length;
+  const working = (project.tasks || []).some(t => t.status === 'doing' && state.running.includes(t.chatId));
+  const go = area => navigate({ area, projectId: project.id });
+  return <>
+    <SidebarItem compact icon="hash" label="tasks" detail={open ? `${open} open${review ? ` · ${review} to review` : ''}` : undefined} selected={nav.area === 'tasks'} unread={working} onClick={() => go('tasks')} trailing={review ? <span className="deylan-count">{review}</span> : null}/>
+    <SidebarItem compact icon="clock" label="history" selected={nav.area === 'history'} onClick={() => go('history')}/>
+    {(project.reviewGate?.enabled || project.openReviews > 0) && <SidebarItem compact icon="shieldCheck" label="reviews" selected={nav.area === 'reviews'} unread={project.openReviews > 0} onClick={() => go('reviews')} trailing={project.openReviews ? <span className="deylan-count">{project.openReviews}</span> : null}/>}
+  </>;
 }
 
 function AgentsSidebar() {
@@ -304,7 +317,7 @@ export function Sidebar() {
   const { nav } = useApp();
   return <SelectionProvider key={`${nav.area}:${nav.projectId}`}><aside className={dc('sidebar') + ' deylan-sidebar'} data-deylan-region="sidebar" aria-label="Sidebar">
     <div className={dc('sidebarList') + ' deylan-sidebar-list'}>
-      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'assets' ? <AssetsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : nav.area === 'project' || nav.area === 'script' ? <ProjectSidebar/> : <HomeSidebar/>}
+      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'assets' ? <AssetsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : ['project', 'script', 'tasks', 'history', 'reviews'].includes(nav.area) ? <ProjectSidebar/> : <HomeSidebar/>}
     </div>
     <SelectionBar/>
     <UserPanel/>

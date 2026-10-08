@@ -82,6 +82,17 @@ export function Composer() {
       if (!ids.length) return fail('The last reply did not change any files.');
       await undo(ids); return true;
     }
+    if (name === 'standup') {
+      const target = chat?.projectId || project?.id; if (!target) return fail('Open a project to see its stand-up.');
+      if (chat) await action('standup', { projectId: target, chatId: chat.id }); else navigate({ area: 'tasks', projectId: target }); return true;
+    }
+    if (name === 'task') {
+      const target = state.projects.find(p => p.id === (chat?.projectId || project?.id)); if (!target) return fail('Open a project to add a card.');
+      const member = (target.members || []).find(m => new RegExp(`(^|\\s)@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s|$)`, 'i').test(input));
+      const title = member ? input.replace(new RegExp(`@${member.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), '').trim() : input;
+      if (!title) return fail('Write the card after /task.');
+      await action('addTask', { projectId: target.id, title, assigneeId: member?.id || null }, `Card added${member ? ` for ${member.name}` : ''}`); return true;
+    }
     if (name === 'export') { if (!chat) return fail('Open a chat to export it.'); await action('exportChats', { ids: [chat.id] }); return true; }
     if (name === 'search') { window.dispatchEvent(new CustomEvent('deylan-search', { detail: input })); return true; }
     return false;
