@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { Avatar, Badge } from '../components/Display.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { ScrollArea } from '../components/Navigation.jsx';
-import { useConfirm } from '../components/Modal.jsx';
 import { useFloating } from '../components/floating.js';
 import { useApp } from '../AppContext.js';
 import { EFFORT_LABELS } from '../../core/models.mjs';
@@ -69,18 +68,23 @@ export function MemberList({ chat, forced }) {
 
 /** Discord's profile popout: banner, avatar, about, skills and actions. */
 export function MemberPopout({ member, anchor, close }) {
-  const { state, project, action, safely, navigate, setDraft, composer } = useApp(); const confirm = useConfirm();
+  const { state, project, action, safely, navigate, setDraft, composer } = useApp();
   const ref = useRef(); const style = useFloating(true, anchor, ref, { side: 'left', align: 'start', offset: 12, key: member.id });
+  // Removing asks in a layer on top of the profile, so the card stays in view and nothing hides behind it.
+  const [confirming, setConfirming] = useState(false); const [removing, setRemoving] = useState(false);
+  const confirmingRef = useRef(false); confirmingRef.current = confirming;
   useEffect(() => {
     const away = e => { if (!ref.current?.contains(e.target)) close(); };
-    const escape = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    const escape = e => { if (e.key !== 'Escape') return; e.preventDefault(); if (confirmingRef.current) setConfirming(false); else close(); };
     document.addEventListener('pointerdown', away); window.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('keydown', escape); };
   }, []);
+  useEffect(() => { if (confirming) ref.current?.querySelector('.popout-confirm [data-autofocus]')?.focus(); }, [confirming]);
   const skills = member.skills.map(id => state.skillLibrary.find(s => s.id === id)).filter(Boolean);
   const message = () => safely(action('memberChat', { projectId: project.id, memberId: member.id }).then(chat => { navigate({ chatId: chat.id }); close(); setTimeout(() => composer.current?.focus(), 0); }));
   const mention = () => { setDraft(d => `${d.trim() ? d.replace(/\s*$/, ' ') : ''}@${member.name} `); close(); setTimeout(() => composer.current?.focus(), 0); };
-  const remove = async () => { if (await confirm({ title: `Remove ${member.name}?`, body: 'Their chats stay; the member leaves the team.', confirmLabel: 'Remove', danger: true })) safely(action('removeMember', { projectId: project.id, id: member.id }, `${member.name} left the team`).then(close)); };
+  const remove = () => { setRemoving(true); safely(action('removeMember', { projectId: project.id, id: member.id }, `${member.name} left the team`).then(close, () => setRemoving(false))); };
+  const running = state.chats.filter(c => c.memberId === member.id && state.running.includes(c.id)).length;
   return createPortal(<section ref={ref} className="deylan-member-popout" style={{ ...style, '--banner': member.color }} role="dialog" aria-label={`${member.name}'s profile`}>
     <div className="banner"/>
     <div className="popout-avatar"><MemberAvatar member={member} size={80}/></div>
@@ -95,8 +99,20 @@ export function MemberPopout({ member, anchor, close }) {
         <Button size="sm" icon="chat" onClick={message}>Message</Button>
         <Button size="sm" variant="secondary" onClick={mention}>@Mention</Button>
         <IconButton icon="edit" size="sm" label={`Edit ${member.name}`} onClick={() => { close(); openTeamDialog({ kind: 'edit', member }); }}/>
-        <IconButton icon="trash" size="sm" danger label={`Remove ${member.name}`} onClick={remove}/>
+        <IconButton icon="trash" size="sm" danger label={`Remove ${member.name}`} onClick={() => setConfirming(true)}/>
       </div>
     </div>
+    {confirming && <div className="popout-confirm" role="alertdialog" aria-modal="true" aria-label={`Remove ${member.name}?`}>
+      <div className="popout-confirm-card">
+        <MemberAvatar member={member} size={48}/>
+        <h3>Remove {member.name}?</h3>
+        <p>{member.name} leaves the {project?.name ? `${project.name} ` : ''}team. Their chats, history and task cards stay; cards assigned to them become unassigned.</p>
+        {running > 0 && <p className="warning">{member.name} is working right now. The current task finishes first.</p>}
+        <div className="button-row">
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={removing}>Cancel</Button>
+          <Button size="sm" variant="danger" data-autofocus busy={removing} onClick={remove}>Remove {member.name}</Button>
+        </div>
+      </div>
+    </div>}
   </section>, layerRoot());
 }

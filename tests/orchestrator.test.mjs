@@ -77,16 +77,57 @@ test('final review invalidates downstream results and sends previous work plus a
   assert.deepEqual(order.map(x => x.role), ['architecture', 'ui', 'architecture', 'ui']); assert.notEqual(order[0].model, order[2].model);
   assert.match(order[2].system, /Previous result: architecture result/); assert.match(order[3].system, /dependency was revised/i);
 });
-test('Auto cannot report completion when quality keeps failing or the global call budget is exhausted', async t => {
+test('Dev Mode never claims completion when quality keeps failing or the call budget runs out, but still answers with what is done and open', async t => {
   const { s, chat } = await setup(t); s.store.data.settings.autoMaxRevisions = 1;
   s.providers.complete = async o => {
-    const p = phase(o.system); if (p === 'PLAN') return json(plan([task('worker')]));
-    if (p === 'REVIEW') return json({ passed: false, issues: [{ taskId: 'worker', feedback: 'The required implementation is absent. Implement it.', strategy: 'revise' }] });
+    const p = phase(o.system); if (p === 'PLAN') return json(plan([task('worker'), task('docs')]));
+    if (p === 'REVIEW') { const ids = JSON.parse(o.messages.at(-1).text).tasks.map(x => x.id); return json(ids.includes('worker') ? { passed: false, issues: [{ taskId: 'worker', severity: 'blocking', feedback: 'The required implementation is absent. Implement it.', strategy: 'revise' }] } : { passed: true, issues: [] }); }
+    if (p === 'INTEGRATION') { const d = JSON.parse(o.messages.at(-1).text); assert.equal(d.openIssues[0].taskId, 'worker'); return json({ text: 'Docs are written. The worker system is not finished.' }); }
     return { text: 'Only a plan', calls: [] };
   };
-  await s.agent.send(chat.id, 'Implement a required system'); assert.equal(chat.orchestration.complete, false); assert.match(chat.messages.at(-1).text, /did not pass review/);
+  await s.agent.send(chat.id, 'Implement a required system');
+  const o = chat.orchestration; const last = chat.messages.at(-1);
+  assert.equal(o.complete, false); assert.equal(o.status, 'Partly complete');
+  assert.equal(last.role, 'assistant'); assert.equal(last.partial, true);
+  assert.match(last.text, /Docs are written/); assert.match(last.text, /\*\*Still open\*\*\n- \*\*worker:\*\* The required implementation is absent/);
+  assert.equal(o.agents.find(n => n.id === 'docs').status, 'Complete'); assert.equal(o.agents.find(n => n.id === 'worker').status, 'Needs attention');
+  assert.deepEqual(o.phases.map(x => x.name), ['Plan', 'Build', 'Review', 'Build', 'Review', 'Integrate', 'Done']);
   s.store.data.settings.autoMaxCalls = 2;
-  await s.agent.send(chat.id, 'Try again'); assert.equal(chat.orchestration.calls, 2); assert.equal(chat.orchestration.complete, false); assert.match(chat.messages.at(-1).text, /call limit/);
+  await s.agent.send(chat.id, 'Try again');
+  assert.ok(chat.orchestration.calls <= 6, 'a small reserve sums up the run'); assert.equal(chat.orchestration.complete, false);
+  assert.equal(chat.messages.at(-1).role, 'assistant'); assert.match(chat.messages.at(-1).text, /Still open/);
+  assert.equal(chat.runs.length, 1, 'the earlier run stays viewable'); assert.equal(chat.runs[0].status, 'Partly complete');
+});
+test('loose reviews are understood: minor notes never block, unknown task ids and empty failures are asked again', async t => {
+  const { s, chat } = await setup(t); let reviews = 0; let finals = 0; const feedback = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return json(plan([task('worker')]));
+    if (p === 'REVIEW') { reviews++; feedback.push(JSON.parse(o.messages.at(-1).text).responseError || null); return json(reviews === 1 ? { passed: false, issues: [] } : { passed: false, issues: [{ taskId: 'whatever', severity: 'minor', feedback: 'Consider adding comments.' }] }); }
+    if (p === 'INTEGRATION') return json({ text: 'Built it.' });
+    if (p === 'FINAL_REVIEW') { finals++; return json({ passed: true, issues: [{ taskId: 'worker', severity: 'nit', feedback: 'Rename a variable.' }] }); }
+    return { text: 'Worker done with evidence', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Build the worker');
+  assert.equal(chat.orchestration.complete, true); assert.equal(reviews, 2); assert.equal(finals, 1);
+  assert.match(feedback[1], /must name the task/, 'an empty failed review is asked again with the reason');
+  assert.match(chat.messages.at(-1).text, /\*\*Suggestions from review\*\*\n- Consider adding comments\.\n- Rename a variable\./);
+});
+test('a failed specialist moves to another model, and a repeated request builds on the previous run', async t => {
+  const { s, chat } = await setup(t); const models = []; let plans = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') { plans.push(JSON.parse(o.messages.at(-1).text)); return json(plan([task('worker')])); }
+    if (p === 'REVIEW' || p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Done.' });
+    models.push(o.model); if (models.length === 1) throw new Error('Provider overloaded');
+    return { text: 'Worker done', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Make the shop');
+  assert.equal(chat.orchestration.complete, true); assert.notEqual(models[0], models[1], 'the retry uses another model');
+  assert.equal(chat.orchestration.agents.find(n => n.id === 'worker').reviewLog.length, 1);
+  await s.agent.send(chat.id, 'Make the shop');
+  assert.equal(plans[1].previousRun.status, 'Complete'); assert.equal(plans[1].previousRun.tasks[0].result, 'Worker done');
 });
 test('stopping a team at approval cancels all work, closes approvals and marks it incomplete', async t => {
   const { s, chat, folder } = await setup(t);

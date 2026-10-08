@@ -54,6 +54,9 @@ export async function teamRPC(service, method, p) {
       const [removed] = members.splice(index, 1);
       recordDeleted(service.store.data.settings, 'member', removed.id, target.name);
       for (const chat of service.store.data.chats) if (chat.memberId === removed.id) chat.memberId = null;
+      // Their cards stay on the board, unassigned; they stop reviewing.
+      for (const task of target.tasks || []) if (task.assigneeId === removed.id) task.assigneeId = null;
+      if (target.reviewGate?.reviewers) target.reviewGate.reviewers = target.reviewGate.reviewers.filter(id => id !== removed.id);
       changed(service, target); return { removed: true };
     }
     case 'addTeam': {
