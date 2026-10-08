@@ -10,7 +10,7 @@ import { SEARCH_TOOL, INSERT_TOOL, codeRunner, searchMarketplace, insertAsset } 
 import { IMAGE_TOOL, generateImage, imageProvider } from './images.mjs';
 import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
 import { USE_SKILL_TOOL, useSkill, skillLibrary } from './members.mjs';
-import { ICON_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL, ASSET_TOOL_NAMES, runAssetTool } from './asset-tools.mjs';
+import { ICON_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL, ROBLOX_ICON_TOOL, ASSET_TOOL_NAMES, runAssetTool } from './asset-tools.mjs';
 import { OPENCLOUD_TOOLS } from './opencloud.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient, RUN_TESTS_TOOL, TESTS_FOLDER, runSavedTests } from './playtest.mjs';
 
@@ -59,7 +59,7 @@ export class Tools {
   definitions(project) {
     const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL, USE_SKILL_TOOL];
     // The icon library, and Open Cloud once a key is added (Pro).
-    if (this.icons) tools.push(...ICON_TOOLS);
+    if (this.icons) tools.push(...ICON_TOOLS, ROBLOX_ICON_TOOL);
     if (this.license?.active) tools.push(KIT_TOOL, PUBLISH_CHECK_TOOL);
     if (this.openCloud?.connected() && this.license?.active) tools.push(...OPENCLOUD_TOOLS);
     // Image generation needs a Gemini or OpenAI API key.
@@ -89,7 +89,7 @@ export class Tools {
   }
   /** Built-in and custom skills, marked locked when the free version can't use them. */
   skills() { return skillLibrary(this.store.data.settings, Boolean(this.license?.active)); }
-  isReadOnly(name) {if(name==='roblox_marketplace_search'||name==='use_skill'||name==='find_icons')return true;if(ASSET_TOOL_NAMES.has(name))return false;if(['roblox_playtest','roblox_run_tests','remember','blender_render','generate_image','roblox_insert_asset'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  isReadOnly(name) {if(name==='roblox_marketplace_search'||name==='use_skill'||name==='find_icons'||name==='find_roblox_icons')return true;if(ASSET_TOOL_NAMES.has(name))return false;if(['roblox_playtest','roblox_run_tests','remember','blender_render','generate_image','roblox_insert_asset'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -119,7 +119,7 @@ export class Tools {
       if(client.config.integration==='roblox'&&tool.name!=='list_roblox_studios'&&tool.inputSchema?.properties?.studio_id){if(input.studio_id!==undefined&&input.studio_id!==client.config.studioId)throw new Error('This tool targets a different Studio window. Select it in Connections first.');input.studio_id=client.config.studioId;}
       validateArguments(input,tool.inputSchema||{type:'object'});await this.permissions.request(project?.id,'external_tool',{server:client.config.name,tool:tool.name,arguments:input},signal);return client.call(tool.name,input,signal);
     }
-    if (ASSET_TOOL_NAMES.has(name)) { validateArguments(args, [...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL].find(t => t.name === name).schema); return runAssetTool(this, name, args, { project, signal }); }
+    if (ASSET_TOOL_NAMES.has(name)) { validateArguments(args, [...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL, ROBLOX_ICON_TOOL].find(t => t.name === name).schema); return runAssetTool(this, name, args, { project, signal }); }
     if (name === USE_SKILL_TOOL.name) { validateArguments(args, USE_SKILL_TOOL.schema); return useSkill(this.skills(), args.id); }
     if (name === REMEMBER_TOOL.name) {
       // No approval: memory is context only, and every save is shown in the chat with a Forget button.

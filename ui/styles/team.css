@@ -178,3 +178,4 @@
 .pack-member { display: flex; gap: 10px; }
 .pack-member p { margin: 4px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--text-default); max-height: 140px; overflow: auto; }
 .danger-text { color: var(--status-danger, #ed4245); }
+.icon-cell .icon-name { font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; } .roblox-id { display: block; padding: 8px; border-radius: 6px; background: var(--background-base-lowest, var(--background-tertiary)); text-transform: none; font-weight: 400; user-select: all; overflow-wrap: anywhere; }

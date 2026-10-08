@@ -8,6 +8,7 @@ import { robloxClient } from './playtest.mjs';
 import { hashText } from './undo.mjs';
 import { KITS, installInStudio, writeKitToProject, writeKitTests } from './kits.mjs';
 import { publishCheck, PUBLISH_CHECK_TOOL } from './publish-check.mjs';
+import { ROBLOX_ICON_TOOL, iconSnippet } from './roblox-icons.mjs';
 import { codeRunner } from './marketplace.mjs';
 
 const style = { type: 'string', description: 'Hex colour like #ffcc00' };
@@ -17,7 +18,8 @@ export const ICON_TOOLS = [
 ];
 export const KIT_TOOL = { name: 'install_starter_kit', description: `Install a working starter game into Roblox Studio (target "studio") or the project folder as a Rojo layout (target "project"). Kits: ${KITS.map(k => `${k.id} (${k.description})`).join(' ')} Each ships Luau tests in .deylan/tests. Only install when the user asks to start from a kit.`, schema: { type: 'object', properties: { kit: { type: 'string', enum: KITS.map(k => k.id) }, target: { type: 'string', enum: ['studio', 'project'] } }, required: ['kit', 'target'], additionalProperties: false } };
 export { PUBLISH_CHECK_TOOL };
-export const ASSET_TOOL_NAMES = new Set([...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL].map(t => t.name));
+export { ROBLOX_ICON_TOOL };
+export const ASSET_TOOL_NAMES = new Set([...ICON_TOOLS, ...OPENCLOUD_TOOLS, KIT_TOOL, PUBLISH_CHECK_TOOL, ROBLOX_ICON_TOOL].map(t => t.name));
 
 /** Asks Studio for the image behind a decal (ImageLabels need the image ID, not the decal ID). */
 export async function imageIdFor(client, decalId, signal) {
@@ -59,6 +61,16 @@ export async function runAssetTool(tools, name, args, { project, signal }) {
     const credited = await addCredit(project.folder, meta.id);
     return { saved: relative, size, credit: meta.credit, creditsFile: credited ? 'CREDITS.md updated' : 'already credited', image: { url: `data:image/png;base64,${png.toString('base64')}` },
       __undo: { kind: backup ? 'edited' : 'created', file, path: relative, recovery: backup, after: hashText(png) } };
+  }
+  if (name === 'find_roblox_icons') {
+    // Searching is read-only (Creator Store search runs a fixed script in Studio).
+    const { robloxIconSearch } = await import('./asset-rpc.mjs');
+    const service = { license: tools.license, icons: tools.icons, mcp: tools.mcp, providers: tools.providers, robloxIconCache: tools.robloxIconCache ||= {} };
+    const found = await robloxIconSearch(service, { source: args.source || 'ready', query: args.query });
+    const items = found.items.slice(0, 24);
+    return { total: found.total, source: args.source || 'ready', results: items.map(i => ({ id: i.id, name: i.name, ...(i.image ? { use: iconSnippet(i) } : { decalId: i.decalId, use: 'Creator Store decal: insert it with its decal ID in Studio, or load it with InsertService:LoadAsset to read its image ID.' }) })),
+      ...(args.source === 'builtin' ? { note: 'Built-in rbxasset:// images can change in Roblox updates.' } : {}),
+      __ui: { kind: 'icons', query: args.query, items: items.filter(i => i.svg || i.preview).map(i => ({ id: i.id, name: i.name, set: 'roblox', ...(i.svg ? { svg: i.svg } : { preview: i.preview }) })) } };
   }
   if (name === 'publish_check') {
     tools.license?.require('publishCheck');

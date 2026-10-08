@@ -22,6 +22,11 @@ export function useIconSets() {
 
 /** Find an icon, style it, save it to a project or upload it to Roblox. */
 export function AssetsView() {
+  const { nav } = useApp();
+  return nav.robloxSource ? <RobloxIconsView key={nav.robloxSource} source={nav.robloxSource}/> : <IconSetsView/>;
+}
+
+function IconSetsView() {
   const { state, nav, action, safely, openSettings, toast } = useApp(); const sets = useIconSets();
   const [query, setQuery] = useState(''); const [results, setResults] = useState(null); const [selected, setSelected] = useState(null);
   const installed = (sets || []).filter(s => s.installed && !s.locked);
@@ -86,6 +91,66 @@ function IconEditor({ icon, sets, close }) {
       </div>
       {uploaded && <div className="upload-result" role="status"><strong>Uploaded</strong><span>Decal {uploaded.decalId}{uploaded.imageId ? ` · Image ${uploaded.imageId}` : ''}</span><code>{uploaded.imageId ? `rbxassetid://${uploaded.imageId}` : `Decal ${uploaded.decalId}`}</code><button type="button" className="link-button" onClick={() => safely(api.call('copyText', { text: uploaded.imageId ? `rbxassetid://${uploaded.imageId}` : uploaded.decalId }))}>Copy</button></div>}
       <p className="credit">{meta?.credit}</p>
+    </div>
+  </aside>;
+}
+
+const SOURCE_TEXT = { ready: 'Ready-to-use UI icons already uploaded to Roblox: they go straight into an ImageLabel, no upload needed.', store: 'Free images shared by creators on the Creator Store, searched through Roblox Studio.', builtin: "Roblox's own UI images from the Roblox app on this computer. They can change in Roblox updates." };
+
+/** Icons that already live on Roblox: copy their ID and Luau, or insert them into Studio. */
+function RobloxIconsView({ source }) {
+  const { state, action, safely, toast } = useApp();
+  const [query, setQuery] = useState(source === 'store' ? 'icon' : ''); const [results, setResults] = useState(null); const [error, setError] = useState(null); const [selected, setSelected] = useState(null);
+  useEffect(() => {
+    setError(null);
+    const timer = setTimeout(() => api.call('robloxIconSearch', { source, query }).then(setResults, e => { setResults({ total: 0, items: [] }); setError(e.message.replace(/^Error: /, '')); }), source === 'store' ? 500 : 160);
+    return () => clearTimeout(timer);
+  }, [query, source]);
+  const title = { ready: 'Ready on Roblox', store: 'Creator Store images', builtin: 'Roblox built-in' }[source];
+  return <section className="deylan-chat-view deylan-assets" aria-label="Roblox icons">
+    <header className="deylan-chat-header" data-deylan-region="header"><Icon name="image" size={22}/><h1>{title}</h1>
+      <div className="assets-search"><Icon name="search" size={16}/><input aria-label="Search Roblox icons" placeholder="Search: shop, coin, settings, arrow, heart…" value={query} onChange={e => setQuery(e.target.value)}/></div>
+    </header>
+    <div className="assets-body">
+      <ScrollArea variant="auto" className="assets-results">
+        <p className="assets-count">{SOURCE_TEXT[source]}</p>
+        {error ? <EmptyState icon="image" title="Can't search here yet">{error}</EmptyState> : <>
+          <p className="assets-count">{results ? `${results.total.toLocaleString()} result${results.total === 1 ? '' : 's'}${query ? ` for “${query}”` : ''}` : 'Searching…'}</p>
+          <div className="icon-grid" role="listbox" aria-label="Roblox icons">
+            {results?.items.map(icon => <button key={icon.id} type="button" role="option" aria-selected={selected?.id === icon.id} aria-label={icon.name.replaceAll('-', ' ')} title={icon.creator ? `${icon.name} · by ${icon.creator}` : icon.file || icon.name} className={'icon-cell' + (selected?.id === icon.id ? ' selected' : '')} onClick={() => setSelected(icon)}>
+              {icon.svg ? <img src={svgURL(icon.svg)} alt=""/> : icon.preview ? <img src={icon.preview} alt=""/> : <span className="icon-name">{icon.name}</span>}
+            </button>)}
+          </div>
+        </>}
+      </ScrollArea>
+      {selected && <RobloxIconPanel key={selected.id} icon={selected} close={() => setSelected(null)}/>}
+    </div>
+  </section>;
+}
+
+function RobloxIconPanel({ icon, close }) {
+  const { state, action, safely, toast } = useApp(); const [use, setUse] = useState(null); const [busy, setBusy] = useState(false);
+  const studio = state.connections.roblox?.status === 'connected';
+  useEffect(() => { api.call('robloxIconUse', { id: icon.id }).then(setUse, e => toast(e.message, { tone: 'danger' })); }, [icon.id]);
+  const copy = (text, what) => safely(api.call('copyText', { text }).then(() => toast(`${what} copied`, { tone: 'success' })));
+  const insert = () => { setBusy(true); safely(action('robloxIconInsert', { id: icon.id, name: icon.name }).then(r => toast(`Inserted ${r.path}`, { tone: 'success' })).finally(() => setBusy(false))); };
+  return <aside className="icon-editor" aria-label="Roblox icon">
+    <header><strong>{icon.name.replaceAll('-', ' ')}</strong><button type="button" className="close" aria-label="Close" onClick={close}><Icon name="close" size={18}/></button></header>
+    <div className="preview checker">{icon.svg ? <img src={svgURL(icon.svg)} alt={`Preview of ${icon.name}`}/> : icon.preview ? <img src={icon.preview} alt={`Preview of ${icon.name}`}/> : null}</div>
+    <div className="editor-scroll">
+      {icon.creator && <p className="credit">By {icon.creator} · decal {icon.decalId}</p>}
+      {!use ? <p className="subtext">Loading…</p> : <>
+        {use.image ? <label className="style-select"><span>Image</span><code className="roblox-id">{use.image}</code></label> : null}
+        {use.rectSize?.[0] > 0 && <p className="credit">Spritesheet: offset {use.rectOffset.join(', ')} · size {use.rectSize.join(' × ')}</p>}
+        {use.note && <p className="credit">{use.note}</p>}
+        <div className="editor-actions">
+          {studio ? <Button icon="plus" disabled={busy} onClick={insert}>{busy ? 'Inserting…' : 'Insert into Studio'}</Button> : <p className="subtext">Connect Roblox Studio to insert icons straight into your game.</p>}
+          {use.image && <Button variant="secondary" onClick={() => copy(use.image, 'Image ID')}>Copy image ID</Button>}
+          {use.snippet && <Button variant="secondary" onClick={() => copy(use.snippet, 'Luau')}>Copy Luau</Button>}
+          {use.decalId && !use.image && <Button variant="secondary" onClick={() => copy(use.decalId, 'Decal ID')}>Copy decal ID</Button>}
+        </div>
+        {icon.id.startsWith('ready:') && <p className="credit">Lucide icons on Roblox by Latte Softworks (MIT) · Lucide (ISC)</p>}
+      </>}
     </div>
   </aside>;
 }

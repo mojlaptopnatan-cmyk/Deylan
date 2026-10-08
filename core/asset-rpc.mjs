@@ -11,6 +11,8 @@ import { KITS, publicKit, installInStudio, writeKitToProject, writeKitTests } fr
 import { codeRunner } from './marketplace.mjs';
 import { teamRPC } from './team-rpc.mjs';
 import { publishCheck } from './publish-check.mjs';
+import { ROBLOX_SOURCES, searchReady, searchStore, searchBuiltin, robloxContent, readyIcon, insertIconScript, iconSnippet } from './roblox-icons.mjs';
+import { runStudio } from './marketplace.mjs';
 
 export function assetState(service) {
   const settings = service.store.data.settings;
@@ -85,7 +87,53 @@ export async function assetRPC(service, method, p) {
       if (project) { project.lastPublishCheck = report; service.store.save(); }
       return report;
     }
+    case 'robloxIconSources': { const pro = service.license.active; return ROBLOX_SOURCES.map(s => ({ ...s, locked: !pro && !s.free })); }
+    case 'robloxIconSearch': return robloxIconSearch(service, p);
+    case 'robloxIconUse': return robloxIconUse(service, p.id);
+    case 'robloxIconInsert': {
+      const studio = robloxClient(service.mcp); if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio in Connections to insert icons.');
+      const use = await robloxIconUse(service, p.id);
+      return { ...(await runStudio(studio, insertIconScript({ ...use, name: p.name || use.name }))), ...use };
+    }
     case 'setProjectPlace': { const project = service.store.project(p.projectId); project.roblox = cleanPlace(p); service.store.save(); return project.roblox; }
     default: return undefined;
   }
+}
+
+/** Searches one Roblox icon source; Lucide previews come from the Lucide set (downloaded on first use). */
+export async function robloxIconSearch(service, p) {
+  const query = typeof p.query === 'string' ? p.query.slice(0, 100) : '';
+  if (p.source === 'ready') {
+    const found = searchReady(query, 120);
+    if (!(await service.icons.status()).find(s => s.id === 'lucide')?.installed) await service.icons.install('lucide').catch(() => {});
+    const items = await Promise.all(found.items.map(async item => { try { const { plainSVG } = await import('./icons.mjs'); return { ...item, svg: plainSVG(await service.icons.icon(`lucide:${item.name}`)) }; } catch { return item; } }));
+    return { total: found.total, items };
+  }
+  service.license.require('icons');
+  if (p.source === 'store') {
+    const studio = robloxClient(service.mcp); if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio in Connections to search Creator Store images.');
+    if (!query.trim()) return { total: 0, items: [] };
+    return searchStore(studio, query, { page: Number(p.page) || 0, fetchFn: service.providers?.fetch || fetch });
+  }
+  if (p.source === 'builtin') {
+    const content = await robloxContent(service.robloxContentOptions || {});
+    if (!content) throw new Error('Roblox Studio or the Roblox app is not installed on this computer (or not in the usual place).');
+    return searchBuiltin(content, query, service.robloxIconCache ||= {}, 120);
+  }
+  throw new Error('Unknown icon source.');
+}
+
+/** What to put in an ImageLabel for an icon; Creator Store decals are turned into their image ID through Studio. */
+export async function robloxIconUse(service, id) {
+  const [source, ...rest] = String(id || '').split(':'); const key = rest.join(':');
+  let use;
+  if (source === 'ready') { use = readyIcon(key, 256); if (!use) throw new Error('Unknown icon.'); }
+  else if (source === 'builtin') { service.license.require('icons'); if (!/^textures\/[\w./ -]{1,300}\.png$/.test(key)) throw new Error('Unknown icon.'); use = { id, name: key.split('/').pop().replace(/\.png$/, ''), image: `rbxasset://${key}`, rectOffset: [0, 0], rectSize: [0, 0], note: 'Built-in Roblox images can change or disappear in a Roblox update; upload your own copy for important UI.' }; }
+  else if (source === 'store') {
+    service.license.require('icons');
+    if (!/^\d{1,20}$/.test(key)) throw new Error('Unknown image.');
+    const studio = robloxClient(service.mcp); const imageId = studio ? await imageIdFor(studio, key) : null;
+    use = { id, name: `decal-${key}`, decalId: key, image: imageId ? `rbxassetid://${imageId}` : null, rectOffset: [0, 0], rectSize: [0, 0], note: imageId ? null : 'Connect Roblox Studio to turn the decal into an image ID (or paste the decal ID into an Image property in Studio).' };
+  } else throw new Error('Unknown icon.');
+  return { ...use, snippet: use.image ? iconSnippet(use) : null };
 }

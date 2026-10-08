@@ -7,7 +7,7 @@ import { Tooltip } from '../components/Tooltip.jsx';
 import { useMenu, useContextMenu } from '../components/Menu.jsx';
 import { useConfirm } from '../components/Modal.jsx';
 import { useApp } from '../AppContext.js';
-import { providerLabel, PROVIDERS } from '../lib/api.js';
+import { api, providerLabel, PROVIDERS } from '../lib/api.js';
 import { agentPresence } from '../lib/format.js';
 import { RenameChatDialog } from '../dialogs/RenameChatDialog.jsx';
 import { CategoryDialog } from '../dialogs/CategoryDialog.jsx';
@@ -251,15 +251,23 @@ function ConnectionsSidebar() {
 
 /** The asset library's sidebar: icon sets to download and filter by. */
 function AssetsSidebar() {
-  const { action, safely, nav, navigate } = useApp(); const sets = useIconSets(); const [busy, setBusy] = useState(null);
+  const { state, action, safely, nav, navigate, openSettings } = useApp(); const sets = useIconSets(); const [busy, setBusy] = useState(null);
   const filter = nav.iconSets || [];
+  const [sources, setSources] = useState([]);
+  useEffect(() => { api.call('robloxIconSources').then(setSources, () => {}); }, [state.pro.active]);
   const install = id => { setBusy(id); safely(action('installIconSet', { id }, 'Icon set downloaded').then(() => setsEvents.dispatchEvent(new Event('changed'))).finally(() => setBusy(null))); };
   return <nav className={dc('guildChannels') + ' deylan-sidebar-nav'} aria-label="Asset library">
     <SidebarHeader>Asset library</SidebarHeader>
     <ScrollArea discord="channelScroller" className="sidebar-content">
+      <Category label="Roblox icons"/>
+      {sources.map(s => <div key={s.id} className={'icon-set-row' + (nav.robloxSource === s.id ? ' active' : '')}>
+        <button type="button" className="icon-set-name" aria-pressed={nav.robloxSource === s.id} onClick={() => s.locked ? openSettings('Deylan Pro') : navigate({ robloxSource: s.id })}>
+          <strong>{s.name}{s.locked && <Badge tone="accent">Pro</Badge>}</strong><small>{s.description}</small>
+        </button>
+      </div>)}
       <Category label="Icon sets"/>
       {!sets ? <p className="sidebar-hint">Loading…</p> : sets.map(s => <div key={s.id} className={'icon-set-row' + (filter.includes(s.id) ? ' active' : '')}>
-        <button type="button" className="icon-set-name" disabled={!s.installed || s.locked} aria-pressed={filter.includes(s.id)} onClick={() => navigate({ iconSets: filter.includes(s.id) ? filter.filter(x => x !== s.id) : [...filter, s.id] })}>
+        <button type="button" className="icon-set-name" disabled={!s.installed || s.locked} aria-pressed={filter.includes(s.id)} onClick={() => navigate({ robloxSource: null, iconSets: filter.includes(s.id) ? filter.filter(x => x !== s.id) : [...filter, s.id] })}>
           <strong>{s.name}{s.locked && <Badge tone="accent">Pro</Badge>}</strong><small>{s.installed ? `${s.count.toLocaleString()} icons · ${s.license}` : s.description}</small>
         </button>
         {!s.installed && <Button size="sm" variant="secondary" disabled={busy === s.id} onClick={() => install(s.id)}>{busy === s.id ? 'Downloading…' : 'Get'}</Button>}

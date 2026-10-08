@@ -67,7 +67,7 @@ function IconResults({ message: m }) {
   const { navigate } = useApp();
   const url = svg => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
   return <div className="deylan-icon-results" role="group" aria-label={`Icons for ${m.ui.query}`}>
-    <div className="icon-strip">{m.ui.items.map(i => <span key={i.id} className="icon-cell small" title={`${i.id}`}><img src={url(i.svg)} alt={i.name.replaceAll('-', ' ')}/></span>)}</div>
+    <div className="icon-strip">{m.ui.items.map(i => <span key={i.id} className="icon-cell small" title={`${i.id}`}><img src={i.preview || url(i.svg)} alt={i.name.replaceAll('-', ' ')}/></span>)}</div>
     <small>{m.result?.total ?? m.ui.items.length} icons for “{m.ui.query}” · <button type="button" className="link-button" onClick={() => navigate({ area: 'assets' })}>Open the asset library</button></small>
   </div>;
 }

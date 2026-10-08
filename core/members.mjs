@@ -88,6 +88,7 @@ export function toolGroup(name, tools) {
   if (name === 'save_icon') return ['files', 'write'];
   if (name === 'install_starter_kit') return ['roblox', 'write'];
   if (name === 'publish_check') return ['roblox', 'read'];
+  if (name === 'find_roblox_icons') return ['free'];
   if (name === 'roblox_marketplace_search') return ['roblox', 'read'];
   if (name.startsWith('roblox_') || name.startsWith('opencloud_')) return ['roblox', tools?.isReadOnly?.(name) ? 'read' : 'write'];
   if (name === 'blender_render') return ['blender', 'write'];
