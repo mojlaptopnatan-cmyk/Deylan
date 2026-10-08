@@ -1,5 +1,7 @@
 # Deylan audit and optimization — 2026-10-08
 
+**Dev Mode freeze follow-up:** the original two-second activity fixture missed a non-terminating Markdown parser and repeated credential reads/decryption for every event string. Both are now fixed, with worker regressions and a 75-second native Electron orchestration acceptance test. See [Dev Mode freeze evidence](DEV-MODE-FREEZE.md) and [native interaction samples](dev-mode-responsiveness.json). The earlier audit did not establish that sustained Dev Mode was responsive.
+
 ## Reference and scope
 
 Repository: `mojlaptopnatan-cmyk/Deylan`. Review branch: `codex/deylan-audit-20261008`.
@@ -97,11 +99,12 @@ These three short idle samples show no meaningful CPU, memory or event-loop impr
 ## Verification
 
 - Baseline backend: 215 tests, 209 passed, 6 skipped, 0 failed.
-- Final backend: 233 tests, 227 passed, 6 skipped, 0 failed.
-- Source checks: 162 JavaScript files passed; renderer content policy present. Renderer modules also compile in the UI build.
+- Final backend after Dev Mode follow-up: 236 tests, 230 passed, 6 skipped, 0 failed.
+- Source checks after follow-up: 165 JavaScript files passed; renderer content policy present. Renderer modules also compile in the UI build.
 - UI and main bundles build successfully. Windows x64 portable packaging succeeds with existing unsigned configuration and `--publish never`.
 - Full UI fixture harness covers provider/account controls, model and effort selection, Auto/Dev channels, edit/retry/branch/undo, search, permissions, tasks, members, backups, voice settings and themes.
 - Added real-renderer harness covers 10,000-message pagination, historical search navigation, edit controls, older-page scroll preservation, Daylight and chat switching.
+- The follow-up native harness keeps three real orchestrator teammates active, exercises encrypted-vault redaction and IPC, displays malformed provider Markdown after 30 seconds, and repeatedly opens Settings and run details for 75 seconds before stopping. Provider responses are controlled fixtures.
 - Existing settings/theme and Dev Mode harnesses pass, including elapsed time, provider waiting, response counts, incomplete runs, pinned stats, history and themed channels. Windows Electron smoke passes renderer crash recovery and background error handling.
 - Six optional backend skips: real Blender Python; real Gemini CLI; four Luau-dependent kit/library/marketplace/Studio-model checks. Their runtimes were unavailable. Ordinary mocked integration tests pass.
 

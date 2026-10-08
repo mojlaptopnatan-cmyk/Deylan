@@ -50,19 +50,39 @@ export class Vault {
   removeConnection(id) { const records=this.records(); delete records['mcp:'+id]; this.writeRecords(records); }
   writeRecords(records) { fs.writeFileSync(this.file+'.tmp',JSON.stringify(records),{mode:0o600});fs.renameSync(this.file+'.tmp',this.file); }
   publicValue(value) {
-    if(typeof value==='string')return this.redact(value);
-    if(Array.isArray(value))return value.map(v=>this.publicValue(v));
-    if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,this.publicValue(v)]));return value;
+    // Resolve encrypted secrets once for this event, not once for every leaf
+    // in the chat/run history. Never cache decrypted secrets across operations.
+    const redact = this.redactor();
+    const walk = item => {
+      if (typeof item === 'string') return redact(item);
+      if (Array.isArray(item)) return item.map(walk);
+      if (item && typeof item === 'object') return Object.fromEntries(Object.entries(item).map(([key, field]) => [key, walk(field)]));
+      return item;
+    };
+    return walk(value);
   }
-  redact(value) {
-    let text = String(value);
+  redactor() {
+    const records = this.records(), secrets = [];
     for (const p of PROVIDERS) {
       if (LOCAL_PROVIDERS.includes(p)) continue;
-      try { const key = this.get(p); text = text.split(key).join('[API key removed]'); } catch { /* No decryptable key for this provider. */ }
+      try {
+        if (records[p] && this.available()) secrets.push([this.crypto.decryptString(Buffer.from(records[p], 'base64')), '[API key removed]']);
+      } catch { /* No decryptable key for this provider. */ }
     }
-    for(const id of Object.keys(this.records()).filter(k=>k.startsWith('mcp:'))) {
-      try {const record=this.getConnection(id.slice(4));for(const v of [...Object.values(record.env||{}),...Object.values(record.headers||{})])if(v.length>=4)text=text.split(v).join('[MCP secret removed]');}catch{}
+    for (const id of Object.keys(records).filter(key => key.startsWith('mcp:'))) {
+      try {
+        if (!this.available()) continue;
+        const record = JSON.parse(this.crypto.decryptString(Buffer.from(records[id], 'base64')));
+        for (const secret of [...Object.values(record.env || {}), ...Object.values(record.headers || {})]) {
+          if (typeof secret === 'string' && secret.length >= 4) secrets.push([secret, '[MCP secret removed]']);
+        }
+      } catch { /* No decryptable secrets for this connection. */ }
     }
-    return text.replace(/\bsk-[A-Za-z0-9_-]{12,}/g, '[API key removed]');
+    return value => {
+      let text = String(value);
+      for (const [secret, replacement] of secrets) if (secret) text = text.split(secret).join(replacement);
+      return text.replace(/\bsk-[A-Za-z0-9_-]{12,}/g, '[API key removed]');
+    };
   }
+  redact(value) { return this.redactor()(value); }
 }

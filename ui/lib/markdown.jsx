@@ -34,6 +34,9 @@ export function parseBlocks(source) {
     if (/^\s*([-*+]|\d{1,9}[.)])\s+/.test(line)) { const parsed = parseList(lines, i); blocks.push(parsed.block); i = parsed.next; continue; }
     const body = [];
     while (i < lines.length && !isBlank(lines[i]) && !/^(#{1,6}\s|\s*(```|~~~)|\s{0,3}>|\s*([-*+]|\d{1,9}[.)])\s+)/.test(lines[i]) && !/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(lines[i])) body.push(lines[i++]);
+    // A malformed/partial fence can match the boundary above without matching
+    // an opening block. Consume it as text so every iteration makes progress.
+    if (!body.length) body.push(lines[i++]);
     blocks.push({ type: 'paragraph', text: body.join('\n') });
   }
   return blocks;
