@@ -416,6 +416,26 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
   await page.getByRole('img', { name: /Tokens per day/ }).waitFor(); assert.ok(await page.locator('.deylan-usage-table tbody tr').count() >= 1);
   await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Usage.png') }).catch(() => {});
+  await page.getByRole('button', { name: 'Voice', exact: true }).click();
+  await page.getByRole('switch', { name: 'Read replies aloud' }).click();
+  for (let i = 0; i < 50 && !service.state().settings.speakReplies; i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(service.state().settings.speakReplies, true);
+  await page.getByRole('button', { name: 'F9', exact: true }).click(); await page.keyboard.press('KeyG');
+  for (let i = 0; i < 50 && service.state().settings.pushToTalkKey !== 'KeyG'; i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(service.state().settings.pushToTalkKey, 'KeyG');
+  await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Voice.png') }).catch(() => {});
+  await service.rpc('updateSettings', { speakReplies: false, pushToTalkKey: 'F9' });
+  await page.getByRole('button', { name: 'Backup', exact: true }).click();
+  await page.getByRole('button', { name: 'Back up now', exact: true }).click();
+  await page.getByRole('button', { name: 'Restore', exact: true }).first().waitFor();
+  await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Backup.png') }).catch(() => {});
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  const switcher = page.getByRole('dialog', { name: 'Quick switcher' });
+  await switcher.getByPlaceholder('Where would you like to go?').fill('usage');
+  await switcher.getByRole('option', { name: /Usage/ }).first().waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Quick-Switcher.png'), animations: 'disabled' }).catch(() => {});
+  await page.keyboard.press('Escape'); await switcher.waitFor({ state: 'detached' });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Permissions', exact: true }).click();
   assert.equal(await page.getByLabel('Run a command', { exact: true }).locator('option').count(), 2);
@@ -432,7 +452,7 @@ try {
   assert.equal(service.state().mcpStatus[service.state().settings.mcp[0].id].tools.length,2);
   await page.screenshot({path:path.resolve('../Deylan-Connections.png'),animations:'disabled'});
   await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  if(await page.getByRole('button',{name:'Dismiss notification'}).count())await page.getByRole('button',{name:'Dismiss notification'}).click();
+  while(await page.getByRole('button',{name:'Dismiss notification'}).count())await page.getByRole('button',{name:'Dismiss notification'}).first().click();
   await page.getByRole('button',{name:'Auto Approve',exact:true}).click();
   assert.equal(service.permissions.autoApprove,true);
   await page.getByLabel('Message',{exact:true}).fill('Create inventory file automatically');
@@ -498,5 +518,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input, hold-to-talk and read-aloud settings; backups; Ctrl+K quick switcher; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

@@ -1,3 +1,4 @@
+import { speaking, stopSpeaking, speechEvents } from '../lib/speech.js';
 import { openPublishCheck } from '../dialogs/PublishCheckDialog.jsx';
 import { openKits } from '../dialogs/KitsDialog.jsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -31,6 +32,7 @@ const fileSize = n => n >= 1000 ? `${Math.round(n / 1000)} KB` : `${n} B`;
 export function Composer() {
   const app = useApp(); const menu = useMenu();
   const { state, chat, project, running, activity, draft, setDraft, images, setImages, composer, action, safely, configureChat, navigate, toast, openSettings, nav, createChat } = app;
+  const draftText = draft;
   const [showCommands, setShowCommands] = useState(false); const undo = useUndo(chat?.id);
   const commands = useMemo(() => allCommands(state.settings.commands), [state.settings.commands]);
   const [busy, setBusy] = useState(false); const [dragging, setDragging] = useState(false); const [files, setFiles] = useState([]);
@@ -84,7 +86,8 @@ export function Composer() {
     if (name === 'search') { window.dispatchEvent(new CustomEvent('deylan-search', { detail: input })); return true; }
     return false;
   }
-  async function send() {
+  async function send(spoken) {
+    const draft = typeof spoken === 'string' ? spoken : draftText;
     if (!draft.trim() || busy || running) return;
     const parsed = parseCommand(draft, commands);
     if (!parsed && /^\/[a-z][\w-]*$/i.test(draft.trim())) { toast(`There is no ${draft.trim()} command. Open Commands to see them all.`, { tone: 'warning', action: { label: 'Commands', run: () => setShowCommands(true) } }); return; }
@@ -189,7 +192,8 @@ export function Composer() {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape' && running) safely(action('stop', { chatId: chat.id })); }}/>
           </div>
           <div className={dc('textAreaButtons') + ' composer-buttons'}>
-            <VoiceButton state={state} disabled={busy} toast={toast} openSettings={openSettings} onText={text => { setDraft(current => current.trim() ? `${current.replace(/\s+$/, '')} ${text}` : text); composer.current?.focus(); }}/>
+            <SpeakingStop/>
+            <VoiceButton state={state} disabled={busy} toast={toast} openSettings={openSettings} pushKey={state.settings.pushToTalkKey ?? 'F9'} onSpoken={text => send(`${draftText.trim() ? draftText.replace(/\s+$/, ' ') : ''}${text}`)} onText={text => { setDraft(current => current.trim() ? `${current.replace(/\s+$/, '')} ${text}` : text); composer.current?.focus(); }}/>
             {running ? <Tooltip text="Stop" detail="Esc"><button type="button" className="send-button stop" aria-label="Stop task" onClick={() => safely(action('stop', { chatId: chat.id }))}><Icon name="stop" size={16}/></button></Tooltip>
               : <Tooltip text="Send" detail="Enter"><button type="button" className="send-button" aria-label="Send message" disabled={!draft.trim() || busy} onClick={send}><Icon name="send" size={18}/></button></Tooltip>}
           </div>
@@ -224,4 +228,11 @@ function TokenMeter({ chatId }) {
   return <span className="token-meter" title="Tokens used by this task so far (estimated while a reply streams)">
     <span aria-label="input tokens">↑ {formatTokens(usage.input)}</span><span aria-label="output tokens">↓ {formatTokens(usage.output)}</span><span className="total">{formatTokens(usage.input + usage.output)} tokens</span>
   </span>;
+}
+
+/** Shown while a reply is being read aloud. */
+function SpeakingStop() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { const update = () => setOn(speaking()); speechEvents.addEventListener('change', update); return () => speechEvents.removeEventListener('change', update); }, []);
+  return on ? <button type="button" className="deylan-icon-button composer-voice speaking" aria-label="Stop reading aloud" title="Stop reading aloud" onClick={stopSpeaking}><Icon name="stop" size={18}/></button> : null;
 }

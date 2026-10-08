@@ -6,6 +6,7 @@ import { Field, NativeSelect, Switch, TextArea, TextInput, Tabs } from '../compo
 import { ModelSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
 import { MemberAvatar } from './MemberAvatar.jsx';
+import { voices } from '../lib/speech.js';
 
 // Member dialogs open from anywhere (member list, profile card, settings,
 // the composer) through this event, so they need no shared parent.
@@ -51,6 +52,7 @@ export function MemberEditor({ member, close }) {
       </div>
     </div>
     <Field label="Who they are" description="Their experience, personality and how they work. This is their prompt: be specific about what they care about.">{id => <TextArea id={id} rows={6} value={form.about} placeholder="You are a veteran Roblox scripter with 10 years of experience. You write strict-typed, modular Luau, test everything you change, and explain trade-offs in one sentence." onChange={e => set({ about: e.target.value })}/>}</Field>
+    <Field label="Voice" description="How their replies sound when Deylan reads replies aloud (Settings → Voice).">{id => <NativeSelect id={id} value={form.voice || ''} onChange={e => set({ voice: e.target.value || null })}><option value="">Same as Deylan</option>{voices().map(v => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}</NativeSelect>}</Field>
     <Field label="Daily token limit" description="Work stops before the next model call once they used this many tokens today. Empty: no limit.">{id => <TextInput id={id} inputMode="numeric" placeholder="e.g. 300000" value={form.dailyTokenLimit || ''} onChange={e => set({ dailyTokenLimit: Number(e.target.value.replace(/[^\d]/g, '')) || 0 })}/>}</Field>
     <Field label="Model" description="Auto picks the best connected model for each message.">{() => <ModelSelect state={state} ariaLabel="Member model" value={form.model || 'AUTO'} onChange={model => set({ model })}/>}</Field>
     <div className="settings-section-title">Skills</div>

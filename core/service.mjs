@@ -365,6 +365,10 @@ export class AppService extends EventEmitter {
       }
       case 'updateSettings': {
         const settings = this.store.data.settings;
+        if (p.speakReplies !== undefined) { if (typeof p.speakReplies !== 'boolean') throw new Error('Invalid voice setting.'); settings.speakReplies = p.speakReplies; }
+        if (p.speechVoice !== undefined) { if (p.speechVoice !== null && (typeof p.speechVoice !== 'string' || p.speechVoice.length > 200)) throw new Error('Invalid voice.'); settings.speechVoice = p.speechVoice; }
+        if (p.speechRate !== undefined) { const r = Number(p.speechRate); if (!(r >= 0.5 && r <= 2)) throw new Error('Invalid speed.'); settings.speechRate = r; }
+        if (p.pushToTalkKey !== undefined) { if (p.pushToTalkKey !== null && (typeof p.pushToTalkKey !== 'string' || !/^[A-Za-z0-9]{1,20}$/.test(p.pushToTalkKey))) throw new Error('Invalid key.'); settings.pushToTalkKey = p.pushToTalkKey; }
         if (p.autoBackup !== undefined) { if (typeof p.autoBackup !== 'boolean') throw new Error('Invalid backup setting.'); settings.autoBackup = p.autoBackup; }
         if (p.modelEfforts !== undefined) {
           if (!p.modelEfforts || typeof p.modelEfforts !== 'object' || Array.isArray(p.modelEfforts) || Object.keys(p.modelEfforts).length > 200) throw new Error('Invalid model effort preferences.');

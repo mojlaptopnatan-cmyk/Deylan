@@ -1,3 +1,4 @@
+import { speak } from './lib/speech.js';
 import { QuickSwitcher } from './dialogs/QuickSwitcher.jsx';
 import { ScriptView, StudioSyncDialog, syncEvents } from './game/GameTree.jsx';
 import { PublishCheckDialog, publishProgress } from './dialogs/PublishCheckDialog.jsx';
@@ -34,7 +35,7 @@ function Workspace() {
   const [settings, setSettings] = useState(null); const [newProject, setNewProject] = useState(false);
   const [activity, setActivity] = useState({}); const [approvals, setApprovals] = useState([]);
   const [draft, setDraft] = useState(''); const [images, setImages] = useState([]);
-  const composer = useRef(); const stateRef = useRef(); stateRef.current = state; const notifiedUpdate = useRef(null);
+  const composer = useRef(); const stateRef = useRef(); stateRef.current = state; const notifiedUpdate = useRef(null); const spokenRef = useRef(null);
   const refresh = useCallback(async () => { const value = await api.call('state'); setState(value); return value; }, []);
   const action = useCallback(async (method, params = {}, message) => {
     try { const result = await api.call(method, params); await refresh(); if (message && result?.saved !== false) toast(message, { tone: 'success' }); return result; }
@@ -77,6 +78,15 @@ function Workspace() {
       if (event.type === 'usage-warning') toast(`Today's usage passed your daily budget of ${event.limit.toLocaleString()} tokens.`, { tone: 'warning', action: { label: 'View usage', run: () => setSettings('Usage') } });
       if (event.type === 'open-chat') { const c = stateRef.current?.chats.find(x => x.id === event.chatId); if (c) setNav(n => ({ ...n, area: c.projectId ? 'project' : 'home', ...(c.projectId ? { projectId: c.projectId } : {}), chatId: c.id })); }
       if (event.type === 'run-end') { live.clear(event.chatId); }
+      if (event.type === 'run-end') setTimeout(() => {
+        // Read the finished reply aloud, in the member's own voice when a member answered.
+        const current = stateRef.current; if (!current?.settings.speakReplies) return;
+        const c = current.chats.find(x => x.id === event.chatId); const reply = c?.messages.findLast(m => m.role === 'assistant');
+        if (!reply || reply.id === spokenRef.current || Date.now() - (reply.at || 0) > 60000) return;
+        spokenRef.current = reply.id;
+        const member = reply.member && current.projects.find(p => p.id === c.projectId)?.members?.find(m => m.id === reply.member.id);
+        speak(reply.text, { voice: member?.voice || current.settings.speechVoice || null, rate: current.settings.speechRate || 1 });
+      }, 150);
       if (event.type === 'run-end') { setState(s => s && ({ ...s, running: s.running.filter(id => id !== event.chatId) })); setActivity(a => ({ ...a, [event.chatId]: '' })); }
       if (event.type === 'member-activity') setState(s => s && ({ ...s, activeMembers: [...(s.activeMembers || []).filter(m => !(m.projectId === event.projectId && m.memberId === event.memberId)), ...(event.text ? [event] : [])] }));
       if (event.type === 'activity') setActivity(a => ({ ...a, [event.chatId]: event.text }));

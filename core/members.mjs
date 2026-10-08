@@ -32,7 +32,7 @@ export function cleanMember(input, { others = [], skills = [] } = {}) {
   const equipped = [...new Set((Array.isArray(input.skills) ? input.skills : []).filter(id => known.has(id)))].slice(0, 12);
   if (input.model !== undefined && input.model !== null && (typeof input.model !== 'string' || input.model.length > 250)) throw new Error('Invalid model.');
   const icon = typeof input.icon === 'string' && [...input.icon].length <= 4 && input.icon.trim() ? input.icon.trim() : '';
-  return { id: input.id || newId(), name, role, color: COLOR.test(input.color || '') ? input.color : '#5865f2', icon, about, skills: equipped, access: cleanAccess(input.access), model: input.model || 'AUTO', presetId: typeof input.presetId === 'string' ? input.presetId.slice(0, 40) : null, createdAt: input.createdAt || Date.now(), updatedAt: Date.now(), dailyTokenLimit: Number.isInteger(Number(input.dailyTokenLimit)) && Number(input.dailyTokenLimit) > 0 ? Math.min(Number(input.dailyTokenLimit), 1e10) : 0 };
+  return { id: input.id || newId(), name, role, color: COLOR.test(input.color || '') ? input.color : '#5865f2', icon, about, skills: equipped, access: cleanAccess(input.access), model: input.model || 'AUTO', presetId: typeof input.presetId === 'string' ? input.presetId.slice(0, 40) : null, createdAt: input.createdAt || Date.now(), updatedAt: Date.now(), voice: typeof input.voice === 'string' && input.voice.length <= 200 ? input.voice : null, dailyTokenLimit: Number.isInteger(Number(input.dailyTokenLimit)) && Number(input.dailyTokenLimit) > 0 ? Math.min(Number(input.dailyTokenLimit), 1e10) : 0 };
 }
 
 /** A free name for a preset's suggested name ("Kai", then "Kai 2"). */

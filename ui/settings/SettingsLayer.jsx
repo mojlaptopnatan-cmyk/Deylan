@@ -20,12 +20,13 @@ import { TeamSection, SkillsSection } from './TeamSection.jsx';
 import { ProSection } from './ProSection.jsx';
 import { PacksSection } from './PacksSection.jsx';
 import { BackupSection } from './BackupSection.jsx';
+import { VoiceSection } from './VoiceSection.jsx';
 import { dc } from '../theme/discord.js';
 import { anySignedIn } from '../lib/api.js';
 
 export const GROUPS = [
   ['User settings', [['Accounts', AccountsSection], ['Deylan Pro', ProSection]]],
-  ['App settings', [['Appearance', AppearanceSection], ['Themes', ThemesSection], ['Models', ModelsSection], ['Usage', UsageSection], ['Memory', MemorySection], ['Team', TeamSection], ['Skills', SkillsSection], ['Packs & sync', PacksSection], ['Commands', CommandsSection], ['Schedules', SchedulesSection], ['Dev Mode', AutoModeSection], ['Permissions', PermissionsSection], ['Connections', ConnectionsSection], ['Projects', ProjectsSection]]],
+  ['App settings', [['Appearance', AppearanceSection], ['Themes', ThemesSection], ['Models', ModelsSection], ['Usage', UsageSection], ['Voice', VoiceSection], ['Memory', MemorySection], ['Team', TeamSection], ['Skills', SkillsSection], ['Packs & sync', PacksSection], ['Commands', CommandsSection], ['Schedules', SchedulesSection], ['Dev Mode', AutoModeSection], ['Permissions', PermissionsSection], ['Connections', ConnectionsSection], ['Projects', ProjectsSection]]],
   ['Advanced', [['Backup', BackupSection], ['Advanced', AdvancedSection]]],
 ];
 const SECTIONS = Object.fromEntries(GROUPS.flatMap(([, items]) => items));
