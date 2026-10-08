@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { AppService } from '../core/service.mjs';
-import { testCrypto } from '../tests/helpers.mjs';
+import { testCrypto, iconRegistry } from '../tests/helpers.mjs';
 
 const require = createRequire(path.resolve(process.env.MYAI_TEST_MODULES || 'package.json'));
 const { chromium } = require('playwright');
@@ -62,7 +62,8 @@ const lemonFetch = async (url, options) => {
   const body = action === 'activate' ? (ok ? { activated: true, license_key: { status: 'active', key: fields.license_key }, instance: { id: 'ui-instance' }, meta } : { activated: false, error: 'license_key not found.' }) : action === 'validate' ? { valid: ok, license_key: { status: 'active', key: fields.license_key }, meta } : { deactivated: true };
   return { ok: true, json: async () => body };
 };
-const service = new AppService({ proOptions: { config: { storeId: 4242, productIds: [9], checkoutURL: 'https://deylan.lemonsqueezy.com/buy/test' }, fetchFn: lemonFetch }, themesOptions: { fetchImpl: storeFetch, lookup: async () => [{ address: '93.184.216.34' }] }, subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin, gemini: origin } }, integrationsDirectory: path.resolve('integrations') });
+const icons = iconRegistry();
+const service = new AppService({ assetOptions: { fetchFn: icons.fetchFn }, proOptions: { config: { storeId: 4242, productIds: [9], checkoutURL: 'https://deylan.lemonsqueezy.com/buy/test' }, fetchFn: lemonFetch }, themesOptions: { fetchImpl: storeFetch, lookup: async () => [{ address: '93.184.216.34' }] }, subscriptionsOptions: subscriptionFixtures, directory: path.join(temporary, 'data'), crypto: testCrypto(), desktop: {}, providersOptions: { origins: { openai: origin, anthropic: origin, gemini: origin } }, integrationsDirectory: path.resolve('integrations') });
 await service.start();
 const runtime = path.dirname(process.env.MYAI_BROWSER_EXE || '');
 const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { executablePath: process.env.MYAI_BROWSER_EXE } : {}), headless: true,
@@ -334,6 +335,23 @@ try {
   const skillDialog = page.getByRole('dialog', { name: 'Safe player data' }); await skillDialog.getByText('PlayerData', { exact: false }).first().waitFor();
   await page.keyboard.press('Escape'); await skillDialog.waitFor({ state: 'detached' }); await page.keyboard.press('Escape');
   for (const text of ['joined the team', 'Deylan Pro is active', 'Kaito updated']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  // Asset library: download a set, search, style an icon and save it into the project with a credit.
+  await page.getByRole('button', { name: 'Asset library' }).first().click();
+  await page.locator('.icon-set-row').filter({ hasText: 'Game Icons' }).getByRole('button', { name: 'Get' }).click();
+  await page.locator('.icon-set-row').filter({ hasText: 'Game Icons' }).getByText(/5 icons/).waitFor();
+  await page.getByLabel('Search icons').fill('coin');
+  await page.getByRole('option', { name: 'two coins' }).click();
+  const editorPanel = page.getByRole('complementary', { name: 'Icon editor' });
+  await editorPanel.getByLabel('Background', { exact: true }).selectOption('circle');
+  await editorPanel.getByRole('img', { name: 'Preview of two-coins' }).waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Asset-Library.png'), animations: 'disabled' }).catch(() => {});
+  await editorPanel.getByRole('button', { name: 'Save to project' }).click();
+  await page.getByRole('status').filter({ hasText: 'Saved assets/icons/two-coins.png' }).waitFor();
+  assert.match(await fs.readFile(path.join(folder, 'CREDITS.md'), 'utf8'), /game-icons\.net/);
+  assert.equal((await fs.readFile(path.join(folder, 'assets/icons/two-coins.png'))).readUInt32BE(16), 512);
+  await page.getByRole('status').filter({ hasText: 'Saved assets/icons' }).getByLabel('Dismiss notification').click();
+  await page.getByRole('status').filter({ hasText: 'Icon set downloaded' }).getByLabel('Dismiss notification').click().catch(() => {});
+  await page.getByRole('button', { name: 'Fighters RNG' }).first().click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
   await page.getByRole('img', { name: /Tokens per day/ }).waitFor(); assert.ok(await page.locator('.deylan-usage-table tbody tr').count() >= 1);
   await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Usage.png') }).catch(() => {});
@@ -419,5 +437,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

@@ -6,6 +6,7 @@ artifacts/
 .test-data/
 *.log
 app/main.cjs
+app/resvg.wasm
 __pycache__/
 *.pyc
 .env

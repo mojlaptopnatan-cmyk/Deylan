@@ -6,8 +6,9 @@ export const CATEGORIES = {
   command: 'Run a command', install: 'Install software', admin: 'Administrator action',
   credentials: 'Access credential files', network: 'Send a network request',
   computer: 'Control the computer', screenshot: 'Capture the desktop', external_tool: 'Run an MCP tool',
+  publish: 'Upload or publish to Roblox, or change live game data',
 };
-export const ALWAYS_ASK = new Set(['outside_project', 'delete', 'command', 'install', 'admin', 'credentials', 'computer', 'external_tool']);
+export const ALWAYS_ASK = new Set(['outside_project', 'delete', 'command', 'install', 'admin', 'credentials', 'computer', 'external_tool', 'publish']);
 export class Permissions {
   constructor(store, emit) { this.store = store; this.emit = emit; this.pending = new Map(); this.session = new Set(); this.autoApprove = false; }
   setAutoApprove(enabled) {

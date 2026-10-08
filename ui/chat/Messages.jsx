@@ -62,6 +62,16 @@ function TestResults({ message: m }) {
 }
 
 /** Creator Store results with thumbnails; Insert puts the model in the open place (scripts disabled). */
+/** Icons a member found, with a link to style them in the asset library. */
+function IconResults({ message: m }) {
+  const { navigate } = useApp();
+  const url = svg => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+  return <div className="deylan-icon-results" role="group" aria-label={`Icons for ${m.ui.query}`}>
+    <div className="icon-strip">{m.ui.items.map(i => <span key={i.id} className="icon-cell small" title={`${i.id}`}><img src={url(i.svg)} alt={i.name.replaceAll('-', ' ')}/></span>)}</div>
+    <small>{m.result?.total ?? m.ui.items.length} icons for “{m.ui.query}” · <button type="button" className="link-button" onClick={() => navigate({ area: 'assets' })}>Open the asset library</button></small>
+  </div>;
+}
+
 function MarketplaceResults({ message: m, chatId }) {
   const { action, safely } = useApp(); const [busy, setBusy] = useState(null); const items = m.ui.items || [];
   const insert = item => { setBusy(item.id); safely(action('robloxInsertAsset', { assetId: item.id, name: item.name, chatId }, `Inserted ${item.name}`).finally(() => setBusy(null))); };
@@ -88,6 +98,7 @@ function InsertResult({ message: m }) {
 function ToolResult({ message: m, chatId, running }) {
   if (m.name === 'roblox_run_tests' && Array.isArray(m.result?.results)) return <TestResults message={m}/>;
   if (m.ui?.kind === 'marketplace' && !m.result?.error) return <MarketplaceResults message={m} chatId={chatId}/>;
+  if (m.ui?.kind === 'icons' && !m.result?.error) return <IconResults message={m}/>;
   if (m.name === 'roblox_insert_asset' && m.result?.inserted) return <InsertResult message={m}/>;
   const failed = Boolean(m.result?.error); const undo = useUndo(chatId); const u = m.undo;
   return <details className={'deylan-tool-result ' + (failed ? 'failed' : '') + (u?.undoneAt ? ' undone' : '')}>

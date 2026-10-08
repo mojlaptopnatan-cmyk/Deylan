@@ -1,3 +1,4 @@
+import { AssetsView } from './views/AssetsView.jsx';
 import { TeamDialogs } from './team/TeamDialogs.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -163,7 +164,7 @@ function Workspace() {
                 <AppRail/>
                 <Sidebar/>
                 <main className={dc('page') + ' deylan-main'} data-deylan-region="main">
-                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
+                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'assets' ? <AssetsView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
                 </main>
               </div>
             </div>

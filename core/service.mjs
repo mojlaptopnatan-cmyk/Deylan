@@ -22,6 +22,9 @@ import { cleanCommand } from './commands.mjs';
 import { Scheduler } from './scheduler.mjs';
 import { License } from './pro.mjs';
 import { teamRPC, teamState } from './team-rpc.mjs';
+import { assetRPC, assetState } from './asset-rpc.mjs';
+import { IconLibrary } from './icons.mjs';
+import { OpenCloud } from './opencloud.mjs';
 import { projectFiles, cleanFiles } from './attachments.mjs';
 import { enumerate } from './context.mjs';
 import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
@@ -36,7 +39,7 @@ import { checkForUpdate, downloadUpdate } from './updater.mjs';
 import path from 'node:path';
 
 export class AppService extends EventEmitter {
-  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, schedulerOptions = {}, proOptions = {}, updates = null }) {
+  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, schedulerOptions = {}, proOptions = {}, assetOptions = {}, updates = null }) {
     super(); this.updates = updates && { fetchFn: fetch, ...updates, directory: path.join(directory, 'updates') }; this.update = { status: 'idle', current: updates?.current || null }; this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
     this.store = new Store(directory); this.vault = new Vault(directory, crypto);
     let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
@@ -62,7 +65,9 @@ export class AppService extends EventEmitter {
     this.connections = new Connections({store:this.store,vault:this.vault,mcp:this.mcp,permissions:this.permissions,emit:this.emitEvent,...connectionsOptions}); this.servers = new Servers(this.emitEvent);
     this.proConfig = proOptions.config || {};
     this.license = new License({ store: this.store, vault: this.vault, config: this.proConfig, ...(proOptions.fetchFn ? { fetchFn: proOptions.fetchFn } : {}), ...(proOptions.now ? { now: proOptions.now } : {}) });
-    this.tools = new Tools({ license: this.license, store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault, providers: this.providers });
+    this.icons = new IconLibrary({ directory, ...(assetOptions.fetchFn ? { fetchFn: assetOptions.fetchFn } : {}) });
+    this.openCloud = new OpenCloud({ vault: this.vault, settings: () => this.store.data.settings, ...(assetOptions.openCloudFetch ? { fetchFn: assetOptions.openCloudFetch } : {}), ...(assetOptions.sleep ? { sleep: assetOptions.sleep } : {}) });
+    this.tools = new Tools({ license: this.license, icons: this.icons, openCloud: this.openCloud, store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault, providers: this.providers });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
     this.scheduler = new Scheduler({ store: this.store, agent: this.agent, emit: this.emitEvent, ...schedulerOptions });
     // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
@@ -124,7 +129,7 @@ export class AppService extends EventEmitter {
     return { ...structuredClone(data), chats: chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(), update: this.publicUpdate(),
       connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
       autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState(),
-      pro: this.license.state(), proConfig: { onSale: Boolean(this.proConfig.storeId), checkoutURL: this.proConfig.checkoutURL || null }, ...teamState(this),
+      pro: this.license.state(), proConfig: { onSale: Boolean(this.proConfig.storeId), checkoutURL: this.proConfig.checkoutURL || null }, ...teamState(this), ...assetState(this),
       modelLocks: Object.fromEntries(listModels(this.store.data.settings, this.providers.accounts()).filter(m => m.locked).map(m => [m.selection, m.locked])) };
   }
   async rpc(method, params = {}) {
@@ -402,7 +407,7 @@ export class AppService extends EventEmitter {
         const result = await this.index.index(project); if (this.store.data.settings.semanticSearch) return { ...result, semantic: await this.semantic.build(project) }; return result;
       }
       default: {
-        const result = await teamRPC(this, method, p);
+        const result = (await teamRPC(this, method, p)) ?? (await assetRPC(this, method, p));
         if (result === undefined) throw new Error('This operation is not supported.');
         return result;
       }

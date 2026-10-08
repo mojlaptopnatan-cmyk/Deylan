@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.29.0",
+    "@resvg/resvg-wasm": "2.6.2",
     "electron": "44.5.1",
     "electron-builder": "26.15.3",
     "esbuild": "0.28.2",
@@ -49,6 +50,7 @@
     "files": [
       "app/bootstrap.cjs",
       "app/main.cjs",
+      "app/resvg.wasm",
       "app/preload.cjs",
       "dist/**",
       "integrations/**",

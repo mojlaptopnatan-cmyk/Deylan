@@ -85,6 +85,7 @@ export function toolGroup(name, tools) {
   if (name === 'http_request') return ['web'];
   if (name.startsWith('desktop_')) return ['desktop'];
   if (name === 'generate_image') return ['images'];
+  if (name === 'save_icon') return ['files', 'write'];
   if (name === 'roblox_marketplace_search') return ['roblox', 'read'];
   if (name.startsWith('roblox_') || name.startsWith('opencloud_')) return ['roblox', tools?.isReadOnly?.(name) ? 'read' : 'write'];
   if (name === 'blender_render') return ['blender', 'write'];

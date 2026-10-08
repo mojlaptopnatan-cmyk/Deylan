@@ -25,6 +25,7 @@ export function ProjectsSection({ close }) {
     <div className="settings-section-title">Instructions</div>
     <Field label="Project instructions" description="Describe the game, code style, and what the agent should preserve.">{id => <TextArea id={id} rows={7} value={instructions} onChange={e => setInstructions(e.target.value)}/>}</Field>
     <SettingsRow title="Memory" description={`${project.memories?.length || 0} saved fact${project.memories?.length === 1 ? '' : 's'} Deylan keeps across this project's chats.`}><Button variant="secondary" onClick={() => openSettings('Memory')}>Open memory</Button></SettingsRow>
+    <PlaceIds project={project}/>
     <div className="settings-section-title">Enabled MCP servers</div>
     {!state.settings.mcp.length && <p className="subtext">Add a server in Connections. Global connections are available across workspaces.</p>}
     {state.settings.mcp.map(c => <SettingsRow key={c.id} title={c.name} description={c.transport || 'stdio'}><Switch label={`Enable ${c.name}`} checked={mcpIds.includes(c.id)} onChange={on => setIds(ids => on ? [...ids, c.id] : ids.filter(id => id !== c.id))}/></SettingsRow>)}
@@ -32,5 +33,21 @@ export function ProjectsSection({ close }) {
     <div className="button-row"><Button variant="secondary" icon="search" onClick={() => action('indexProject', { id: project.id }, 'Local search index updated').catch(() => {})}>Index files</Button><Button variant="secondary" icon="folder" onClick={() => action('revealProject', { id: project.id }).catch(() => {})}>Open folder</Button></div>
     <div className="danger-zone"><SettingsRow title="Remove project" description="Deylan forgets the project. Its folder and files stay; chats move to Home."><Button variant="outline-danger" onClick={async () => { if (await confirm({ title: `Remove “${project.name}”?`, body: 'Its folder and files will be kept; chats remain in Home.', confirmLabel: 'Remove project', danger: true })) { try { await action('removeProject', { id: project.id }); navigate({ area: 'home', projectId: null }); close(); } catch {} } }}>Remove project</Button></SettingsRow></div>
     {dirty && <div className="settings-footer-bar" role="status"><span>Careful, you have unsaved changes!</span><Button variant="ghost" size="sm" onClick={() => { setName(project.name); setInstructions(project.instructions || ''); setIds(project.mcpIds || []); }}>Reset</Button><Button variant="success" size="sm" onClick={() => action('updateProject', { id: project.id, name, instructions, mcpIds }, 'Project saved').catch(() => {})}>Save project</Button></div>}
+  </>;
+}
+
+/** The Roblox experience this project publishes to (Open Cloud). */
+function PlaceIds({ project }) {
+  const { action, safely } = useApp();
+  const [universeId, setUniverse] = useState(project.roblox?.universeId || ''); const [placeId, setPlace] = useState(project.roblox?.placeId || '');
+  const dirty = universeId !== (project.roblox?.universeId || '') || placeId !== (project.roblox?.placeId || '');
+  return <>
+    <div className="settings-section-title">Roblox experience</div>
+    <p className="subtext">For publishing and DataStores with Open Cloud. Both numbers are in Creator Dashboard → your experience.</p>
+    <div className="deylan-schedule-grid">
+      <Field label="Universe ID">{id => <TextInput id={id} inputMode="numeric" value={universeId} onChange={e => setUniverse(e.target.value)}/>}</Field>
+      <Field label="Start place ID">{id => <TextInput id={id} inputMode="numeric" value={placeId} onChange={e => setPlace(e.target.value)}/>}</Field>
+    </div>
+    {dirty && <div className="button-row"><Button size="sm" onClick={() => safely(action('setProjectPlace', { projectId: project.id, universeId, placeId }, 'Experience saved'))}>Save experience</Button></div>}
   </>;
 }

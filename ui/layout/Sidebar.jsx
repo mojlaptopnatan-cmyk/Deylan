@@ -1,7 +1,8 @@
+import { useIconSets, setsEvents } from '../views/AssetsView.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { IconButton } from '../components/Button.jsx';
+import { Button, IconButton } from '../components/Button.jsx';
 import { ScrollArea, SidebarItem } from '../components/Navigation.jsx';
-import { Presence, Avatar } from '../components/Display.jsx';
+import { Presence, Avatar, Badge } from '../components/Display.jsx';
 import { Tooltip } from '../components/Tooltip.jsx';
 import { useMenu, useContextMenu } from '../components/Menu.jsx';
 import { useConfirm } from '../components/Modal.jsx';
@@ -241,7 +242,29 @@ function ConnectionsSidebar() {
       <Category label="MCP servers" action={<IconButton icon="plus" size="sm" iconSize={16} label="Add MCP server" onClick={() => select('add')}/>}/>
       {servers.map(c => { const status = state.mcpStatus[c.id]?.status || 'disconnected'; return <SidebarItem key={c.id} icon="plug" label={c.name} detail={c.transport || 'stdio'} selected={nav.connection === c.id} onClick={() => select(c.id)} trailing={<Presence status={connectionPresence(status)} label={status}/>}/>; })}
       {!servers.length && <p className="sidebar-hint">Add local or remote MCP servers to give agents more tools.</p>}
+      <Category label="Roblox cloud"/>
+      <SidebarItem icon="external" label="Roblox Open Cloud" detail={state.openCloud.connected ? 'Key saved' : 'Uploads, publishing, DataStores'} selected={nav.connection === 'opencloud'} onClick={() => select('opencloud')}/>
       <SidebarItem icon="search" label="Discover existing setups" selected={nav.connection === 'discover'} onClick={() => select('discover')}/>
+    </ScrollArea>
+  </nav>;
+}
+
+/** The asset library's sidebar: icon sets to download and filter by. */
+function AssetsSidebar() {
+  const { action, safely, nav, navigate } = useApp(); const sets = useIconSets(); const [busy, setBusy] = useState(null);
+  const filter = nav.iconSets || [];
+  const install = id => { setBusy(id); safely(action('installIconSet', { id }, 'Icon set downloaded').then(() => setsEvents.dispatchEvent(new Event('changed'))).finally(() => setBusy(null))); };
+  return <nav className={dc('guildChannels') + ' deylan-sidebar-nav'} aria-label="Asset library">
+    <SidebarHeader>Asset library</SidebarHeader>
+    <ScrollArea discord="channelScroller" className="sidebar-content">
+      <Category label="Icon sets"/>
+      {!sets ? <p className="sidebar-hint">Loading…</p> : sets.map(s => <div key={s.id} className={'icon-set-row' + (filter.includes(s.id) ? ' active' : '')}>
+        <button type="button" className="icon-set-name" disabled={!s.installed || s.locked} aria-pressed={filter.includes(s.id)} onClick={() => navigate({ iconSets: filter.includes(s.id) ? filter.filter(x => x !== s.id) : [...filter, s.id] })}>
+          <strong>{s.name}{s.locked && <Badge tone="accent">Pro</Badge>}</strong><small>{s.installed ? `${s.count.toLocaleString()} icons · ${s.license}` : s.description}</small>
+        </button>
+        {!s.installed && <Button size="sm" variant="secondary" disabled={busy === s.id} onClick={() => install(s.id)}>{busy === s.id ? 'Downloading…' : 'Get'}</Button>}
+      </div>)}
+      <p className="sidebar-hint">Every set is free to use in games. When you save an icon, Deylan adds the credit line its set asks for to the project's CREDITS.md.</p>
     </ScrollArea>
   </nav>;
 }
@@ -270,7 +293,7 @@ export function Sidebar() {
   const { nav } = useApp();
   return <SelectionProvider key={`${nav.area}:${nav.projectId}`}><aside className={dc('sidebar') + ' deylan-sidebar'} data-deylan-region="sidebar" aria-label="Sidebar">
     <div className={dc('sidebarList') + ' deylan-sidebar-list'}>
-      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : nav.area === 'project' ? <ProjectSidebar/> : <HomeSidebar/>}
+      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'assets' ? <AssetsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : nav.area === 'project' ? <ProjectSidebar/> : <HomeSidebar/>}
     </div>
     <SelectionBar/>
     <UserPanel/>

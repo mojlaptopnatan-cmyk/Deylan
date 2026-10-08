@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { AppService } from '../core/service.mjs';
+import { setRasterWasm } from '../core/raster.mjs';
 import { Desktop } from './desktop.mjs';
 import { RunNotifier } from '../core/notify.mjs';
 import { swapScript } from '../core/updater.mjs';
@@ -44,6 +45,7 @@ try {
     app.quit();
   });
   await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{background:#1e1f22;color:#eee;font:18px system-ui;padding:64px}p{color:#aaa}</style><h1>Deylan</h1><p>Starting your workspace…</p>'));
+  setRasterWasm(path.join(root, 'app', 'resvg.wasm'));
   service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) },
     // Packaged builds update from GitHub Releases; the portable EXE can replace itself.
     // Deylan Pro is sold through Lemon Squeezy; the store and product ids come from package.json.

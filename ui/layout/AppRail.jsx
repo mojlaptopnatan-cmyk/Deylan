@@ -45,6 +45,7 @@ export function AppRail() {
           <RailItem label="New project" icon="plus" className="tool" circle onClick={openNewProject} region="new-project"/>
           {separator}
           <RailItem label="Agents" detail={runs ? `${runs} Dev Mode run${runs > 1 ? 's' : ''} working` : 'Director and specialist runs'} icon="bot" circle selected={nav.area === 'agents'} unread={runs > 0} badge={runs || undefined} badgeTone="working" onClick={() => navigate({ area: 'agents' })} region="agents"/>
+          <RailItem label="Asset library" detail="Icons for your game" icon="image" circle selected={nav.area === 'assets'} onClick={() => navigate({ area: 'assets' })} region="assets"/>
           <RailItem label="MCP & integrations" detail="Roblox Studio, Blender and MCP servers" icon="plug" circle selected={nav.area === 'connections'} badge={connectionIssues || undefined} badgeTone="warning" onClick={() => navigate({ area: 'connections' })} region="connections"/>
         </ScrollArea>
         <div className="rail-bottom">
