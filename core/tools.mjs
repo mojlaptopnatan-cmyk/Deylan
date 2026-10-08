@@ -6,7 +6,7 @@ import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
 import { hashText } from './undo.mjs';
 import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
-import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient } from './playtest.mjs';
+import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient, RUN_TESTS_TOOL, TESTS_FOLDER, runSavedTests } from './playtest.mjs';
 
 const s = description => ({ type: 'string', description });
 const n = description => ({ type: 'number', description });
@@ -53,7 +53,7 @@ export class Tools {
   definitions(project) {
     const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL];
     // The playtest loop is offered while Roblox Studio is connected.
-    const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) tools.push(PLAYTEST_TOOL);
+    const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) { tools.push(PLAYTEST_TOOL); if (project && studio.tools.some(t => t.name === 'run_script_in_play_mode')) tools.push(RUN_TESTS_TOOL); }
     this.routes = new Map();
     for(const[id,client]of this.mcp){
       if(!(project?.mcpIds?.includes(id)||client.config.enabledGlobally)||client.status!=='connected'||client.healthReady===false)continue;
@@ -66,7 +66,15 @@ export class Tools {
     }
     return this.vault?.publicValue?this.vault.publicValue(tools):tools;
   }
-  isReadOnly(name) {if(name==='roblox_playtest'||name==='remember')return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  /** Luau tests saved in the project's .deylan/tests folder. */
+  async savedTests(project, names, signal) {
+    const folder = await this.file(project, TESTS_FOLDER, signal); let entries = [];
+    try { entries = (await fs.readdir(folder, { withFileTypes: true })).filter(e => e.isFile() && /\.luau?$/i.test(e.name)); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    let tests = await Promise.all(entries.slice(0, 50).map(async e => ({ name: e.name.replace(/\.luau?$/i, ''), code: (await fs.readFile(path.join(folder, e.name), 'utf8')).slice(0, 50000) })));
+    if (Array.isArray(names) && names.length) { const wanted = new Set(names.map(String)); tests = tests.filter(t => wanted.has(t.name)); if (!tests.length) throw new Error(`No saved tests named ${names.join(', ')}.`); }
+    return tests.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  isReadOnly(name) {if(['roblox_playtest','roblox_run_tests','remember'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -104,6 +112,17 @@ export class Tools {
       if (args.action === 'forget') { const removed = removeMemory(list, String(args.id || '')); this.store.save(); return { forgotten: removed.text }; }
       const entry = addMemory(list, args.text, { source: 'deylan', chatId: chatId || null }); this.store.save();
       return { remembered: entry.text, id: entry.id, scope: project ? 'project' : 'personal' };
+    }
+    if (name === RUN_TESTS_TOOL.name) {
+      validateArguments(args, RUN_TESTS_TOOL.schema);
+      if (!project) throw new Error('Select a project: tests live in its folder.');
+      const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+      this.testRuns ||= new WeakMap(); const round = (signal && this.testRuns.get(signal) || 0) + 1;
+      if (round > PLAYTEST_ROUNDS) throw new Error(`The test limit (${PLAYTEST_ROUNDS} runs per task) is reached. Report the remaining failures to the user.`);
+      const tests = await this.savedTests(project, args.names, signal);
+      await this.permissions.request(project.id, 'external_tool', { server: client.config.name, tool: 'Run tests in Roblox Studio', arguments: { tests: tests.map(t => t.name) }, round: `${round} of ${PLAYTEST_ROUNDS}` }, signal);
+      if (signal) this.testRuns.set(signal, round);
+      return runSavedTests(client, tests, { signal, round });
     }
     if (name === PLAYTEST_TOOL.name) {
       validateArguments(args, PLAYTEST_TOOL.schema);

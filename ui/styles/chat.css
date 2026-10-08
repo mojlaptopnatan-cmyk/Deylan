@@ -253,3 +253,14 @@
 .deylan-memory-note > span:nth-child(2) { flex: 1; min-width: 0; }
 .deylan-memory-note.gone { opacity: .6; }
 .deylan-memory-note small { color: var(--text-muted); }
+
+/* Roblox test results */
+.deylan-test-results ul { margin: 0; padding: 4px 12px 10px; list-style: none; }
+.deylan-test-results li { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 13px; }
+.deylan-test-results li > svg { flex: none; align-self: center; }
+.deylan-test-results li.pass > svg { color: var(--status-positive); }
+.deylan-test-results li.fail > svg { color: var(--status-danger); }
+.deylan-test-results .test-error { color: var(--text-muted); font-family: var(--font-code, monospace); font-size: 12px; overflow-wrap: anywhere; }
+.deylan-test-results .failed-count { color: var(--text-feedback-critical, var(--status-danger)); }
+.deylan-test-results > summary > svg:first-child { color: var(--status-positive); }
+.deylan-test-results.failed > summary > svg:first-child { color: var(--status-danger); }

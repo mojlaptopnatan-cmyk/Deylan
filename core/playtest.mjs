@@ -72,3 +72,71 @@ export async function playtest(client, args, { signal, round = 1 } = {}) {
     next: passed ? 'No errors in the output. Report what was tested; play testing does not prove gameplay is correct.' : round < PLAYTEST_ROUNDS ? 'Fix the cause of these errors in the scripts, then call roblox_playtest again.' : 'No playtest rounds are left for this task. Report the remaining errors to the user.',
   };
 }
+
+// Saved tests: Luau files in the project's .deylan/tests folder, written with the
+// normal (approved, undoable) file tools. roblox_run_tests runs them all in one
+// play session, each in its own pcall, and reports pass or fail per test.
+export const TESTS_FOLDER = '.deylan/tests';
+export const RUN_TESTS_TOOL = {
+  name: 'roblox_run_tests',
+  description: `Run the project's saved Roblox tests in Studio play mode (server side) and report each one as passed or failed. Tests are Luau files in ${TESTS_FOLDER}/ (write them with write_file, e.g. ${TESTS_FOLDER}/shop_buy.luau); each test uses assert(...) or error(...) to fail and may use game services. Run after changing game logic; fix failures and run again. Limited rounds per task.`,
+  schema: { type: 'object', additionalProperties: false, required: [], properties: {
+    names: { type: 'array', items: { type: 'string' }, description: 'Test names (file names without .luau) to run; default all' },
+  } },
+};
+const MARK = 'DEYLAN_TEST';
+const safeName = name => String(name).replace(/[^\w-]/g, '_').slice(0, 80);
+
+/** One Luau script that runs every test in its own pcall and prints a result line per test. */
+export function testHarness(tests) {
+  return [
+    `local function __deylanRun(name, fn)`,
+    `  local ok, err = pcall(fn)`,
+    `  local message = ok and "" or (string.gsub(tostring(err), "[\\r\\n]+", " "))`,
+    `  print(string.format("${MARK}|%s|%s|%s", name, ok and "pass" or "fail", message))`,
+    `end`,
+    ...tests.map(t => `__deylanRun("${safeName(t.name)}", function()\n${t.code}\nend)`),
+    `print("${MARK}|__done|pass|")`,
+  ].join('\n');
+}
+
+/** Results per test from the play output; tests with no line did not run. */
+export function readTestOutput(output, names) {
+  const results = new Map();
+  for (const line of String(output || '').split(/\r?\n/)) {
+    const at = line.indexOf(`${MARK}|`); if (at < 0) continue;
+    const [, name, status, ...rest] = line.slice(at).split('|');
+    if (name && name !== '__done') results.set(name, { name, passed: status === 'pass', error: status === 'pass' ? null : rest.join('|').trim().slice(0, 1000) || 'failed' });
+  }
+  return names.map(n => results.get(safeName(n)) || { name: safeName(n), passed: false, error: 'Did not run (the test script stopped before it).' });
+}
+
+async function playScript(client, code, { signal, timeout = 90 }) {
+  const call = client.tools.find(t => t.name === 'run_script_in_play_mode');
+  if (!call) throw new Error('This Roblox Studio connection cannot run scripts in play mode. Update Roblox Studio and its MCP server.');
+  const input = { code, timeout, mode: 'run_server', ...(client.config.studioId && call.inputSchema?.properties?.studio_id ? { studio_id: client.config.studioId } : {}) };
+  const result = await client.call('run_script_in_play_mode', input, signal, (timeout + 60) * 1000);
+  const raw = text(result); let parsed = null; try { parsed = JSON.parse(raw); } catch {}
+  if (!parsed || typeof parsed !== 'object') return { output: raw, error: result.isError ? raw : '' };
+  const output = [...(parsed.logs || []), ...(parsed.errors || [])].sort((a, b) => (a.ts || 0) - (b.ts || 0)).map(l => l.message).join('\n');
+  return { output, error: String(parsed.error || ''), timedOut: Boolean(parsed.isTimeout) };
+}
+
+/** Runs saved tests in one play session; a script that cannot even start is retried one test at a time. */
+export async function runSavedTests(client, tests, { signal, round = 1 } = {}) {
+  if (!tests.length) return { ran: 0, passed: 0, failed: 0, results: [], next: `No tests found. Write Luau tests to ${TESTS_FOLDER}/<name>.luau with write_file, then run them.` };
+  const started = Date.now();
+  const names = tests.map(t => t.name);
+  const all = await playScript(client, testHarness(tests), { signal });
+  let results = readTestOutput(all.output, names);
+  const isolated = !all.output.includes(`${MARK}|`) && (all.error || all.timedOut);
+  if (isolated && tests.length > 1) {
+    // Nothing ran: usually one test does not compile. Run each alone to find it.
+    results = [];
+    for (const test of tests) { const one = await playScript(client, testHarness([test]), { signal, timeout: 45 }); const [r] = readTestOutput(one.output, [test.name]); results.push(r.error?.startsWith('Did not run') && one.error ? { ...r, error: one.error.slice(0, 1000) } : r); }
+  } else if (isolated && all.error) results = results.map(r => ({ ...r, error: all.error.slice(0, 1000) }));
+  const failed = results.filter(r => !r.passed).length;
+  const { errors, warnings } = readOutput(all.output.split('\n').filter(l => !l.includes(`${MARK}|`)).join('\n'));
+  return { ran: results.length, passed: results.length - failed, failed, results, otherErrors: errors.slice(0, 10), warnings: warnings.slice(0, 10), seconds: Math.round((Date.now() - started) / 1000), round, roundsLeft: Math.max(0, PLAYTEST_ROUNDS - round),
+    next: !failed ? 'All tests passed. Report which behaviours they cover; passing tests do not prove the whole game works.' : round < PLAYTEST_ROUNDS ? 'Fix the code (or a wrong test), then run the tests again.' : 'No test rounds are left for this task. Report what still fails.' };
+}

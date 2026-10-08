@@ -50,7 +50,18 @@ function MemoryNote({ message: m, chat }) {
   </div>;
 }
 
+/** Saved Roblox tests: one line per test, failures first with their error. */
+function TestResults({ message: m }) {
+  const r = m.result; const failed = r.failed > 0;
+  const order = [...r.results].sort((a, b) => a.passed - b.passed);
+  return <details className={'deylan-tool-result deylan-test-results ' + (failed ? 'failed' : '')} open={failed || undefined}>
+    <summary><Icon name={failed ? 'close' : 'check'} size={16}/><span>Roblox tests: <strong>{r.passed} passed</strong>{failed ? <>, <strong className="failed-count">{r.failed} failed</strong></> : ''}</span><small>round {r.round} · {r.seconds}s · {shortTime(m.at)}</small><Icon name="chevron" size={16}/></summary>
+    <ul>{order.map(t => <li key={t.name} className={t.passed ? 'pass' : 'fail'}><Icon name={t.passed ? 'check' : 'close'} size={14}/><code>{t.name}</code>{t.error && <span className="test-error">{t.error}</span>}</li>)}</ul>
+  </details>;
+}
+
 function ToolResult({ message: m, chatId, running }) {
+  if (m.name === 'roblox_run_tests' && Array.isArray(m.result?.results)) return <TestResults message={m}/>;
   const failed = Boolean(m.result?.error); const undo = useUndo(chatId); const u = m.undo;
   return <details className={'deylan-tool-result ' + (failed ? 'failed' : '') + (u?.undoneAt ? ' undone' : '')}>
     <summary><Icon name={failed ? 'close' : 'wrench'} size={16}/>{u ? <span className="change">{CHANGE[u.kind]} <code>{u.kind === 'move' ? `${u.fromPath} → ${u.path}` : u.path}</code></span> : m.name.replaceAll('_', ' ')}<small>{failed ? 'Declined or failed' : u?.undoneAt ? 'Undone' : 'Tool result'} · {shortTime(m.at)}</small>
