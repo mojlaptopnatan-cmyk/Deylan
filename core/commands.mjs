@@ -43,7 +43,7 @@ export function cleanCommand(command) {
   const description = String(command.description || '').trim().slice(0, 200);
   const prompt = String(command.prompt || '').trim();
   if (!prompt || prompt.length > 8000) throw new Error('Write the prompt (up to 8,000 characters).');
-  return { name, kind: 'prompt', group: 'Your commands', description: description || 'Your saved prompt.', prompt, input: prompt.includes('{input}') ? 'text for {input}' : null, custom: true };
+  return { updatedAt: Date.now(), name, kind: 'prompt', group: 'Your commands', description: description || 'Your saved prompt.', prompt, input: prompt.includes('{input}') ? 'text for {input}' : null, custom: true };
 }
 
 /** All commands: built-in first, then the user's. */

@@ -25,6 +25,7 @@ import { teamRPC, teamState } from './team-rpc.mjs';
 import { assetRPC, assetState } from './asset-rpc.mjs';
 import { IconLibrary } from './icons.mjs';
 import { OpenCloud } from './opencloud.mjs';
+import { Sync, recordDeleted } from './sync.mjs';
 import { projectFiles, cleanFiles } from './attachments.mjs';
 import { enumerate } from './context.mjs';
 import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
@@ -38,6 +39,7 @@ import { ThemeStore } from './theme-store.mjs';
 import { checkForUpdate, downloadUpdate } from './updater.mjs';
 import path from 'node:path';
 
+const SYNCED = new Set(['addMember', 'updateMember', 'removeMember', 'addTeam', 'saveSkill', 'removeSkill', 'saveCommand', 'removeCommand', 'importPack']);
 export class AppService extends EventEmitter {
   constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, schedulerOptions = {}, proOptions = {}, assetOptions = {}, updates = null }) {
     super(); this.updates = updates && { fetchFn: fetch, ...updates, directory: path.join(directory, 'updates') }; this.update = { status: 'idle', current: updates?.current || null }; this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
@@ -69,6 +71,7 @@ export class AppService extends EventEmitter {
     this.openCloud = new OpenCloud({ vault: this.vault, settings: () => this.store.data.settings, ...(assetOptions.openCloudFetch ? { fetchFn: assetOptions.openCloudFetch } : {}), ...(assetOptions.sleep ? { sleep: assetOptions.sleep } : {}) });
     this.tools = new Tools({ license: this.license, icons: this.icons, openCloud: this.openCloud, store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault, providers: this.providers });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
+    this.sync = new Sync({ store: this.store, license: this.license, emit: this.emitEvent });
     this.scheduler = new Scheduler({ store: this.store, agent: this.agent, emit: this.emitEvent, ...schedulerOptions });
     // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
     this.themes = new ThemeManager({ directory, emit: this.emitEvent, ...themesOptions }); this.themeStore = new ThemeStore(this.themes);
@@ -77,6 +80,7 @@ export class AppService extends EventEmitter {
     await this.themes.start();
     this.restoreTask = this.subscriptions.restore().catch(() => {});
     this.scheduler.start();
+    this.sync.start();
     // The license is re-checked once a day; offline, Pro keeps working for a grace period.
     const checkLicense = () => this.license.validate().then(() => this.emitEvent({ type: 'settings-updated' })).catch(() => {});
     if (this.proConfig.storeId) { checkLicense(); this.licenseTimer = setInterval(checkLicense, 6 * 3600 * 1000); this.licenseTimer.unref?.(); }
@@ -129,10 +133,16 @@ export class AppService extends EventEmitter {
     return { ...structuredClone(data), chats: chats.map(c => structuredClone(publicChat(c))), accounts: this.providers.accounts(), subscriptionAccounts: this.subscriptions.status(), apiAccounts: this.vault.status(), secureStorage: this.vault.available(), update: this.publicUpdate(),
       connections: this.connections.state(), mcpStatus: Object.fromEntries([...this.mcp].map(([id, c]) => [id, { status: c.status, error: c.error, tools: c.tools.map(t => ({ name: t.name, description: t.description })) }])),
       autoApprove: this.permissions.autoApprove, categories: CATEGORIES, alwaysAsk: [...ALWAYS_ASK], running: [...this.agent.runs.keys()], servers: this.servers.list(), platform: process.platform, themes: this.themes.publicState(),
-      pro: this.license.state(), proConfig: { onSale: Boolean(this.proConfig.storeId), checkoutURL: this.proConfig.checkoutURL || null }, ...teamState(this), ...assetState(this),
+      pro: this.license.state(), sync: this.sync.status(), proConfig: { onSale: Boolean(this.proConfig.storeId), checkoutURL: this.proConfig.checkoutURL || null }, ...teamState(this), ...assetState(this),
       modelLocks: Object.fromEntries(listModels(this.store.data.settings, this.providers.accounts()).filter(m => m.locked).map(m => [m.selection, m.locked])) };
   }
   async rpc(method, params = {}) {
+    const result = await this.handle(method, params);
+    // Changes to members, skills and commands go to the sync folder shortly after.
+    if (SYNCED.has(method)) this.sync.schedule();
+    return result;
+  }
+  async handle(method, params = {}) {
     if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Invalid request.');
     const p = params;
     switch (method) {
@@ -271,7 +281,7 @@ export class AppService extends EventEmitter {
         const run = this.scheduler.run(schedule, { manual: true }); run.catch(error => this.emitEvent({ type: 'error', text: `${schedule.name}: ${error.message}` }));
         return { started: true };
       }
-      case 'removeCommand': { const list = this.store.data.settings.commands || []; const index = list.findIndex(c => c.name === p.name); if (index < 0) throw new Error('That command no longer exists.'); list.splice(index, 1); this.store.save(); return { removed: true }; }
+      case 'removeCommand': { const list = this.store.data.settings.commands || []; const index = list.findIndex(c => c.name === p.name); if (index < 0) throw new Error('That command no longer exists.'); list.splice(index, 1); recordDeleted(this.store.data.settings, 'command', p.name); this.store.save(); return { removed: true }; }
       case 'robloxInsertAsset': {
         // The user picked a result in the chat: insert it (scripts disabled) and note it in the chat.
         const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
@@ -413,7 +423,7 @@ export class AppService extends EventEmitter {
       }
     }
   }
-  async close() { this.closed = true; this.scheduler.stop(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
+  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

@@ -3,6 +3,8 @@
 import { cleanMember, memberFromPreset, cleanSkill, MEMBER_LIMIT } from './members.mjs';
 import { PRESETS, TEAM_TEMPLATES } from './library/presets.mjs';
 import { FREE } from './pro.mjs';
+import { recordDeleted } from './sync.mjs';
+import { buildPack, readPack, importPack } from './packs.mjs';
 
 const UNHANDLED = undefined;
 
@@ -49,6 +51,7 @@ export async function teamRPC(service, method, p) {
       const target = project(service, p.projectId); const members = target.members || [];
       const index = members.findIndex(m => m.id === p.id); if (index < 0) throw new Error('That member is no longer on the team.');
       const [removed] = members.splice(index, 1);
+      recordDeleted(service.store.data.settings, 'member', removed.id, target.name);
       for (const chat of service.store.data.chats) if (chat.memberId === removed.id) chat.memberId = null;
       changed(service, target); return { removed: true };
     }
@@ -84,7 +87,7 @@ export async function teamRPC(service, method, p) {
     case 'removeSkill': {
       const list = service.store.data.settings.skills || []; const index = list.findIndex(s => s.id === p.id);
       if (index < 0) throw new Error('That skill no longer exists.');
-      list.splice(index, 1);
+      const [gone] = list.splice(index, 1); recordDeleted(service.store.data.settings, 'skill', gone.id);
       for (const target of service.store.data.projects) for (const m of target.members || []) m.skills = m.skills.filter(id => id !== p.id);
       service.store.save(); service.emitEvent({ type: 'settings-updated' }); return { removed: true };
     }
@@ -93,6 +96,26 @@ export async function teamRPC(service, method, p) {
       if (skill.locked) return { ...skill, instructions: '', templates: (skill.templates || []).map(t => ({ name: t.name, path: t.path })) };
       return skill;
     }
+    case 'exportPack': {
+      service.license.require('packs');
+      const target = p.projectId ? project(service, p.projectId) : null;
+      const pick = (list, ids, key) => Array.isArray(ids) ? list.filter(x => ids.includes(x[key])) : [];
+      const pack = buildPack({ name: p.name || (target ? `${target.name} team` : 'Deylan pack'), members: pick(target?.members || [], p.memberIds, 'id'), skills: pick(service.store.data.settings.skills || [], p.skillIds, 'id'), commands: pick(service.store.data.settings.commands || [], p.commandNames, 'name'), customSkills: service.store.data.settings.skills || [] });
+      if (!pack.members.length && !pack.skills.length && !pack.commands.length) throw new Error('Choose members, skills or commands to share.');
+      return { json: JSON.stringify(pack, null, 1), fileName: `${pack.name.replace(/[^\w -]+/g, '').trim() || 'Deylan pack'}.deylanpack` };
+    }
+    case 'previewPack': return readPack(p.text, { customSkills: service.store.data.settings.skills || [] });
+    case 'importPack': {
+      service.license.require('packs');
+      const pack = readPack(p.text, { customSkills: service.store.data.settings.skills || [] });
+      const target = p.projectId ? project(service, p.projectId) : null;
+      if (target && pack.members.length) canAdd(service, target, pack.members.length);
+      const added = importPack(pack, { project: target, settings: service.store.data.settings });
+      service.store.save(); service.emitEvent({ type: 'members-updated', projectId: target?.id || null }); service.emitEvent({ type: 'settings-updated' });
+      return added;
+    }
+    case 'setSyncFolder': return service.sync.configure(p.folder ?? null);
+    case 'syncNow': { service.license.require('sync'); return service.sync.run(); }
     case 'activateLicense': { const state = await service.license.activate(p.key); service.emitEvent({ type: 'settings-updated' }); return state; }
     case 'refreshLicense': { const state = await service.license.validate({ force: true }); service.emitEvent({ type: 'settings-updated' }); return state; }
     case 'deactivateLicense': { const state = await service.license.deactivate(); service.emitEvent({ type: 'settings-updated' }); return state; }

@@ -72,8 +72,12 @@ const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { exe
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
 const errors = []; page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|violates.*policy/i.test(m.text())) errors.push(m.text()); });
+let lastPack = null;
 await page.exposeFunction('nativeCall', async (method, params) => {
   if (method === 'chooseFolder') return folder;
+  if (method === 'savePack') { lastPack = await service.rpc('exportPack', params); return { saved: true, file: lastPack.fileName }; }
+  if (method === 'openPack') return lastPack && { text: lastPack.json, fileName: lastPack.fileName };
+  if (method === 'chooseSyncFolder') { const shared = path.join(temporary, 'OneDrive'); await fs.mkdir(shared, { recursive: true }); return service.rpc('setSyncFolder', { folder: shared }); }
   if (['copyText', 'revealProject', 'openRecovery', 'revealThemes', 'setWindowChrome', 'openLink', 'openURL', 'installUpdate', 'exportChats'].includes(method)) return { ok: true };
 
   return service.rpc(method, params);
@@ -366,6 +370,19 @@ try {
   await installed.getByRole('button', { name: 'Ask the team to continue' }).click();
   assert.match(await page.getByLabel('Message', { exact: true }).inputValue(), /^@everyone We just installed the Obby starter kit/);
   await page.getByLabel('Message', { exact: true }).fill('');
+  // Packs & sync: share a member as a pack, import it back, and turn on sync.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Packs & sync', exact: true }).click();
+  await page.locator('.pack-pick label').filter({ hasText: 'Vex' }).getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Save pack…' }).click(); await page.getByRole('status').filter({ hasText: /Saved .*\.deylanpack/ }).waitFor();
+  await page.getByRole('button', { name: 'Import a pack…' }).click();
+  const packPreview = page.getByLabel('Pack preview'); await packPreview.getByText('Security Reviewer').waitFor();
+  await packPreview.getByRole('button', { name: /^Import/ }).click();
+  await page.getByRole('status').filter({ hasText: 'Imported 1 member' }).waitFor();
+  assert.ok(service.state().projects[0].members.some(m => m.name === 'Vex 2'));
+  await page.getByRole('button', { name: 'Choose a sync folder…' }).click(); await page.getByText(/Last synced/).waitFor();
+  assert.ok((await fs.readFile(path.join(temporary, 'OneDrive', 'Deylan', 'sync.json'), 'utf8')).includes('Vex 2'));
+  for (const text of ['deylanpack', 'Imported', 'Sync is on']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
   await page.getByRole('img', { name: /Tokens per day/ }).waitFor(); assert.ok(await page.locator('.deylan-usage-table tbody tr').count() >= 1);
   await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Usage.png') }).catch(() => {});
@@ -451,5 +468,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; packs and sync; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

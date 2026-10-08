@@ -91,6 +91,23 @@ try {
         setTimeout(() => app.quit(), 200); return { installed: true };
       }
       // Export chats as Markdown: one chat to a chosen file, several into a chosen folder.
+      if (method === 'savePack') {
+        const pack = await service.rpc('exportPack', params);
+        const result = await dialog.showSaveDialog(window, { title: 'Share a pack', defaultPath: path.join(app.getPath('documents'), pack.fileName), filters: [{ name: 'Deylan pack', extensions: ['deylanpack'] }] });
+        if (result.canceled || !result.filePath) return { saved: false };
+        await fs.writeFile(result.filePath, pack.json); return { saved: true, file: path.basename(result.filePath) };
+      }
+      if (method === 'openPack') {
+        const result = await dialog.showOpenDialog(window, { title: 'Import a pack', properties: ['openFile'], filters: [{ name: 'Deylan pack', extensions: ['deylanpack', 'json'] }] });
+        if (result.canceled || !result.filePaths[0]) return null;
+        const stat = await fs.stat(result.filePaths[0]); if (stat.size > 2_000_000) throw new Error('That file is over 2 MB, so it is not a Deylan pack.');
+        return { text: await fs.readFile(result.filePaths[0], 'utf8'), fileName: path.basename(result.filePaths[0]) };
+      }
+      if (method === 'chooseSyncFolder') {
+        const result = await dialog.showOpenDialog(window, { title: 'Choose a folder that syncs (OneDrive, Dropbox, Google Drive)', properties: ['openDirectory', 'createDirectory'] });
+        if (result.canceled || !result.filePaths[0]) return service.sync.status();
+        return service.rpc('setSyncFolder', { folder: result.filePaths[0] });
+      }
       if (method === 'exportChats') {
         const ids = Array.isArray(params.ids) ? params.ids.slice(0, 500) : [];
         if (!ids.length) throw new Error('Choose chats to export.');

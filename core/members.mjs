@@ -32,7 +32,7 @@ export function cleanMember(input, { others = [], skills = [] } = {}) {
   const equipped = [...new Set((Array.isArray(input.skills) ? input.skills : []).filter(id => known.has(id)))].slice(0, 12);
   if (input.model !== undefined && input.model !== null && (typeof input.model !== 'string' || input.model.length > 250)) throw new Error('Invalid model.');
   const icon = typeof input.icon === 'string' && [...input.icon].length <= 4 && input.icon.trim() ? input.icon.trim() : '';
-  return { id: input.id || newId(), name, role, color: COLOR.test(input.color || '') ? input.color : '#5865f2', icon, about, skills: equipped, access: cleanAccess(input.access), model: input.model || 'AUTO', presetId: typeof input.presetId === 'string' ? input.presetId.slice(0, 40) : null, createdAt: input.createdAt || Date.now() };
+  return { id: input.id || newId(), name, role, color: COLOR.test(input.color || '') ? input.color : '#5865f2', icon, about, skills: equipped, access: cleanAccess(input.access), model: input.model || 'AUTO', presetId: typeof input.presetId === 'string' ? input.presetId.slice(0, 40) : null, createdAt: input.createdAt || Date.now(), updatedAt: Date.now() };
 }
 
 /** A free name for a preset's suggested name ("Kai", then "Kai 2"). */
@@ -60,7 +60,7 @@ export function cleanSkill(input, { others = [] } = {}) {
   const id = input.id || `custom-${newId().slice(0, 8)}`;
   if (BUILTIN_SKILLS.some(s => s.id === id)) throw new Error('That is a built-in skill.');
   if (others.some(s => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is already a skill called ${name}.`);
-  return { id, name, description: String(input.description || '').trim().slice(0, 200), instructions };
+  return { id, name, description: String(input.description || '').trim().slice(0, 200), instructions, updatedAt: Date.now() };
 }
 
 /** The first member addressed with @Name in the text (longest names win, so "@Kai 2" is not "@Kai"). */
