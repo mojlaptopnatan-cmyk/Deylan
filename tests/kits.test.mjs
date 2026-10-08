@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { KITS, kitFiles, instancePath, installScript, longString, writeKitToProject, publicKit } from '../core/kits.mjs';
+import { KITS, kitFiles, instancePath, installScript, installInStudio, longString, writeKitToProject, publicKit } from '../core/kits.mjs';
 
 const LUAU = process.env.DEYLAN_LUAU;
 const compiler = LUAU && path.join(path.dirname(LUAU), 'luau-compile');
@@ -108,4 +108,16 @@ test('kits install into Studio (with tests saved for the runner) or a project, w
   const asked = []; s.on('event', e => { if (e.type === 'permission') { asked.push(e.category); s.permissions.respond(e.id, 'once'); } });
   const viaTool = await s.tools.run('install_starter_kit', { kit: 'simulator', target: 'studio' }, { project: s.store.project(f.project.id) });
   assert.deepEqual(asked, ['external_tool']); assert.match(viaTool.next, /pets/);
+});
+
+test('the obby course is built on install, and a Studio that prints nothing back is checked instead of failing', async () => {
+  assert.match(installScript(KITS[0]), /pcall\(function\(\)[\s\S]*ObbyCourse[\s\S]*prebuilt = prebuilt/, 'the course is built in edit mode right after installing');
+  assert.match(kitFiles(KITS[0]).find(f => f.path.endsWith('Course.server.luau')).code, /GetAttribute\("MoveX"\)/, 'a prebuilt course still gets moving platforms');
+  const studio = replies => ({ config: { name: 'Roblox Studio' }, tools: [{ name: 'run_code', inputSchema: { type: 'object', properties: { command: { type: 'string' } } } }], async call() { return { content: [{ type: 'text', text: replies.shift() || '' }] }; } });
+  const all = kitFiles(KITS[0]).map(f => instancePath(f.path)).map(f => [f.service, ...f.folders, f.name].join('.'));
+  const checked = await installInStudio(studio(['', `DEYLAN_JSON:${JSON.stringify({ found: all, missing: [] })}`]), KITS[0]);
+  assert.equal(checked.verified, true); assert.deepEqual(checked.created, all);
+  const silent = await installInStudio(studio(['', '']), KITS[0]);
+  assert.equal(silent.unverified, true); assert.match(silent.note, /Do not reinstall[\s\S]*Workspace.ObbyCourse/);
+  await assert.rejects(installInStudio(studio(['', `DEYLAN_JSON:${JSON.stringify({ found: [], missing: ['ServerScriptService.Obby.Main'] })}`]), KITS[0]), /missing ServerScriptService.Obby.Main/);
 });

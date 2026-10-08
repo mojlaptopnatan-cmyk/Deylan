@@ -78,20 +78,7 @@ end
 return CourseLayout
 `;
 
-const COURSE = String.raw`-- Builds Workspace.ObbyCourse from CourseLayout the first time the game runs.
--- A course that already exists (built or edited by hand) is kept.
-local CollectionService = game:GetService("CollectionService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-
-local Config = require(ReplicatedStorage:WaitForChild("Obby"):WaitForChild("ObbyConfig"))
-local CourseLayout = require(ReplicatedStorage.Obby.CourseLayout)
-
-if workspace:FindFirstChild("ObbyCourse") then
-	return
-end
-
-local COLORS = {
+const BUILD = String.raw`local COLORS = {
 	checkpoint = Color3.fromRGB(88, 101, 242),
 	jump = Color3.fromRGB(235, 235, 240),
 	kill = Color3.fromRGB(235, 235, 240),
@@ -99,7 +86,7 @@ local COLORS = {
 	moving = Color3.fromRGB(59, 165, 92),
 }
 
-local course = Instance.new("Folder")
+course = Instance.new("Folder")
 course.Name = "ObbyCourse"
 
 local function stageLabel(part: BasePart, stage: number)
@@ -120,7 +107,6 @@ local function stageLabel(part: BasePart, stage: number)
 end
 
 local lowest = math.huge
-local movers: { { part: BasePart, origin: Vector3, distance: number } } = {}
 for _, piece in CourseLayout.build(Config.stageCount, Config.seed, Config) do
 	local part = Instance.new("Part")
 	part.Anchored = true
@@ -148,7 +134,7 @@ for _, piece in CourseLayout.build(Config.stageCount, Config.seed, Config) do
 		CollectionService:AddTag(strip, "KillBrick")
 		strip.Parent = course
 	elseif piece.kind == "moving" and piece.moveX then
-		table.insert(movers, { part = part, origin = part.Position, distance = piece.moveX })
+		part:SetAttribute("MoveX", piece.moveX)
 	end
 	part.Parent = course
 end
@@ -165,9 +151,30 @@ CollectionService:AddTag(void, "KillBrick")
 void.Parent = course
 
 course.Parent = workspace
+`;
+
+const COURSE = String.raw`-- Builds Workspace.ObbyCourse from CourseLayout (Deylan also builds it when
+-- the kit is installed, so it can be seen and themed before playing).
+-- A course that already exists (built or edited by hand) is kept.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Obby"):WaitForChild("ObbyConfig"))
+local CourseLayout = require(ReplicatedStorage.Obby.CourseLayout)
+
+local course = workspace:FindFirstChild("ObbyCourse")
+if not course then
+${BUILD}end
 
 -- Moving platforms: moved every frame with a matching velocity, so players
 -- standing on them are carried along instead of sliding off.
+local movers: { { part: BasePart, origin: Vector3, distance: number } } = {}
+for _, part in course:GetDescendants() do
+	if part:IsA("BasePart") and part:GetAttribute("MoveX") then
+		table.insert(movers, { part = part, origin = part.Position, distance = part:GetAttribute("MoveX") })
+	end
+end
 local PERIOD = 5
 RunService.Heartbeat:Connect(function(dt)
 	local phase = (1 - math.cos(os.clock() * 2 * math.pi / PERIOD)) / 2
@@ -371,5 +378,13 @@ export const OBBY = {
     { path: 'StarterPlayer/StarterPlayerScripts/ObbyHud.client.luau', code: HUD },
   ],
   tests: [{ name: 'obby_course_is_beatable', code: TEST }],
+  // Built in edit mode right after installing, so the course is in Workspace straight away.
+  prebuild: `local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Obby.ObbyConfig)
+local CourseLayout = require(ReplicatedStorage.Obby.CourseLayout)
+local course = workspace:FindFirstChild("ObbyCourse")
+if course then return end
+${BUILD}`,
   next: 'Ask the team to theme the course, add a skip-stage developer product, or add timed runs and a leaderboard.',
 };

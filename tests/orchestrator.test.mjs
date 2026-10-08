@@ -175,8 +175,8 @@ test('director can split a failed task into bounded independent child tasks befo
   };
   await s.agent.send(chat.id, 'Design the system'); assert.equal(chat.orchestration.complete, true); assert.deepEqual(order, ['system', 'persistence', 'ui', 'system']);
 });
-test('a specialist cannot execute an unassigned tool when approve everything is on',async t=>{
- const{s,chat,folder}=await setup(t);s.permissions.setAutoApprove(true);s.providers.complete=async o=>{const p=phase(o.system);if(p==='PLAN')return json(plan([task('reader',[],{toolNames:['read_file']})]));if(p==='REVIEW'||p==='FINAL_REVIEW')return json({passed:true,issues:[]});if(p==='INTEGRATION')return json({text:'Unavailable write rejected.'});assert.deepEqual(o.tools.map(t=>t.name),['read_file']);if(o.messages.at(-1).role==='tool'){assert.match(o.messages.at(-1).result.error,/not available/);return{text:'Write rejected',calls:[]};}return{text:'',calls:[{id:'unassigned',name:'write_file',args:{path:'unassigned.txt',content:'no'}}]};};await s.agent.send(chat.id,'Inspect the project');await assert.rejects(fs.stat(path.join(folder,'unassigned.txt')),/ENOENT/);assert.equal(s.permissions.pending.size,0);
+test('a read-only specialist cannot execute a write tool even when approve everything is on',async t=>{
+ const{s,chat,folder}=await setup(t);s.permissions.setAutoApprove(true);s.providers.complete=async o=>{const p=phase(o.system);if(p==='PLAN')return json(plan([task('reader',[],{access:'read',toolNames:['read_file','write_file']})]));if(p==='REVIEW'||p==='FINAL_REVIEW')return json({passed:true,issues:[]});if(p==='INTEGRATION')return json({text:'Unavailable write rejected.'});assert.ok(o.tools.some(t=>t.name==='read_file'));assert.ok(!o.tools.some(t=>t.name==='write_file'));if(o.messages.at(-1).role==='tool'){assert.match(o.messages.at(-1).result.error,/not available/);return{text:'Write rejected',calls:[]};}return{text:'',calls:[{id:'unassigned',name:'write_file',args:{path:'unassigned.txt',content:'no'}}]};};await s.agent.send(chat.id,'Inspect the project');await assert.rejects(fs.stat(path.join(folder,'unassigned.txt')),/ENOENT/);assert.equal(s.permissions.pending.size,0);
 });
 
 test('Auto without Dev Mode answers with one model chosen for the prompt, skipping models that need credits', async t => {
@@ -373,4 +373,58 @@ test('the reported horror-game run: an inspection handed back does not stop the 
   assert.ok(summaries >= 2, 'a bad summary is asked again');
   assert.equal(chat.messages.at(-1).role, 'assistant', 'the run ends with an answer, not "We had to stop"');
   assert.notEqual(chat.orchestration.status, 'Incomplete');
+});
+
+test('the reported obby run: every agent has its tools, a false "enable tools" block is pushed back, and an unreadable director never stops the run', async t => {
+  const { s, chat } = await setup(t); const tried = [];
+  // 1. The director lists only one tool; the builder still gets file tools, and "BLOCKED: enable file tools" is answered once instead of handed to the user.
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return json(plan([task('builder', [], { toolNames: ['list_files'] })]));
+    if (p === 'REVIEW' || p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Course themed.' });
+    assert.ok(o.tools.some(x => x.name === 'write_file') && o.tools.some(x => x.name === 'read_file'), 'file tools are there without the director naming them');
+    assert.match(o.system, /You have every tool your permissions allow/);
+    tried.push(/You are not blocked/.test(o.system));
+    return { text: tried.length === 1 ? 'BLOCKED: Enable project file read/write tools so I can inspect default.project.json.' : 'Themed the course.', calls: [] };
+  };
+  await s.agent.send(chat.id, 'make a skibidi toilet obby');
+  assert.deepEqual(tried, [false, true], 'pushed back once, then it worked');
+  assert.equal(chat.orchestration.complete, true);
+  // 2. A real block (nothing to connect from here) still goes to the user.
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return json(plan([task('builder')]));
+    if (p === 'INTEGRATION') return json({ text: 'Blocked.' });
+    if (p) return json({ passed: true, issues: [] });
+    return { text: 'BLOCKED: Open Roblox Studio and connect it in MCP & integrations.', calls: [] };
+  };
+  await s.agent.send(chat.id, 'theme it more');
+  assert.equal(chat.orchestration.agents.find(n => n.id === 'builder').status, 'Needs you');
+  // 3. "done, check": the director answers in prose every time; the run carries on with the open work instead of "We had to stop".
+  const planAsks = []; const work = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') { planAsks.push(o.model); return { text: 'Sure, I will check the Studio now and make sure everything is there.', calls: [] }; }
+    if (p === 'REVIEW') return { text: 'Looks fine to me!', calls: [] };
+    if (p === 'INTEGRATION') return json({ text: 'Checked and finished the course.' });
+    if (p) return json({ passed: true, issues: [] });
+    work.push(o.system); return { text: 'Checked: the course is there, theming finished.', calls: [] };
+  };
+  await s.agent.send(chat.id, 'done, check');
+  assert.ok(planAsks.length >= 2, 'the plan was asked again first');
+  assert.equal(work.length, 1); assert.match(work[0], /Complete builder[\s\S]*The user's latest message: done, check/, 'the open task from last time is picked up');
+  assert.equal(chat.messages.at(-1).role, 'assistant'); assert.notEqual(chat.orchestration.status, 'Incomplete');
+  assert.ok(!chat.orchestration.feed.some(f => /We had to stop/.test(f.text)));
+  assert.match(chat.messages.at(-1).text, /not independently reviewed/, 'unreviewed work is said plainly');
+  // 4. A plan wrapped in a sentence is read as is.
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return { text: `Here is the plan:\n${JSON.stringify(plan([task('builder', [], { memberId: 'nobody', difficulty: 9, acceptance: [] })]))}\nLet me know!`, calls: [] };
+    if (p === 'INTEGRATION') return json({ text: 'Done.' });
+    if (p) return json({ passed: true, issues: [] });
+    return { text: 'Built.', calls: [] };
+  };
+  await s.agent.send(chat.id, 'add a finish line');
+  assert.equal(chat.orchestration.complete, true);
 });

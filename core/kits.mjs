@@ -83,12 +83,39 @@ for _, file in files do
 	instance.Parent = parent
 	table.insert(created, instance:GetFullName())
 end
+local prebuilt, prebuildError = ${kit.prebuild ? `pcall(function()
+${kit.prebuild}
+end)` : 'false, nil'}
 if recording then ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit) else ChangeHistoryService:SetWaypoint("Installed ${kit.name}") end
-print("DEYLAN_JSON:" .. HttpService:JSONEncode({ created = created, replaced = replaced }))`;
+print("DEYLAN_JSON:" .. HttpService:JSONEncode({ created = created, replaced = replaced, prebuilt = prebuilt, prebuildError = prebuildError and tostring(prebuildError) or nil }))`;
+}
+
+/** Checks which of the kit's scripts are in Studio (used when the install printed nothing back). */
+export function verifyScript(kit) {
+  const paths = kitFiles(kit).map(f => instancePath(f.path)).map(f => `\t{ service = ${JSON.stringify(f.service)}, path = { ${[...f.folders, f.name].map(x => JSON.stringify(x)).join(', ')} } },`).join('\n');
+  return `local HttpService = game:GetService("HttpService")
+local found, missing = {}, {}
+for _, entry in {
+${paths}
+} do
+	local node = game:GetService(entry.service)
+	for _, name in entry.path do node = node and node:FindFirstChild(name) end
+	table.insert(node and found or missing, entry.service .. "." .. table.concat(entry.path, "."))
+end
+print("DEYLAN_JSON:" .. HttpService:JSONEncode({ found = found, missing = missing }))`;
 }
 
 export async function installInStudio(client, kit, signal) {
-  return runStudio(client, installScript(kit), signal);
+  try { return { ...(await runStudio(client, installScript(kit), signal)), ...(kit.prebuild ? {} : { note: 'Parts of this kit (maps, plots) are built by its scripts when the game runs: press Play to see them.' }) }; }
+  catch (e) {
+    if (!/no output/.test(e.message)) throw e;
+    // Some Studio connections run the code but pass no printed output back: check what is there instead of calling it a failure.
+    const check = await runStudio(client, verifyScript(kit), signal).catch(() => null);
+    if (check?.missing?.length) throw new Error(`Studio did not finish installing ${kit.name}: missing ${check.missing.join(', ')}.`);
+    const where = kitFiles(kit).map(f => instancePath(f.path)).map(f => [f.service, ...f.folders, f.name].join('.'));
+    return check ? { created: check.found, replaced: [], verified: true, note: 'Studio ran the install without printing a result; every kit script was checked and is in place.' }
+      : { created: [], replaced: [], unverified: true, note: `Studio ran the install, but this connection passes no output back, so it was not checked from here. Do not reinstall: look for ${where.join(', ')}${kit.prebuild ? ' and Workspace.ObbyCourse' : ''} with a Studio read tool and continue.` };
+  }
 }
 
 /** Rojo layout: src/<Service>/... plus a default.project.json when the project has none. */

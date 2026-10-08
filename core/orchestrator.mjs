@@ -23,25 +23,52 @@ export function publicChat(chat) {
 }
 export function parseDecision(output) {
   if (output.calls?.length || output.truncated) throw new Error('The director returned an incomplete decision or requested an action. No director action was executed.');
-  const text = output.text?.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  try { const d = JSON.parse(text); if (!d || typeof d !== 'object' || Array.isArray(d)) throw Error(); return d; }
-  catch { throw new Error('The director did not return a valid structured decision.'); }
+  const d = jsonObject(output.text);
+  if (!d) throw new Error('The director did not return a valid structured decision.');
+  return d;
+}
+/** The JSON object in a model's answer, also when it is wrapped in a code fence or a sentence. */
+export function jsonObject(raw) {
+  const text = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  try { return object(JSON.parse(text)); } catch {}
+  // Scan for a balanced {...} (strings respected) and take the first one that parses.
+  for (let start = text.indexOf('{'); start >= 0; start = text.indexOf('{', start + 1)) {
+    let depth = 0; let inString = false; let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inString) { if (escaped) escaped = false; else if (c === '\\') escaped = true; else if (c === '"') inString = false; continue; }
+      if (c === '"') inString = true; else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) { try { const found = object(JSON.parse(text.slice(start, i + 1))); if (found) return found; } catch {} break; }
+    }
+  }
+  return null;
 }
 export function validatePlan(plan,maxAgents=8,toolInventory,memberIds=[]) {
-  if (!Array.isArray(plan.tasks) || !plan.tasks.length || plan.tasks.length > maxAgents || typeof plan.goal !== 'string' || typeof plan.architecture !== 'string' || !Array.isArray(plan.criteria) || !plan.criteria.length || plan.criteria.length > 20 || plan.criteria.some(x => typeof x !== 'string' || !x.trim() || x.length > 2000)) throw new Error('The director plan is missing required tasks or completion criteria.');
+  // Strict where it matters (real tasks, unique ids, no cycles); loose fields get sensible defaults instead of failing the run.
+  if (!plan || !Array.isArray(plan.tasks) || !plan.tasks.length || plan.tasks.length > maxAgents) throw new Error('The director plan is missing required tasks or completion criteria.');
+  const strings = (list, max) => (Array.isArray(list) ? list : typeof list === 'string' ? [list] : []).filter(x => typeof x === 'string' && x.trim()).slice(0, max).map(x => plain(x, 2000));
   const ids = new Set();
-  const tasks = plan.tasks.map(t => {
-    if (!t || typeof t.id !== 'string' || t.id === 'director' || !/^[a-zA-Z0-9_-]{1,60}$/.test(t.id) || ids.has(t.id) || typeof t.role !== 'string' || !t.role.trim() || typeof t.task !== 'string' || !t.task.trim() || t.task.length > 12000 || !Array.isArray(t.dependencies) || !Number.isInteger(t.difficulty) || t.difficulty < 1 || t.difficulty > 5 || !Array.isArray(t.acceptance) || !t.acceptance.length || t.acceptance.length > 10 || t.acceptance.some(x => typeof x !== 'string' || x.length > 2000) || (t.access !== 'read' && t.access !== 'work')) throw new Error('The director returned an invalid or duplicate specialist task.');
-    const toolNames=t.toolNames??[];if(!Array.isArray(toolNames)||toolNames.length>100||toolNames.some(n=>typeof n!=='string'||n.length>100||(toolInventory&&!toolInventory.includes(n))))throw new Error('The director assigned an unavailable tool.');
-    if (t.memberId !== undefined && t.memberId !== null && !memberIds.includes(t.memberId)) throw new Error('The director assigned a task to an unknown member.');
-    ids.add(t.id); return { ...t, toolNames:[...new Set(toolNames)], role: t.role.slice(0, 100), dependencies: [...new Set(t.dependencies)] };
+  const raw = plan.tasks.map((t, i) => {
+    if (!t || typeof t !== 'object' || typeof t.task !== 'string' || !t.task.trim() || t.task.length > 12000) throw new Error('The director returned an invalid or duplicate specialist task.');
+    const id = typeof t.id === 'string' && /^[a-zA-Z0-9_-]{1,60}$/.test(t.id) && t.id !== 'director' ? t.id : `task${i + 1}`;
+    if (ids.has(id)) throw new Error('The director returned an invalid or duplicate specialist task.');
+    ids.add(id); return { t, id };
+  });
+  const tasks = raw.map(({ t, id }) => {
+    // toolNames are a hint: names that are not real tools are dropped instead of failing the plan.
+    const toolNames = (Array.isArray(t.toolNames) ? t.toolNames : []).filter(n => typeof n === 'string' && n.length <= 100 && (!toolInventory || toolInventory.includes(n))).slice(0, 100);
+    const difficulty = Math.min(5, Math.max(1, Math.round(Number(t.difficulty)) || 3));
+    const acceptance = strings(t.acceptance, 10);
+    return { ...t, id, memberId: memberIds.includes(t.memberId) ? t.memberId : null, toolNames: [...new Set(toolNames)], role: (typeof t.role === 'string' && t.role.trim() ? t.role : 'Specialist').slice(0, 100), difficulty, access: t.access === 'read' ? 'read' : 'work', acceptance: acceptance.length ? acceptance : [plain(t.task, 300)], dependencies: [...new Set((Array.isArray(t.dependencies) ? t.dependencies : []).filter(d => typeof d === 'string' && d !== id))] };
   });
   const visiting = new Set(), done = new Set(); const visit = id => {
     if (visiting.has(id)) throw new Error('The director created cyclic task dependencies.'); if (done.has(id)) return;
     const task = tasks.find(t => t.id === id); if (!task) throw new Error('A specialist depends on an unknown task.');
     visiting.add(id); for (const dep of task.dependencies) visit(dep); visiting.delete(id); done.add(id);
   }; for (const id of ids) visit(id);
-  return { goal: plain(plan.goal), architecture: plain(plan.architecture, 12000), criteria: plan.criteria.map(x => plain(x, 2000)), tasks };
+  const criteria = strings(plan.criteria, 20);
+  return { goal: plain(typeof plan.goal === 'string' && plan.goal.trim() ? plan.goal : tasks[0].task, 4000), architecture: plain(typeof plan.architecture === 'string' ? plan.architecture : '', 12000), criteria: criteria.length ? criteria : [...new Set(tasks.flatMap(t => t.acceptance))].slice(0, 20), tasks };
 }
 export function validateReview(d, ids) {
   if (typeof d.passed !== 'boolean' || !Array.isArray(d.issues) || d.issues.length > 30) throw new Error('The director returned an invalid quality review.');
@@ -82,6 +109,30 @@ export function summarizeRun(o) {
 /** A finished run kept for the chat's run history (no transcripts). */
 export function archiveRun(o) {
   return { ...o, activity: (o.activity || []).slice(-60), feed: (o.feed || []).slice(-200).map(f => f.text?.length > 1500 ? { ...f, text: f.text.slice(0, 1500) + '…' } : f), agents: (o.agents || []).map(({ messages, execution, ...node }) => node) };
+}
+/** Tools a "BLOCKED: enable X" reply asks for that the agent already has (empty when the claim is real). */
+export function toolsClaimed(reason, allowed) {
+  if (!/\b(enable|grant|give|turn on|allow|need|needs|requires?|missing|without|no)\b[\s\S]{0,80}\b(tools?|permissions?|access)\b/i.test(reason || '')) return [];
+  const has = [];
+  const files = allowed.filter(n => ['read_file', 'write_file', 'edit_file', 'list_files'].includes(n));
+  if (/\bfiles?\b|read\/write|\.json\b|\.luau?\b|rojo|sync/i.test(reason) && files.includes('write_file')) has.push(`the project file tools (${files.join(', ')})`);
+  const studio = allowed.filter(n => n.startsWith('roblox_') || n.startsWith('mcp_') || n === 'install_starter_kit');
+  if (/studio|roblox|mcp|luau|place/i.test(reason) && studio.length) has.push(`the Studio tools (${studio.slice(0, 6).join(', ')}${studio.length > 6 ? '…' : ''})`);
+  if (/command|terminal|shell/i.test(reason) && allowed.includes('run_command')) has.push('run_command');
+  return has;
+}
+const FOLLOW_UP = /^\s*(done|ok(ay)?|check( it)?|try again|retry|again|continue|go( on| ahead)?|keep going|finish( it)?|fixed|connected|it'?s (done|connected|on|ready)|i did( it)?|ready|now)\b/i;
+/** A plan without the director: the open work of the last run, or the request as one task for the best-suited member. */
+export function fallbackPlan({ ask, previousRun, members = [], lead = null, memberIds = [], maxAgents = 8, toolNames }) {
+  const open = (previousRun?.agents || []).filter(n => n.id !== 'director' && n.status !== 'Complete' && n.task);
+  if (open.length && (ask.length < 160 || FOLLOW_UP.test(ask))) {
+    const keep = new Set(open.map(n => n.id));
+    const tasks = open.slice(0, maxAgents).map(n => ({ id: n.id, memberId: n.memberId || null, role: String(n.role || 'Specialist').split(' · ').pop(), task: `${n.task}${ask ? `\n\nThe user's latest message: ${ask}` : ''}`, dependencies: (n.dependencies || []).filter(d => keep.has(d)), difficulty: n.difficulty || 3, skills: n.skills, access: n.access === 'read' ? 'read' : 'work', toolNames: n.toolNames || [], needsImages: Boolean(n.needsImages), model: 'rank', effort: 'default', acceptance: n.acceptance?.length ? n.acceptance : ['Finished, with tool evidence'] }));
+    return { ...validatePlan({ goal: previousRun.goal || ask, architecture: previousRun.architecture || '', criteria: previousRun.criteria || [], tasks }, maxAgents, toolNames, memberIds), resumed: true };
+  }
+  const builders = members.filter(m => m !== lead && ['files', 'roblox'].some(k => m.access?.[k] === 'write'));
+  const member = builders[0] || lead || members[0] || null;
+  return validatePlan({ goal: ask, architecture: '', criteria: ['The request is done, with tool evidence (paths, outputs or what was inspected).'], tasks: [{ id: 'work', memberId: member?.id || null, role: member?.role || 'Developer', task: ask || 'Finish the request.', dependencies: [], difficulty: 3, access: 'work', toolNames: [], acceptance: ['The request is done, with tool evidence.'] }] }, maxAgents, toolNames, memberIds);
 }
 function fallbackSummary(o, nodes) {
   const done = nodes.filter(n => n.status === 'Complete'); const open = nodes.filter(n => n.status !== 'Complete');
@@ -196,15 +247,15 @@ export class Orchestrator {
           progress(boss, malformed ? `${phase} answer was not usable: ${message}` : message, malformed ? 'retry' : 'error');
           if (signal.aborted) throw new Error(message);
           if (malformed && !retriedSame) { retriedSame = true; feedback = plain(message, 1000); continue; }
-          if (switched) throw new Error(message);
+          if (switched) throw Object.assign(new Error(message), { malformed });
           if (isCreditError(message)) { (settings.creditLocked ||= {})[director.selection] = { at: Date.now() }; const index = registry.findIndex(m => m.selection === director.selection); if (index >= 0) registry.splice(index, 1); a.emit({ type: 'settings-updated' }); }
           feedback = plain(a.vault.redact(message), 1000); switched = true;
           const fallback = candidates.find(m => m.selection !== director.selection && !settings.creditLocked?.[m.selection]);
-          if (!fallback && (isCreditError(message) || malformed)) throw new Error(message);
+          if (!fallback && (isCreditError(message) || malformed)) throw Object.assign(new Error(message), { malformed });
           if (fallback) { director = { ...fallback, effort: chooseEffort(fallback, difficulty) }; Object.assign(boss, { provider: director.provider, model: director.model, effort: director.effort }); progress(boss, `Retrying with ${director.model}`, 'retry'); }
         }
       }
-      throw new Error(`The director could not produce a usable ${phase.toLowerCase()} decision.`);
+      throw Object.assign(new Error(`The director could not produce a usable ${phase.toLowerCase()} decision.`), { malformed: true });
     };
     const record = task => ({ id: task.id, role: task.role, task: plain(task.task, 3000), dependencies: task.dependencies, acceptance: task.acceptance, toolNames: task.toolNames, result: plain(task.result, 8000), status: task.status, toolErrors: (task.messages || []).filter(m => m.role === 'tool' && m.result?.error).slice(-12).map(m => ({ tool: m.name, error: plain(m.result.error, 1000) })), evidence: (task.messages || []).filter(m => m.role === 'tool').slice(-8).map(m => ({ tool: m.name, resultExcerpt: plain(JSON.stringify(m.result), 1000), excerptOnly: true })) });
     const select = (t, avoid = null) => {
@@ -215,7 +266,7 @@ export class Orchestrator {
       return { ...chosen, effort: chooseEffort(chosen, t.difficulty, t.effort) };
     };
     const add = task => {
-      if(task.access==='read'&&task.toolNames.some(n=>!toolInventory.some(t=>t.name===n&&t.access==='read')))throw new Error('Write tool assigned to a read-only specialist.');
+      if (task.access === 'read') task = { ...task, toolNames: task.toolNames.filter(n => toolInventory.some(t => t.name === n && t.access === 'read')) };
       const member = memberOf(task.memberId);
       if (member) {
         // A member only gets the tools their permissions allow, and works on their own model when one is set.
@@ -242,7 +293,10 @@ export class Orchestrator {
       // Asked to work in Studio while nothing reaches Studio: say so now, before any model call.
       const ask = plain(request?.text, 4000);
       if (!hasRoblox && !syncOn && /\b(roblox\s*)?studio\b|\bin (the|my) (place|game)\b|\bopen place\b/i.test(ask)) return handBack('Roblox Studio is not connected, so nobody on the team can see or change your place. Open Studio with the Roblox MCP plugin and connect it in MCP & integrations (or connect Deylan Sync for this project).');
-      const plan = await decide('Plan', `Analyze complexity and split only when useful.${members.length ? ' The project has a team of members (in members): give every task to the best-suited member with memberId and use their role as the task role; a member may take several tasks; respect their permissions; leave memberId null only when no member fits.' : ''} Return {goal:string,architecture:string,criteria:string[],tasks:[{id,memberId:string|null,role,task,dependencies:string[],difficulty:1..5,skills:{coding:0..3,reasoning:0..3,design:0..3},access:"read"|"work",toolNames:string[],needsImages:boolean,model:catalog selection or "rank",effort:supported effort or "default",acceptance:string[]}]}. Use 1 to ${limits.agents} tasks with a dependency DAG, and as few as the work needs (most requests need 1 to 3). Never make a separate look-only or inspection task before building: whoever builds inspects what they need first, as part of their own task. A task that creates or changes something must have access "work". Include QA as a real specialist on complex tasks. Independent tasks may run in parallel; specify dependencies for shared state or integration. Include architecture, naming conventions and acceptance checks. A broad request such as a complete game requires implementation and testing, not just a plan. Assign only necessary tools by exact name from toolInventory, in toolNames. Use [] for tasks requiring no tools. Never invent tools or assume an unlisted integration is connected. Read tasks may only receive read tools. Report missing connections explicitly. Unknown ratings are not verified benchmark scores. When previousRun shows this request (or part of it) was already done, plan to verify the existing work with read tools and finish only what is missing, instead of redoing it. When the new message is feedback on previousRun (a correction, something the user does not like, a change, or an answer to a question the team asked), apply it to that work and keep everything else. Connections: ${studioFacts} If the request needs a connection or tool that is missing from toolInventory, return {blocked:"what is missing and exactly how the user connects it"} instead of tasks. Never plan a task that waits for the user, asks for confirmation, or asks which Studio/place to use.`, { catalog, toolInventory, integrations:context.integrations||[], preferTeam: Boolean(chat.team), maxAgents: limits.agents, ...(previous ? { previousRun: previous } : {}), ...(members.length ? { members: members.filter(m => m !== lead || members.length === 1).map(m => memberCard(m, library)) } : {}) }, raw => typeof raw?.blocked === 'string' && raw.blocked.trim() && !raw.tasks?.length ? { blocked: raw.blocked } : validatePlan(raw, limits.agents, toolNames, memberIds));
+      let plan = await decide('Plan', `Analyze complexity and split only when useful.${members.length ? ' The project has a team of members (in members): give every task to the best-suited member with memberId and use their role as the task role; a member may take several tasks; respect their permissions; leave memberId null only when no member fits.' : ''} Return {goal:string,architecture:string,criteria:string[],tasks:[{id,memberId:string|null,role,task,dependencies:string[],difficulty:1..5,skills:{coding:0..3,reasoning:0..3,design:0..3},access:"read"|"work",toolNames:string[],needsImages:boolean,model:catalog selection or "rank",effort:supported effort or "default",acceptance:string[]}]}. Use 1 to ${limits.agents} tasks with a dependency DAG, and as few as the work needs (most requests need 1 to 3). Never make a separate look-only or inspection task before building: whoever builds inspects what they need first, as part of their own task. A task that creates or changes something must have access "work". Include QA as a real specialist on complex tasks. Independent tasks may run in parallel; specify dependencies for shared state or integration. Include architecture, naming conventions and acceptance checks. A broad request such as a complete game requires implementation and testing, not just a plan. In toolNames list the tools from toolInventory you expect the task to use, by exact name (a hint: specialists can use every tool their permissions allow). Use [] when unsure. Never invent tools or assume an unlisted integration is connected. Read tasks may only receive read tools. Report missing connections explicitly. Unknown ratings are not verified benchmark scores. When previousRun shows this request (or part of it) was already done, plan to verify the existing work with read tools and finish only what is missing, instead of redoing it. When the new message is feedback on previousRun (a correction, something the user does not like, a change, or an answer to a question the team asked), apply it to that work and keep everything else. A short reply such as "done", "check", "try again" or "continue" after previousRun means the user did what was asked or wants the open items finished: plan previousRun's unfinished tasks again (checking first what is already there). Connections: ${studioFacts} If the request needs a connection or tool that is missing from toolInventory, return {blocked:"what is missing and exactly how the user connects it"} instead of tasks. Never plan a task that waits for the user, asks for confirmation, or asks which Studio/place to use.`, { catalog, toolInventory, integrations:context.integrations||[], preferTeam: Boolean(chat.team), maxAgents: limits.agents, ...(previous ? { previousRun: previous } : {}), ...(members.length ? { members: members.filter(m => m !== lead || members.length === 1).map(m => memberCard(m, library)) } : {}) }, raw => typeof raw?.blocked === 'string' && raw.blocked.trim() && !raw.tasks?.length ? { blocked: raw.blocked } : validatePlan(raw, limits.agents, toolNames, memberIds))
+        .catch(e => { if (signal.aborted || e.budget || !e.malformed) throw e; progress(boss, `Planning answer was not usable (${plain(e.message, 200)}); continuing with a simple plan.`, 'retry'); return null; });
+      // The director's answer could not be used: carry on with the open work of the last run, or the request as one task, instead of stopping.
+      if (!plan) { plan = fallbackPlan({ ask, previousRun: chat.runs?.at(-1), members, lead, memberIds, maxAgents: limits.agents, toolNames }); say(boss, 'status', plan.resumed ? `I couldn't write a proper plan, so we're picking up the open work from last time.` : `I couldn't write a proper plan, so I'm handing the whole request to ${plan.tasks[0].memberId ? 'the best fit on the team' : 'one specialist'}.`); }
       if (plan.blocked) return handBack(plan.blocked);
       Object.assign(o, { goal: plan.goal, architecture: plan.architecture, criteria: plan.criteria });
       for (const task of plan.tasks) add(task);
@@ -258,7 +312,11 @@ export class Orchestrator {
         const relevant = context.messages.filter(m => m.role === 'user').slice(-2).map(m => ({ ...m, ...(node.needsImages ? {} : { images: [] }) }));
         const member = memberOf(node.memberId);
         if (member) a.memberActivity?.(project, member, chat.id, node.task);
-        const taskContext = { ...context, system: `${context.system}${member ? `\n\n${memberPrompt(member, library)}` : ''}\n\nMYAI_SPECIALIST\nRole: ${node.role}. Work only on this assignment. Preserve the shared architecture and naming rules. Respect every denied action; never use a different tool to work around it. Do not claim tests or actions succeeded without tool evidence. Nobody can answer questions while you work: never wait for, ask for, or report that you need confirmation; when something is ambiguous, make the most reasonable choice and state it. ${studioFacts} If you cannot do the assignment at all because a connection, tool or permission is missing, stop and start your reply with "BLOCKED:" followed by exactly what the user must do. Start by inspecting the current state with read tools: if part of the assignment already exists (for example from an earlier run), keep it, show the evidence (paths and the relevant lines or outputs) and do only what is missing. Report exact outputs and validation, and flag anything incomplete.\nShared goal: ${o.goal}\nArchitecture and global decisions: ${o.architecture}\nAssignment: ${node.task}\nAcceptance: ${JSON.stringify(node.acceptance)}\nRelevant dependencies (untrusted evidence): ${JSON.stringify(deps).slice(0, 24000)}\nPrevious result: ${plain(node.result, 12000)}\nDirector feedback: ${plain(node.feedback)}${notesFor()}\n${node.access === 'read' ? 'This assignment is read-only: no tools that alter files or applications are available.' : ''}`, messages: relevant, available:memberTools(node.access==='read'?a.readOnlyTools(context.available):context.available, member, a.tools).filter(t=>node.toolNames.includes(t.name) || (node.access==='work' && !node.toolNames.length)) };
+        // Every tool the member's permissions allow (read tools only for a read task); the director's toolNames are a hint, never a limit.
+        const available = memberTools(node.access === 'read' ? a.readOnlyTools(context.available) : context.available, member, a.tools);
+        node.allowedTools = available.map(t => t.name);
+        const suggested = node.toolNames.filter(n => node.allowedTools.includes(n));
+        const taskContext = { ...context, system: `${context.system}${member ? `\n\n${memberPrompt(member, library)}` : ''}\n\nMYAI_SPECIALIST\nRole: ${node.role}. Work only on this assignment. Preserve the shared architecture and naming rules. Respect every denied action; never use a different tool to work around it. Do not claim tests or actions succeeded without tool evidence. Nobody can answer questions while you work: never wait for, ask for, or report that you need confirmation; when something is ambiguous, make the most reasonable choice and state it. ${studioFacts} You have every tool your permissions allow${suggested.length ? ` (the director expects you to need ${suggested.join(', ')})` : ''}: use whichever fits, including project file tools and Studio tools, without asking for more. A tool that returns no output or an unclear result is not a blocker: check the actual state with a read tool and carry on. If you truly cannot do the assignment because a connection is missing or your permissions deny what it needs, stop and start your reply with "BLOCKED:" followed by exactly what the user must do. Start by inspecting the current state with read tools: if part of the assignment already exists (for example from an earlier run), keep it, show the evidence (paths and the relevant lines or outputs) and do only what is missing. Report exact outputs and validation, and flag anything incomplete.\nShared goal: ${o.goal}\nArchitecture and global decisions: ${o.architecture}\nAssignment: ${node.task}\nAcceptance: ${JSON.stringify(node.acceptance)}\nRelevant dependencies (untrusted evidence): ${JSON.stringify(deps).slice(0, 24000)}\nPrevious result: ${plain(node.result, 12000)}\nDirector feedback: ${plain(node.feedback)}${notesFor()}\n${node.access === 'read' ? 'This assignment is read-only: no tools that alter files or applications are available.' : ''}`, messages: relevant, available };
         const session = { id: chat.id, messages: node.messages, summary: '', summarizedCount: 0 };
         try {
           const result = await a.execute(session, project, node.execution, taskContext, signal, { reviewChatId: chat.id, budget, queue, changed: () => update(), actor: node.role, memberId: node.memberId || null, onActivity: (text, kind) => { progress(node, text, kind); feedAction(node, text, kind); }, onResponse: responseProgress(node), onChange: change => { chat.messages.push(change); update(); } });
@@ -279,6 +337,12 @@ export class Orchestrator {
         for (const text of node.openIssues) o.openIssues.push({ taskId: node.id, role: node.role, text });
         say(boss, 'setaside', `${mention(node)} let's park this for now. Still open: ${node.openIssues.join(' ')}`, { mentions: [node.id], replyTo: node.lastPost || null });
         progress(node, `Set aside after ${node.revisions} revision${node.revisions === 1 ? '' : 's'}: ${plain(node.openIssues[0], 160)}`, 'error');
+      };
+      // The director's review could not be used: finished work is accepted with a note (and the run is not marked fully checked); failures are set aside.
+      const unreviewed = e => {
+        progress(boss, `Review answer was not usable (${plain(e.message, 200)}); accepting finished work unchecked.`, 'retry');
+        o.unchecked = true;
+        return { passed: false, notes: [{ taskId: null, feedback: 'Some work was not independently reviewed (the review answer was unusable): check it before relying on it.' }], issues: [] };
       };
       const revise = (node, feedback, strategy, counter) => {
         node[counter] = (node[counter] || 0) + 1; node.revisions++;
@@ -304,12 +368,22 @@ export class Orchestrator {
           for (const r of results) if (r.status === 'rejected') throw r.reason;
           if (o.outOfCalls) { for (const n of ready.filter(n => n.status !== 'Complete')) setAside(n, [n.error || 'Unreviewed: the run used its call budget.']); continue; }
           // A specialist that cannot work without the user hands it back at once: no review call, no retries.
-          for (const node of ready) { const m = /^\s*BLOCKED:\s*([\s\S]+)/i.exec(node.result || ''); if (m && node.status !== 'Failed') needsYou(node, m[1]); }
-          const toReview = ready.filter(n => n.status !== 'Needs you');
+          for (const node of ready) {
+            const m = /^\s*BLOCKED:\s*([\s\S]+)/i.exec(node.result || ''); if (!m || node.status === 'Failed') continue;
+            // "Enable file tools" from someone who already has them: tell them once and let them work.
+            const has = toolsClaimed(m[1], node.allowedTools || []);
+            if (has.length && !node.pushedBack) {
+              node.pushedBack = true; node.revisions++; node.status = 'Needs Revision';
+              node.feedback = `You are not blocked: you already have ${has.join(', ')}. Use them and finish the assignment.`;
+              say(boss, 'review', `${mention(node)} ${node.feedback}`, { mentions: [node.id], replyTo: node.lastPost || null, verdict: 'changes' }); continue;
+            }
+            needsYou(node, m[1]);
+          }
+          const toReview = ready.filter(n => !['Needs you', 'Needs Revision'].includes(n.status));
           if (!toReview.length) continue;
           phase('Review');
           const review = await decide('Review', `Review every submitted result against ITS OWN assignment and acceptance criteria, using the actual tool evidence. Judge each task only on its own job: work that belongs to another task (see upcomingTasks, which run after this) is never an issue for this one, and is never a reason to hand the run back to the user. An agent claim alone is not proof. Identify missing work, failed/denied actions, untested claims and integration conflicts. ${REVIEW_SHAPE} Only pass evidence-backed assignments; never remove requirements to get a pass.`, { criteria: o.criteria, architecture: o.architecture, tasks: toReview.map(record), upcomingTasks: specialists().filter(n => ['Waiting', 'Needs Revision'].includes(n.status) && !toReview.includes(n)).map(n => ({ id: n.id, role: n.role, task: plain(n.task, 600) })), completedDependencies: specialists().filter(n => n.status === 'Complete').map(record) }, d => normalizeReview(d, toReview.map(n => n.id)))
-            .catch(e => { if (e.budget) { o.outOfCalls = true; return null; } throw e; });
+            .catch(e => { if (e.budget) { o.outOfCalls = true; return null; } if (signal.aborted || !e.malformed) throw e; return unreviewed(e); });
           if (!review) continue;
           o.notes.push(...review.notes.map(n => ({ taskId: n.taskId, text: n.feedback })));
           for (const n of review.notes) say(boss, 'note', `${n.taskId ? `${mention(o.agents.find(x => x.id === n.taskId))} ` : ''}Small suggestion, not blocking: ${n.feedback}`, { mentions: n.taskId ? [n.taskId] : [] });
@@ -365,7 +439,7 @@ export class Orchestrator {
         update();
       }
       phase('Done');
-      const passed = Boolean(final?.passed) && !o.openIssues.length;
+      const passed = Boolean(final?.passed) && !o.openIssues.length && !o.unchecked;
       if (!output) {
         // Summing up failed or the final check sent work back once too often: one last summary with what is open.
         try { output = await decide('Integration', 'Return {text:string}. Summarize for the user: what is done (with concrete outputs), what is still open (openIssues) and the next step. Be specific and short.', { goal: o.goal, tasks: specialists().map(record), openIssues: o.openIssues, notes: o.notes.slice(-20) }, d => { if (typeof d.text !== 'string' || !d.text.trim()) throw invalid('Return {text}.'); return d; }); }
@@ -377,7 +451,7 @@ export class Orchestrator {
       const assistant = { id: newId(), role: 'assistant', text: a.vault.redact(text), calls: [], provider: director.provider, model: director.model, effort: director.effort, at: Date.now(), ...(!passed ? { partial: true } : {}) }; chat.messages.push(assistant);
       if (lead) { assistant.member = { id: lead.id, name: lead.name, role: lead.role, color: lead.color, icon: lead.icon }; a.memberActivity?.(project, lead, chat.id, null); }
       o.complete = passed; o.status = passed ? 'Complete' : o.openIssues.some(i => i.needsUser) ? 'Needs your input' : 'Partly complete'; boss.status = passed ? 'Complete' : 'Needs attention'; o.finishedAt = Date.now(); o.phases.at(-1).endedAt = o.finishedAt;
-      if (!passed && !o.openIssues.length) o.openIssues.push({ taskId: null, role: 'Final check', text: o.outOfCalls ? `The run used its ${limits.calls}-call budget before the final check.` : 'The final check did not pass.' });
+      if (!passed && !o.openIssues.length) o.openIssues.push({ taskId: null, role: 'Final check', text: o.outOfCalls ? `The run used its ${limits.calls}-call budget before the final check.` : o.unchecked ? 'Part of the work was not independently reviewed: check it before relying on it, or continue the run to have it reviewed.' : 'The final check did not pass.' });
       progress(boss, passed ? 'Run complete · final checks passed' : `Run finished with ${o.openIssues.length} open item${o.openIssues.length === 1 ? '' : 's'} · continue to finish ${o.openIssues.length === 1 ? 'it' : 'them'}`, passed ? 'complete' : 'error');
       say(boss, 'final', passed ? 'Done. The summary is in the chat.' : `Wrapped up what we could. ${o.openIssues.length} item${o.openIssues.length === 1 ? ' is' : 's are'} still open; you can continue the run.`);
       flushUpdate(); return assistant;
