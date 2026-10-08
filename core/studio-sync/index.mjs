@@ -85,6 +85,12 @@ export class StudioSync {
     for await (const chunk of req) { size += chunk.length; if (size > BODY_LIMIT) throw new Error('Request too large.'); chunks.push(chunk); }
     try { return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw new Error('Invalid JSON.'); }
   }
+  binding() { try { const c = this.vault.getConnection('studio-sync'); return { place: c.place || null, projectId: c.projectId || null }; } catch { return {}; } }
+  async snapshot(body) {
+    const prefer = ['studio', 'files'].includes(body.prefer) ? body.prefer : this.engine.nextPrefer || null; this.engine.nextPrefer = null;
+    try { return await this.engine.snapshot(Array.isArray(body.scripts) ? body.scripts.filter(valid) : [], { prefer }); }
+    catch (error) { if (error.code === 'wrong-place') { this.engine.problem = error.message; this.emit({ type: 'studio-sync', projectId: this.engine.project.id }); return { refused: error.message }; } throw error; }
+  }
   authorized(req) {
     const token = this.token(); const given = String(req.headers['x-deylan-token'] || '');
     return Boolean(token) && given.length === token.length && timingSafeEqual(Buffer.from(given), Buffer.from(token));
@@ -97,17 +103,22 @@ export class StudioSync {
     if (!this.license.active) return this.send(res, 402, { error: 'Deylan Sync needs Deylan Pro.' });
     if (!this.engine) return this.send(res, 409, { error: 'Turn on Studio Sync for a project in Deylan.' });
     if (req.method === 'POST' && route === 'pair') {
-      const { code } = await this.body(req);
+      const { code, place } = await this.body(req);
+      if (typeof place !== 'string' || !/^[\w{}-]{6,80}$/.test(place)) return this.send(res, 400, { error: 'Update the Deylan Sync plugin.' });
       if (!this.pairing || this.pairing.until < this.now() || String(code) !== this.pairing.code) return this.send(res, 403, { error: 'That code is wrong or expired. Get a new one in Deylan.' });
-      const token = randomBytes(24).toString('hex'); this.vault.setConnection('studio-sync', { headers: { token } }); this.pairing = null;
+      const token = randomBytes(24).toString('hex'); this.vault.setConnection('studio-sync', { headers: { token }, place, projectId: this.engine.project.id }); this.pairing = null;
       this.emit({ type: 'studio-sync', projectId: this.engine.project.id });
       return this.send(res, 200, { token, project: this.engine.project.name });
     }
     if (!this.authorized(req)) return this.send(res, 401, { error: 'Pair again: the token is not valid.' });
+    // A token belongs to one place and one project: another place (or another Studio window) cannot touch these files.
+    const bound = this.binding();
+    if (bound.projectId !== this.engine.project.id) return this.send(res, 409, { error: 'Studio is paired with another project. Get a new code in Deylan to pair this one.' });
+    if (String(req.headers['x-deylan-place'] || '') !== bound.place) return this.send(res, 409, { error: 'This place is not the one paired with the project. Open the paired place, or pair this one with a new code.' });
     if (req.method === 'GET' && route === 'pull') return this.send(res, 200, await this.engine.pull(Number(url.searchParams.get('cursor')) || 0, Math.min(Number(url.searchParams.get('wait') ?? 20000), 25000)));
     if (req.method !== 'POST') return this.send(res, 404, { error: 'Unknown request.' });
     const body = await this.body(req);
-    if (route === 'snapshot') return this.send(res, 200, await this.engine.snapshot(Array.isArray(body.scripts) ? body.scripts.filter(valid) : [], { prefer: ['studio', 'files'].includes(body.prefer) ? body.prefer : null }));
+    if (route === 'snapshot') return this.send(res, 200, await this.snapshot(body));
     if (route === 'push') { await this.engine.push(Array.isArray(body.changes) ? body.changes.filter(c => c && typeof c.path === 'string') : []); return this.send(res, 200, { ok: true }); }
     if (route === 'ack') { await this.engine.ack(Array.isArray(body.applied) ? body.applied : []); return this.send(res, 200, { ok: true }); }
     if (route === 'result') { this.engine.result(body.id, { output: String(body.output ?? '').slice(0, 200000), error: Boolean(body.error) }); return this.send(res, 200, { ok: true }); }

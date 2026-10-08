@@ -294,6 +294,10 @@ try {
   await page.getByText('Nothing scheduled').waitFor(); assert.deepEqual((await service.rpc('state')).settings.schedules, []);
   for (const text of ['scheduled', 'Running', 'deleted']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
   await page.keyboard.press('Escape');
+  // Free users see the GAME section as a teaser.
+  const gameSection = page.getByRole('region', { name: 'Game structure' });
+  await gameSection.getByRole('button', { name: 'Unlock Deylan Sync' }).waitFor();
+  await page.locator('.deylan-sidebar').screenshot({ path: path.resolve('../Deylan-Sync-Teaser.png') }).catch(() => {});
   // Team: presets, the free limit and Deylan Pro, team templates, the profile card, a direct chat, @mentions and editing.
   if (await page.getByRole('button', { name: 'Show member list' }).count()) await page.getByRole('button', { name: 'Show member list' }).click();
   const memberList = page.getByRole('complementary', { name: 'Members' });
@@ -389,6 +393,26 @@ try {
   assert.ok((await fs.readFile(path.join(temporary, 'OneDrive', 'Deylan', 'sync.json'), 'utf8')).includes('Vex 2'));
   for (const text of ['deylanpack', 'Imported', 'Sync is on']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
   await page.keyboard.press('Escape');
+  // Deylan Sync: connect Studio with the pairing code (a stand-in plugin), see the game tree, open a script.
+  await page.getByRole('button', { name: 'Fighters RNG' }).first().click();
+  await gameSection.getByRole('button', { name: 'Connect Studio' }).click();
+  const syncDialog = page.getByRole('dialog', { name: 'Deylan Sync' });
+  const code = (await syncDialog.getByLabel('Pairing code').textContent()).replace(/\s/g, '');
+  const port = service.studioSync.port; const plugin = (route, body, token = '') => fetch(`http://127.0.0.1:${port}/deylan/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Deylan-Token': token, 'X-Deylan-Place': 'ui-test-place-guid' }, body: JSON.stringify(body) }).then(r => r.json());
+  const { token } = await plugin('pair', { code, place: 'ui-test-place-guid' });
+  await plugin('snapshot', { scripts: [{ path: 'ServerScriptService/Services/ShopService', className: 'ModuleScript', source: 'local ShopService = {}\n\nfunction ShopService.buy(player, item)\n\treturn true\nend\n\nreturn ShopService' }, { path: 'StarterPlayer/StarterPlayerScripts/HudController', className: 'LocalScript', source: 'print("hud")' }] }, token);
+  await syncDialog.getByText('Connected').waitFor();
+  await page.screenshot({ path: path.resolve('../Deylan-Sync-Connect.png'), animations: 'disabled' }).catch(() => {});
+  await syncDialog.getByRole('button', { name: 'Done' }).click();
+  await gameSection.getByRole('button', { name: 'Services' }).click();
+  await gameSection.getByRole('button', { name: 'ShopService' }).click();
+  await page.getByRole('region', { name: 'Source' }).getByText('function ShopService.buy(player, item)').waitFor();
+  assert.ok((await fs.readFile(path.join(folder, 'src/ServerScriptService/Services/ShopService.luau'), 'utf8')).includes('ShopService.buy'));
+  await page.screenshot({ path: path.resolve('../Deylan-Sync-Script.png'), animations: 'disabled' }).catch(() => {});
+  await page.getByRole('button', { name: 'Ask about this script' }).click();
+  assert.match(await page.getByLabel('Message', { exact: true }).inputValue(), /@src\/ServerScriptService\/Services\/ShopService\.luau $/);
+  await page.getByLabel('Message', { exact: true }).fill('');
+  await service.rpc('studioSyncStop');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
   await page.getByRole('img', { name: /Tokens per day/ }).waitFor(); assert.ok(await page.locator('.deylan-usage-table tbody tr').count() >= 1);
   await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Usage.png') }).catch(() => {});
@@ -474,5 +498,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; team members, presets, team templates, profiles, direct chats, @member mentions and Deylan Pro; the asset library (download, search, style, save with credits); starter kits; Roblox icons; packs and sync; Deylan Sync (teaser, pairing, game tree, script view); project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

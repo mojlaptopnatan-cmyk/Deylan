@@ -6,6 +6,7 @@
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { ensureProject, fileFor, instanceFor, scanFiles, buildTree, hash } from './mapping.mjs';
 
 const ONLINE = 12000;
@@ -16,6 +17,8 @@ export class SyncEngine {
     this.folder = project.folder; this.base = new Map(); this.files = new Map(); this.studio = new Map();
     this.outbox = []; this.seq = 0; this.waiters = new Set(); this.conflicts = new Map(); this.activity = [];
     this.commands = new Map(); this.commandSeq = 0; this.lastSeen = 0; this.writing = new Set();
+    // A new epoch tells the plugin to start over (snapshot, cursor 0), for example after Deylan restarts.
+    this.epoch = randomBytes(6).toString('hex');
   }
   baseFile() { return path.join(this.folder, '.deylan', 'sync-base.json'); }
   async start() {
@@ -109,11 +112,12 @@ export class SyncEngine {
     if (!ready() && wait > 0) await new Promise(resolve => { const t = setTimeout(resolve, wait); t.unref?.(); this.waiters.add(() => { clearTimeout(t); resolve(); }); });
     this.lastSeen = this.now();
     const commands = [...this.commands.entries()].filter(([, c]) => !c.sent).map(([id, c]) => { c.sent = true; return { id, kind: c.kind, code: c.code, seconds: c.seconds }; });
-    return { cursor: this.seq, changes: this.outbox.filter(c => c.seq > cursor).map(({ seq, ...c }) => c), commands };
+    return { epoch: this.epoch, cursor: this.seq, resync: cursor > this.seq, changes: this.outbox.filter(c => c.seq > cursor).map(({ seq, ...c }) => c), commands };
   }
   /** Studio applied these changes: they become the base. */
   async ack(applied = []) {
     for (const a of applied) {
+      if (a.skipped) { this.outbox = this.outbox.filter(c => c.path !== a.path); this.note('skipped', a.path, `studio: ${a.skipped}`); continue; }
       if (a.deleted) { this.base.delete(a.path); this.studio.delete(a.path); }
       else if (typeof a.hash === 'string') { const f = this.files.get(a.path); this.base.set(a.path, { hash: a.hash, className: a.className || f?.className }); this.studio.set(a.path, { hash: a.hash, className: a.className || f?.className }); }
       this.outbox = this.outbox.filter(c => c.path !== a.path || (c.hash && c.hash !== a.hash));
@@ -125,11 +129,14 @@ export class SyncEngine {
    * differences ('studio' or 'files'); otherwise they become conflicts.
    */
   async snapshot(scripts, { prefer = null } = {}) {
-    this.lastSeen = this.now();
+    this.lastSeen = this.now(); this.problem = null;
     await this.rescan(false);
     const studio = new Map(scripts.map(s => [s.path, { ...s, hash: hash(s.source) }]));
     this.studio = new Map([...studio].map(([p, s]) => [p, { hash: s.hash, className: s.className }]));
     const paths = new Set([...studio.keys(), ...this.files.keys()]);
+    // Safety net: a place that lacks most of the project's synced scripts is probably the wrong place.
+    const vanished = [...this.files.keys()].filter(p => !studio.has(p) && this.base.get(p)?.hash === this.files.get(p).hash);
+    if (!prefer && vanished.length >= 5 && vanished.length > this.files.size / 2) throw Object.assign(new Error(`This Studio place is missing ${vanished.length} of the project's ${this.files.size} synced scripts, so Deylan did not delete anything. Open the right place, or choose which side to keep in Deylan.`), { code: 'wrong-place' });
     const sent = [], written = [], removed = [];
     for (const p of paths) {
       const s = studio.get(p), f = this.files.get(p), b = this.base.get(p);
@@ -148,7 +155,7 @@ export class SyncEngine {
       }
     }
     await this.saveBase(); this.changed();
-    return { sent, written, removed, conflicts: [...this.conflicts.keys()] };
+    return { epoch: this.epoch, sent, written, removed, conflicts: [...this.conflicts.keys()] };
   }
   /** Live edits from Studio. */
   async push(changes = []) {
@@ -164,9 +171,9 @@ export class SyncEngine {
       }
       if (typeof c.source !== 'string' || !SCRIPT_CLASS.has(c.className)) continue;
       const h = hash(c.source); this.studio.set(c.path, { hash: h, className: c.className });
-      if (f?.hash === h) { this.base.set(c.path, { hash: h, className: c.className }); continue; }
+      if (f?.hash === h && !(c.hasChildren !== undefined && Boolean(f.file.match(/\/init(\.server|\.client)?\.luau?$/)) !== Boolean(c.hasChildren))) { this.base.set(c.path, { hash: h, className: c.className }); continue; }
       if (!f || !b || f.hash === b.hash) { await this.writeFile(c); this.base.set(c.path, { hash: h, className: c.className }); this.conflicts.delete(c.path); this.note('edited', c.path, 'studio'); }
-      else this.conflicts.set(c.path, { path: c.path, className: c.className, studio: c.source, file: f.source, fileName: f.file, hasChildren: c.hasChildren, containers: c.containers });
+      else { this.conflicts.set(c.path, { path: c.path, className: c.className, studio: c.source, file: f.source, fileName: f.file, hasChildren: c.hasChildren, containers: c.containers }); this.outbox = this.outbox.filter(o => o.path !== c.path); }
     }
     await this.saveBase(); this.changed();
   }
@@ -194,7 +201,7 @@ export class SyncEngine {
 
   state() {
     const files = [...this.files.values()];
-    return { connected: this.connected, lastSeen: this.lastSeen || null, tree: buildTree(files, this.folders || {}), scripts: files.length, pending: this.outbox.length, conflicts: [...this.conflicts.values()].map(({ studio, file, ...c }) => c), activity: this.activity.slice(0, 30) };
+    return { problem: this.problem || null, connected: this.connected, lastSeen: this.lastSeen || null, tree: buildTree(files, this.folders || {}), scripts: files.length, pending: this.outbox.length, conflicts: [...this.conflicts.values()].map(({ studio, file, ...c }) => c), activity: this.activity.slice(0, 30) };
   }
   conflict(instancePath) { return this.conflicts.get(instancePath) || null; }
   fileOf(instancePath) { return this.files.get(instancePath) || null; }

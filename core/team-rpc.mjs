@@ -118,6 +118,7 @@ export async function teamRPC(service, method, p) {
     case 'studioSyncStart': return service.studioSync.start(p.projectId);
     case 'studioSyncStop': return service.studioSync.stop();
     case 'studioSyncInstallPlugin': return service.studioSync.installPlugin();
+    case 'studioSyncPrefer': { service.license.require('studioSync'); if (!service.studioSync.engine || !['studio', 'files'].includes(p.prefer)) throw new Error('Choose Studio or the files.'); service.studioSync.engine.nextPrefer = p.prefer; service.studioSync.engine.problem = null; service.studioSync.engine.changed(); return { ok: true }; }
     case 'studioSyncResolve': { service.license.require('studioSync'); await service.studioSync.engine?.resolve(p.path, p.keep); return service.studioSync.state(); }
     case 'studioSyncConflict': { const c = service.studioSync.engine?.conflict(p.path); if (!c) throw new Error('That conflict is already settled.'); return c; }
     case 'studioSyncFile': {

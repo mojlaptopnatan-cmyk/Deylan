@@ -120,19 +120,35 @@ test('the Studio plugin connects over localhost with a pairing code; Deylan runs
   const started = await s.rpc('studioSyncStart', { projectId: f.project.id });
   assert.match(started.pairingCode, /^\d{6}$/); assert.equal(started.connected, false);
   const base = `http://127.0.0.1:${started.port}/deylan/`;
-  let token = '';
-  const call = (route, body, extra = {}) => fetch(base + route, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-Deylan-Token': token, ...extra }, body: body === undefined ? undefined : JSON.stringify(body) });
+  let token = ''; let place = 'place-guid-123456';
+  const call = (route, body, extra = {}) => fetch(base + route, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-Deylan-Token': token, 'X-Deylan-Place': place, ...extra }, body: body === undefined ? undefined : JSON.stringify(body) });
   assert.deepEqual(await (await call('hello')).json(), { app: 'Deylan', version: 1 });
   assert.equal((await call('hello', undefined, { Origin: 'https://evil.example' })).status, 403, 'web pages are refused');
   assert.equal((await call('pull?wait=0')).status, 401, 'no token, no access');
-  assert.equal((await call('pair', { code: '000000' })).status, 403);
-  const paired = await (await call('pair', { code: started.pairingCode })).json();
+  assert.equal((await call('pair', { code: '000000', place })).status, 403);
+  assert.equal((await call('pair', { code: started.pairingCode })).status, 400, 'an old plugin without a place id is told to update');
+  const paired = await (await call('pair', { code: started.pairingCode, place })).json();
   token = paired.token; assert.equal(paired.project, 'Fighters RNG');
-  assert.equal((await call('pair', { code: started.pairingCode })).status, 403, 'a code works once');
+  assert.equal((await call('pair', { code: started.pairingCode, place })).status, 403, 'a code works once');
+  place = 'another-place-999'; assert.equal((await call('snapshot', { scripts: [] })).status, 409, 'another place cannot use the token'); place = 'place-guid-123456';
   assert.ok((await call('snapshot', { scripts: [{ path: 'ServerScriptService/Main', className: 'Script', source: 'print(1)' }] })).ok);
   assert.equal(await read(f.folder, 'src/ServerScriptService/Main.server.luau'), 'print(1)');
+  // Wrong place safety net: a place missing most scripts deletes nothing until you choose.
+  for (const n of ['A', 'B', 'C', 'D', 'E']) await call('push', { changes: [{ path: `ServerScriptService/${n}`, className: 'Script', source: n }] });
+  const refused = await (await call('snapshot', { scripts: [] })).json();
+  assert.match(refused.refused, /missing 6 of the project's 6 synced scripts/);
+  assert.ok(await fs.stat(path.join(f.folder, 'src/ServerScriptService/A.server.luau')));
+  assert.match((await s.rpc('studioSyncState', { projectId: f.project.id })).problem, /did not delete anything/);
+  await s.rpc('studioSyncPrefer', { prefer: 'files' });
+  const resent = await (await call('snapshot', { scripts: [] })).json();
+  assert.equal(resent.sent.length, 6, 'choosing the files sends them to Studio');
+  const first = await (await call('pull?cursor=0&wait=0')).json();
+  assert.match(first.epoch, /^[0-9a-f]{12}$/); assert.equal((await (await call('pull?cursor=999&wait=0')).json()).resync, true, 'a cursor from before a restart asks for a resync');
+  await call('ack', { applied: [...first.changes.filter(c => c.path !== 'ServerScriptService/A').map(c => ({ path: c.path, hash: c.hash, className: c.className })), { path: 'ServerScriptService/A', skipped: 'two items share the name A' }] });
+  assert.equal((await (await call(`pull?cursor=${first.cursor}&wait=0`)).json()).changes.length, 0, 'skipped changes are not resent forever');
   const state = await s.rpc('studioSyncState', { projectId: f.project.id });
-  assert.equal(state.connected, true); assert.equal(state.tree[0].children[0].name, 'Main');
+  assert.ok(state.activity.some(a => a.kind === 'skipped'));
+  assert.equal(state.connected, true); assert.ok(state.tree[0].children.some(c => c.name === 'Main'));
   // A fake plugin: answers commands like the real one.
   let running = true;
   const plugin = (async () => {

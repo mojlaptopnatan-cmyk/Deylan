@@ -7,6 +7,7 @@ import { useApp } from '../AppContext.js';
 import { api } from '../lib/api.js';
 
 const FEATURES = [
+  ['link', 'Deylan Sync', 'Your game as folders, live with Roblox Studio both ways. Your team edits the scripts; Studio updates in a second. No MCP setup.'],
   ['users', 'Unlimited members', 'Whole teams per project, every preset and team template.'],
   ['spark', 'The full skill library', 'Safe player data, round systems, economy, monetization, anti-exploit and more, with ready-made modules.'],
   ['image', 'Icon and asset library', 'Thousands of game icons, recolour and upload them to Roblox in one click.'],

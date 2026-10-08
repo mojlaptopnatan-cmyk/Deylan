@@ -1,3 +1,4 @@
+import { GameSection } from '../game/GameTree.jsx';
 import { useIconSets, setsEvents } from '../views/AssetsView.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
@@ -205,6 +206,7 @@ function ProjectSidebar() {
     <ScrollArea discord="channelScroller" className="sidebar-content">
       <div className="sidebar-search-wrap"><button type="button" className={searchClass} onClick={() => safely(createChat({ projectId: current.id }))}><Icon name="plus" size={14}/>New chat<kbd>Ctrl N</kbd></button></div>
       <ChatTree projectId={current.id} chats={chats} emptyHint={`Start a chat to work on ${current.name}.`}/>
+      <GameSection project={current}/>
       <ConnectionLinks/>
       {current.mcpIds?.length > 0 && <><Category label="Project MCP"/>{current.mcpIds.map(id => { const server = state.settings.mcp.find(c => c.id === id); return server && <SidebarItem key={id} compact icon="plug" label={server.name} trailing={<Presence status={connectionPresence(state.mcpStatus[id]?.status)}/>}/>; })}</>}
     </ScrollArea>
@@ -301,7 +303,7 @@ export function Sidebar() {
   const { nav } = useApp();
   return <SelectionProvider key={`${nav.area}:${nav.projectId}`}><aside className={dc('sidebar') + ' deylan-sidebar'} data-deylan-region="sidebar" aria-label="Sidebar">
     <div className={dc('sidebarList') + ' deylan-sidebar-list'}>
-      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'assets' ? <AssetsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : nav.area === 'project' ? <ProjectSidebar/> : <HomeSidebar/>}
+      {nav.area === 'agents' ? <AgentsSidebar/> : nav.area === 'assets' ? <AssetsSidebar/> : nav.area === 'connections' ? <ConnectionsSidebar/> : nav.area === 'project' || nav.area === 'script' ? <ProjectSidebar/> : <HomeSidebar/>}
     </div>
     <SelectionBar/>
     <UserPanel/>

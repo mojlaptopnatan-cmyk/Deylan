@@ -1,3 +1,4 @@
+import { ScriptView, StudioSyncDialog, syncEvents } from './game/GameTree.jsx';
 import { PublishCheckDialog, publishProgress } from './dialogs/PublishCheckDialog.jsx';
 import { KitsDialog } from './dialogs/KitsDialog.jsx';
 import { AssetsView } from './views/AssetsView.jsx';
@@ -84,6 +85,7 @@ function Workspace() {
       if (event.type === 'mcp-status') setState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
       if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated', 'schedules-updated', 'members-updated', 'sync-updated'].includes(event.type)) refresh().catch(() => {});
       if (event.type === 'themes-updated') { refresh().catch(() => {}); applyThemes(); }
+      if (event.type === 'studio-sync') syncEvents.dispatchEvent(new Event('changed'));
       if (event.type === 'publish-progress') publishProgress.dispatchEvent(new CustomEvent('step', { detail: event.text }));
       if (event.type === 'error') toast(event.text, { tone: 'danger' });
     });
@@ -102,7 +104,7 @@ function Workspace() {
   }, [ready]);
 
   const chat = state?.chats.find(c => c.id === nav.chatId);
-  const projectId = chat ? chat.projectId : nav.area === 'project' ? nav.projectId : null;
+  const projectId = nav.area === 'script' ? nav.projectId : chat ? chat.projectId : nav.area === 'project' ? nav.projectId : null;
   const project = state?.projects.find(p => p.id === projectId) || null;
   const running = Boolean(state?.running.includes(nav.chatId));
 
@@ -167,7 +169,7 @@ function Workspace() {
                 <AppRail/>
                 <Sidebar/>
                 <main className={dc('page') + ' deylan-main'} data-deylan-region="main">
-                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'assets' ? <AssetsView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
+                  {nav.area === 'agents' ? <AgentsView/> : nav.area === 'assets' ? <AssetsView/> : nav.area === 'script' ? <ScriptView/> : nav.area === 'connections' ? <ConnectionsView/> : <ChatView/>}
                 </main>
               </div>
             </div>
@@ -181,6 +183,7 @@ function Workspace() {
     <TeamDialogs/>
     <KitsDialog/>
     <PublishCheckDialog/>
+    <StudioSyncDialog/>
   </AppContext.Provider>;
 }
 
