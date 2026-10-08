@@ -21,6 +21,7 @@ try {
   browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { executablePath: process.env.MYAI_BROWSER_EXE } : {}), headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'],
     env: { ...process.env, ...(runtime ? { LD_LIBRARY_PATH: runtime, FONTCONFIG_PATH: path.join(runtime, 'fonts') } : {}) } });
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  page.setDefaultTimeout(15000);
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.exposeFunction('nativeCall', (method, params) => method === 'setWindowChrome' ? { ok: true } : service.rpc(method, params));
   await page.addInitScript(() => {
@@ -86,7 +87,10 @@ try {
   service.agent.changed(chat); service.emitEvent({ type: 'run-start', chatId: chat.id, model: 'test-model', reason: 'Dev Mode' });
   // In the chat the live run is a link with live numbers; the Agents view has the live details.
   await page.getByRole('group', { name: 'Dev Mode progress' }).getByText(/working now/).waitFor();
+  // content-visibility may defer painting for a frame while Settings fades out.
+  await page.waitForFunction(() => /1m \d+s/.test(document.querySelector('[aria-label="Dev Mode progress"]')?.innerText || ''));
   assert.match(await page.getByRole('group', { name: 'Dev Mode progress' }).innerText(), /1m \d+s/);
+  assert.equal(await page.getByText('Messages 1–1 of 1', { exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Agents', exact: true }).click(); await page.getByRole('tab', { name: 'Dev Mode runs' }).click();
   const activity = page.locator('.deylan-dev-run.full');
   await activity.locator('.dev-now-row').getByText('Model is reasoning', { exact: true }).waitFor();

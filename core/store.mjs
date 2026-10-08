@@ -56,7 +56,7 @@ export class Store {
   }
   readImage(ref, used) {
     const hash = ref.slice(IMAGE_REF.length); used.add(hash);
-    try { const image = fs.readFileSync(path.join(this.imageFolder, hash), 'utf8'); this.imageHashes.set(image, hash); return image; } catch { return ''; }
+    try { const image = fs.readFileSync(path.join(this.imageFolder, hash), 'utf8'); this.imageHashes.set(image, hash); return image; } catch { return ref; }
   }
   /** The workspace as JSON, with each large image written to its own file once. */
   serialize() {
@@ -82,7 +82,7 @@ export class Store {
   }
   /** The scheduled write: the file is written without blocking the app. */
   async persist() {
-    this.timer = null; if (!this.dirty) return;
+    clearTimeout(this.timer); this.timer = null; if (!this.dirty || this.writing) return;
     this.dirty = false; this.writing = true; const generation = ++this.generation;
     try {
       const started = Date.now(); const text = this.serialize();
@@ -90,20 +90,29 @@ export class Store {
       const temporary = this.file + '.tmp-' + generation;
       await fs.promises.writeFile(temporary, text, { mode: 0o600 });
       // A newer write (flush) already landed: never put older data over it.
-      if (generation === this.generation) await fs.promises.rename(temporary, this.file); else await fs.promises.rm(temporary, { force: true });
-    } catch (error) { this.lastSaveError = error; }
+      if (generation === this.generation) { fs.renameSync(temporary, this.file); this.saved(); } else await fs.promises.rm(temporary, { force: true });
+    } catch (error) { if (generation === this.generation) this.saveFailed(error); }
     finally {
       this.writing = false;
-      if (this.dirty && !this.timer) this.timer = setTimeout(() => this.persist(), this.delay); else if (!this.dirty) OPEN.delete(this);
+      if (this.dirty && !this.timer) { this.timer = setTimeout(() => this.persist(), this.lastSaveError ? Math.max(1000, this.delay) : this.delay); this.timer.unref?.(); } else if (!this.dirty) OPEN.delete(this);
     }
   }
   /** Writes pending changes now (atomically: temporary file, then rename). */
   flush() {
-    clearTimeout(this.timer); this.timer = null; this.dirty = false; OPEN.delete(this); ++this.generation;
-    const temporary = this.file + '.tmp';
-    fs.writeFileSync(temporary, this.serialize(), { mode: 0o600 });
-    fs.renameSync(temporary, this.file);
+    clearTimeout(this.timer); this.timer = null; ++this.generation;
+    try {
+      const temporary = this.file + '.tmp';
+      fs.writeFileSync(temporary, this.serialize(), { mode: 0o600 });
+      fs.renameSync(temporary, this.file);
+      this.dirty = false; OPEN.delete(this); this.saved();
+    } catch (error) { this.saveFailed(error); throw error; }
   }
+  saveFailed(error) {
+    this.dirty = true; OPEN.add(this);
+    const first = !this.lastSaveError; this.lastSaveError = error;
+    if (first) this.onSaveError?.(error);
+  }
+  saved() { this.lastSaveError = null; }
   project(id) {
     const project = this.data.projects.find(p => p.id === id);
     if (!project) throw new Error('Project does not exist.');

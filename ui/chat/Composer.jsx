@@ -13,7 +13,7 @@ import { ModelSelect, EffortSelect } from '../components/ModelControls.jsx';
 import { useApp } from '../AppContext.js';
 import { api, cleanError, anySignedIn } from '../lib/api.js';
 import { dc } from '../theme/discord.js';
-import { useLive, formatTokens } from '../lib/live.js';
+import { useLive, useActivity, formatTokens } from '../lib/live.js';
 import { VoiceButton } from './VoiceButton.jsx';
 import { CommandsPanel } from './CommandsPanel.jsx';
 import { useUndo } from './Messages.jsx';
@@ -31,7 +31,7 @@ const fileSize = n => n >= 1000 ? `${Math.round(n / 1000)} KB` : `${n} B`;
  */
 export function Composer() {
   const app = useApp(); const menu = useMenu();
-  const { state, chat, project, running, activity, draft, setDraft, images, setImages, composer, action, safely, configureChat, navigate, toast, openSettings, nav, createChat } = app;
+  const { state, chat, project, running, draft, setDraft, images, setImages, composer, action, safely, configureChat, navigate, toast, openSettings, nav, createChat } = app;
   const draftText = draft;
   const [showCommands, setShowCommands] = useState(false); const undo = useUndo(chat?.id);
   const commands = useMemo(() => allCommands(state.settings.commands), [state.settings.commands]);
@@ -192,7 +192,7 @@ export function Composer() {
 
   const connected = ['roblox', 'blender'].filter(kind => state.connections[kind].status === 'connected').length + Object.values(state.mcpStatus).filter(s => s.status === 'connected').length;
   const placeholder = chat ? `Message ${chat.title === 'New chat' ? 'Deylan' : `“${chat.title}”`}` : project ? `Message Deylan about ${project.name}…` : 'Message Deylan…';
-  const status = activity[nav.chatId];
+  const status = useActivity(nav.chatId);
   return <div className={dc('form') + ' deylan-composer-area'} data-deylan-region="composer-area"
     onDragOver={e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) { e.preventDefault(); setDragging(true); } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
     onDrop={e => { e.preventDefault(); e.stopPropagation(); setDragging(false); attach([...e.dataTransfer.files]).catch(err => toast(err.message, { tone: 'danger' })); }}>

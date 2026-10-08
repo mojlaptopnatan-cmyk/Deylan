@@ -26,13 +26,16 @@ export function mcpLaunchSpec(command, args, platform = process.platform) {
 export class MCPClient {
   constructor(config, { emit = () => {}, roots = () => [], spawnFn = spawn, platform = process.platform } = {}) {
     this.config = config; this.emit = emit; this.roots = roots; this.spawn = spawnFn; this.platform = platform;
-    this.pending = new Map(); this.seq = 0; this.tools = []; this.status = 'disconnected'; this.closed = false; this.retry = 0;
+    this.pending = new Map(); this.seq = 0; this.tools = []; this.status = 'disconnected'; this.closed = false; this.retry = 0; this.generation = 0;
   }
   async start() {
     this.closed = false; clearTimeout(this.retryTimer);
     if (this.child || this.sdk) await this.stop(false);
+    const generation = ++this.generation;
+    const current = () => this.generation === generation && !this.closed;
+    const check = () => { if (!current()) throw new Error('MCP connection attempt cancelled.'); };
     this.closed = false; this.status = 'connecting'; this.report();
-    if(this.config.transport && this.config.transport !== 'stdio')return this.startRemote();
+    if(this.config.transport && this.config.transport !== 'stdio')return this.startRemote(generation);
     this.stderr = ''; this.error = '';
     const spec = mcpLaunchSpec(this.config.command, this.config.args || [], this.platform);
     const child = this.spawn(spec.command, spec.args, { cwd: this.config.cwd || undefined, env: {...serverEnvironment(),...this.config.env}, shell: false, windowsHide: true, windowsVerbatimArguments: spec.windowsVerbatimArguments, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -40,6 +43,7 @@ export class MCPClient {
     let buffer = '';
     this.child.stdout.setEncoding('utf8');
     this.child.stdout.on('data', chunk => {
+      if (this.child !== child || !current()) return;
       buffer += chunk;
       if (buffer.length > 8000000) { this.fail(new Error('MCP output exceeded its limit.')); this.child?.kill(); return; }
       while (buffer.includes('\n')) {
@@ -63,13 +67,16 @@ export class MCPClient {
     });
     try {
       const result = await this.request('initialize', { protocolVersion: SUPPORTED[0], capabilities: { roots: { listChanged: false } }, clientInfo: { name: 'Deylan', version: '0.4.0' } });
+      check();
       if (!SUPPORTED.includes(result.protocolVersion)) throw new Error('The MCP server uses an unsupported protocol version.');
       this.write({ jsonrpc: '2.0', method: 'notifications/initialized' });
-      this.tools = result.capabilities?.tools ? await this.listTools() : [];
-      this.status = 'connected'; this.retry = 0; this.error = ''; this.report(); return this.tools;
-    } catch (error) { this.fail(error); if (this.child === child) child.kill(); throw error; }
+      const tools = result.capabilities?.tools ? await this.listTools() : [];
+      check();this.tools = tools;this.status = 'connected'; this.retry = 0; this.error = ''; this.report(); return this.tools;
+    } catch (error) { if(current())this.fail(error); if (this.child === child) child.kill(); throw error; }
   }
-  async startRemote() {
+  async startRemote(generation) {
+    const current=()=>this.generation===generation&&!this.closed;
+    const check=()=>{if(!current())throw new Error('MCP connection attempt cancelled.');};
     const sdk=new Client({name:'Deylan',version:'0.4.0'},{capabilities:{roots:{listChanged:false}}});this.sdk=sdk;
     const endpoint=new URL(this.config.url), headers=this.config.headers||{};
     const guardedFetch=(input,init={})=> {
@@ -81,16 +88,20 @@ export class MCPClient {
     const options={requestInit:{headers},fetch:guardedFetch,eventSourceInit:{fetch:guardedFetch}};
     const transport=this.config.transport==='sse'?new SSEClientTransport(endpoint,options):new StreamableHTTPClientTransport(endpoint,options);
     sdk.setRequestHandler(ListRootsRequestSchema,async()=>({roots:this.roots()}));
-    sdk.setNotificationHandler(ToolListChangedNotificationSchema,()=>this.listTools().then(tools=>{this.tools=tools;this.report();}).catch(e=>this.fail(e)));
+    sdk.setNotificationHandler(ToolListChangedNotificationSchema,()=>this.listTools().then(tools=>{if(current()){this.tools=tools;this.report();}}).catch(e=>{if(current())this.fail(e);}));
     sdk.onclose=()=>{if(this.sdk===sdk&&!this.closed){this.tools=[];this.fail(new Error('Remote MCP disconnected. Reconnect in Connections.'));}};
-    sdk.onerror=e=>{if(!this.closed)this.fail(e);};
-    try{await sdk.connect(transport,{timeout:30000});this.tools=await this.listTools();this.status='connected';this.error='';this.report();return this.tools;}
-    catch(e){this.fail(e);await sdk.close().catch(()=>{});if(this.sdk===sdk)this.sdk=null;throw e;}
+    sdk.onerror=e=>{if(current()&&this.sdk===sdk)this.fail(e);};
+    try{await sdk.connect(transport,{timeout:30000});check();const tools=await this.listTools();check();this.tools=tools;this.status='connected';this.error='';this.report();return this.tools;}
+    catch(e){if(current())this.fail(e);await sdk.close().catch(()=>{});if(this.sdk===sdk)this.sdk=null;throw e;}
   }
   async listTools() {
+    const generation = this.generation, sdk = this.sdk;
+    const check = () => { if (generation !== this.generation || this.closed) throw new Error('MCP connection attempt cancelled.'); };
     const tools = []; let cursor; const seen = new Set();
     for (let i = 0; i < 30; i++) {
-      const params=cursor?{cursor}:{}; const page=this.sdk?await this.sdk.request({method:'tools/list',params},ListToolsResultSchema,{timeout:30000}):await this.request('tools/list',params);
+      check();
+      const params=cursor?{cursor}:{}; const page=sdk?await sdk.request({method:'tools/list',params},ListToolsResultSchema,{timeout:30000}):await this.request('tools/list',params);
+      check();
       tools.push(...(page.tools || []));
       if (!page.nextCursor) return tools;
       if (seen.has(page.nextCursor)) throw new Error('MCP pagination repeated a cursor.');
@@ -116,7 +127,7 @@ export class MCPClient {
       else if (message.method === 'ping') this.write({ jsonrpc: '2.0', id: message.id, result: {} });
       else this.write({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'This client does not support sampling or elicitation.' } });
     }
-    if (message.method === 'notifications/tools/list_changed' && this.status === 'connected') this.listTools().then(tools => { this.tools = tools; this.report(); }).catch(e => this.fail(e));
+    if (message.method === 'notifications/tools/list_changed' && this.status === 'connected') { const generation=this.generation; this.listTools().then(tools => { if(generation===this.generation&&!this.closed){this.tools = tools; this.report();} }).catch(e => {if(generation===this.generation&&!this.closed)this.fail(e);}); }
   }
   async call(name, args, signal, timeout=120000) {
     if (this.status !== 'connected') throw new Error('MCP server is disconnected. Reconnect it in Settings.');
@@ -126,10 +137,12 @@ export class MCPClient {
   fail(error) { this.status = 'error'; this.error=(error.code===401||error.code===403||/401|unauthorized/i.test(error.message))?'Authentication required. Set an encrypted Authorization header in Advanced, then reconnect.':error.message; for (const fn of [...this.pending.values()]) fn(error); this.report(); }
   report() { this.emit({ type: 'mcp-status', id: this.config.id, status: this.status, error: this.error, tools: this.tools.map(t => ({ name: t.name, description: t.description })) }); }
   async stop(explicit = true) {
+    const generation = ++this.generation;
     if (explicit) this.closed = true; clearTimeout(this.retryTimer);
     for (const fn of [...this.pending.values()]) fn(new Error('MCP server stopped.'));
-    const sdk=this.sdk;this.sdk=null;if(sdk)await sdk.close().catch(()=>{});
+    const sdk=this.sdk;this.sdk=null;
     const child = this.child; this.child = null;
+    if(sdk)await sdk.close().catch(()=>{});
     if (child) {
       child.stdin.end();
       if (process.platform === 'win32' && child.pid && child.exitCode === null) {
@@ -137,7 +150,7 @@ export class MCPClient {
         catch { child.kill(); }
       } else child.kill();
     }
-    this.tools = []; this.status = 'disconnected'; this.report();
+    if (generation === this.generation) { this.tools = []; this.status = 'disconnected'; this.report(); }
   }
 }
 

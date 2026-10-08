@@ -58,6 +58,7 @@ export class AppService extends EventEmitter {
       this.emit('event', this.vault.publicValue(event));
       if (event.type === 'run-end' && !this.closed) setImmediate(() => afterRun(this, event.chatId).catch(() => {}));
     };
+    this.store.onSaveError = () => this.emitEvent({ type: 'error', text: 'Your latest changes could not be saved. Deylan will retry. Check free disk space and workspace folder access before closing.' });
     this.permissions = new Permissions(this.store, this.emitEvent);
     this.subscriptions = new Subscriptions(directory, subscriptionsOptions);
     this.subscriptions.on('change', event => this.emitEvent({ type: 'account-status', ...event }));
@@ -488,7 +489,16 @@ export class AppService extends EventEmitter {
       }
     }
   }
-  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); clearInterval(this.backupTimer); await this.studioSync.close(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
+  async close() {
+    this.closed = true; this.scheduler.stop(); const syncClosed = this.sync.stop();
+    clearInterval(this.backupTimer); await this.studioSync.close(); clearInterval(this.licenseTimer);
+    for (const timer of this.updateTimers || []) clearTimeout(timer);
+    const agentsClosed = this.agent.close(), subscriptionsClosed = this.subscriptions.close();
+    this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]);
+    await subscriptionsClosed; await this.connections.close(); await this.servers.close();
+    await agentsClosed; await syncClosed;
+    try { this.store.flush(); } catch { /* The error is surfaced by Store.onSaveError; dirty state remains registered for the exit retry. */ }
+  }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

@@ -1,4 +1,5 @@
 import { speak } from './lib/speech.js';
+import { createRefresh } from './lib/refresh.js';
 import { mergeChat } from './lib/merge-chat.js';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { DevChannelView } from './views/DevChannelView.jsx';
@@ -37,12 +38,17 @@ function Workspace() {
   const [state, setState] = useState(null); const [loadError, setLoadError] = useState('');
   const [nav, setNav] = useState({ area: 'home', projectId: null, chatId: null, connection: 'roblox', runChatId: null });
   const [settings, setSettings] = useState(null); const [newProject, setNewProject] = useState(false);
-  const [activity, setActivity] = useState({}); const [approvals, setApprovals] = useState([]);
+  const [approvals, setApprovals] = useState([]);
   const [draft, setDraft] = useState(''); const [images, setImages] = useState([]);
   const composer = useRef(); const stateRef = useRef(); stateRef.current = state; const notifiedUpdate = useRef(null); const spokenRef = useRef(null);
-  const refresh = useCallback(async () => { const value = await api.call('state'); setState(value); return value; }, []);
+  const snapshots = useMemo(() => createRefresh(() => api.call('state'), value => setState(previous => {
+    const old = new Map(previous?.chats.map(c => [c.id, c]) || []);
+    return { ...value, chats: value.chats.map(c => mergeChat(old.get(c.id), c)) };
+  })), []);
+  const refresh = snapshots.refresh;
+  const updateState = patch => { snapshots.record(patch); setState(patch); };
   const action = useCallback(async (method, params = {}, message) => {
-    try { const result = await api.call(method, params); await refresh(); if (message && result?.saved !== false) toast(message, { tone: 'success' }); return result; }
+    try { const result = await api.call(method, params); if (!['copyText', 'openURL', 'setWindowChrome'].includes(method)) await refresh(); if (message && result?.saved !== false) toast(message, { tone: 'success' }); return result; }
     catch (error) {
       const text = cleanError(error);
       // Paid features explain themselves and lead to Deylan Pro.
@@ -74,11 +80,11 @@ function Workspace() {
   useEffect(() => {
     refresh().catch(error => setLoadError(cleanError(error)));
     return api.onEvent(event => {
-      if (event.type === 'chat-updated') setState(s => s && ({ ...s, chats: s.chats.some(c => c.id === event.chat.id) ? s.chats.map(c => c.id === event.chat.id ? mergeChat(c, event.chat) : c) : [event.chat, ...s.chats] }));
-      if (event.type === 'run-start') { setState(s => s && ({ ...s, running: [...new Set([...s.running, event.chatId])] })); setActivity(a => ({ ...a, [event.chatId]: `${event.reason} · ${event.model}` })); }
+      if (event.type === 'chat-updated') updateState(s => s && ({ ...s, chats: s.chats.some(c => c.id === event.chat.id) ? s.chats.map(c => c.id === event.chat.id ? mergeChat(c, event.chat) : c) : [event.chat, ...s.chats] }));
+      if (event.type === 'run-start') { updateState(s => s && ({ ...s, running: [...new Set([...s.running, event.chatId])] })); live.set(event.chatId, { activity: `${event.reason} · ${event.model}` }); }
       if (event.type === 'stream') live.set(event.chatId, { text: event.text, usage: event.usage, actor: event.actor });
       if (event.type === 'chat-updated') { const current = live.get(event.chat.id); if (current?.text) live.set(event.chat.id, { text: '' }); }
-      if (event.type === 'update-status') { setState(s => s && ({ ...s, update: event.update })); if (event.update.status === 'available' && notifiedUpdate.current !== event.update.version) { notifiedUpdate.current = event.update.version; toast(`Deylan ${event.update.version} is available.`, { tone: 'info', sticky: true, action: { label: 'Update', run: () => setSettings('Advanced') } }); } }
+      if (event.type === 'update-status') { updateState(s => s && ({ ...s, update: event.update })); if (event.update.status === 'available' && notifiedUpdate.current !== event.update.version) { notifiedUpdate.current = event.update.version; toast(`Deylan ${event.update.version} is available.`, { tone: 'info', sticky: true, action: { label: 'Update', run: () => setSettings('Advanced') } }); } }
       if (event.type === 'usage-warning') toast(`Today's usage passed your daily budget of ${event.limit.toLocaleString()} tokens.`, { tone: 'warning', action: { label: 'View usage', run: () => setSettings('Usage') } });
       if (event.type === 'open-chat') { const c = stateRef.current?.chats.find(x => x.id === event.chatId); if (c) setNav(n => ({ ...n, area: c.projectId ? 'project' : 'home', ...(c.projectId ? { projectId: c.projectId } : {}), chatId: c.id })); }
       if (event.type === 'run-end') { live.clear(event.chatId); }
@@ -91,13 +97,13 @@ function Workspace() {
         const member = reply.member && current.projects.find(p => p.id === c.projectId)?.members?.find(m => m.id === reply.member.id);
         speak(reply.text, { voice: member?.voice || current.settings.speechVoice || null, rate: current.settings.speechRate || 1 });
       }, 150);
-      if (event.type === 'run-end') { setState(s => s && ({ ...s, running: s.running.filter(id => id !== event.chatId) })); setActivity(a => ({ ...a, [event.chatId]: '' })); }
-      if (event.type === 'member-activity') setState(s => s && ({ ...s, activeMembers: [...(s.activeMembers || []).filter(m => !(m.projectId === event.projectId && m.memberId === event.memberId)), ...(event.text ? [event] : [])] }));
-      if (event.type === 'activity') setActivity(a => ({ ...a, [event.chatId]: event.text }));
+      if (event.type === 'run-end') { updateState(s => s && ({ ...s, running: s.running.filter(id => id !== event.chatId) })); live.clear(event.chatId); }
+      if (event.type === 'member-activity') updateState(s => s && ({ ...s, activeMembers: [...(s.activeMembers || []).filter(m => !(m.projectId === event.projectId && m.memberId === event.memberId)), ...(event.text ? [event] : [])] }));
+      if (event.type === 'activity') live.set(event.chatId, { activity: event.text });
       if (event.type === 'permission') setApprovals(a => [...a.filter(x => x.id !== event.id), event]);
       if (event.type === 'permission-closed') setApprovals(a => a.filter(x => x.id !== event.id));
-      if (event.type === 'approval-mode') setState(s => s && ({ ...s, autoApprove: event.enabled }));
-      if (event.type === 'mcp-status') setState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
+      if (event.type === 'approval-mode') updateState(s => s && ({ ...s, autoApprove: event.enabled }));
+      if (event.type === 'mcp-status') updateState(s => s && ({ ...s, mcpStatus: { ...s.mcpStatus, [event.id]: event } }));
       if (['connections-updated', 'account-status', 'accounts-updated', 'settings-updated', 'schedules-updated', 'members-updated', 'sync-updated', 'reviews-updated', 'board-updated'].includes(event.type)) { refresh().catch(() => {}); window.dispatchEvent(new CustomEvent('deylan-work', { detail: event })); }
       if (event.type === 'themes-updated') { refresh().catch(() => {}); applyThemes(); }
       if (event.type === 'studio-sync') syncEvents.dispatchEvent(new Event('changed'));
@@ -164,9 +170,9 @@ function Workspace() {
   }, [nav, state]);
 
   const context = useMemo(() => state && ({
-    state, refresh, action, safely, nav, navigate, chat, project, running, activity, draft, setDraft, images, setImages, composer,
+    state, refresh, action, safely, nav, navigate, chat, project, running, draft, setDraft, images, setImages, composer,
     createChat, openProject, openChat, configureChat, openSettings: setSettings, closeSettings: () => setSettings(null), settingsOpen: Boolean(settings), openNewProject: () => setNewProject(true), toast,
-  }), [state, nav, chat, project, running, activity, draft, images, settings]);
+  }), [state, nav, chat, project, running, draft, images, settings]);
 
   if (!state) return <div className={dc('app') + ' deylan-app deylan-loading'}><Mark/><p>{loadError || 'Opening your workspace…'}</p></div>;
   const overlay = Boolean(settings || newProject || approvals.length);

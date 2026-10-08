@@ -1,19 +1,17 @@
 // Live per-chat data (streaming reply text, token usage) kept outside React
 // state, so only the components that show it re-render while a reply streams.
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
+import { createLiveStore } from './live-store.js';
 
-const values = new Map(); const listeners = new Set();
-const notify = () => listeners.forEach(fn => fn());
-
-export const live = {
-  set(chatId, patch) { values.set(chatId, { ...values.get(chatId), ...patch }); notify(); },
-  clear(chatId) { if (values.delete(chatId)) notify(); },
-  get: chatId => values.get(chatId),
-};
+export const live = createLiveStore();
 
 /** Live data for one chat: { text, usage, actor } or undefined. */
 export function useLive(chatId) {
-  return useSyncExternalStore(fn => { listeners.add(fn); return () => listeners.delete(fn); }, () => values.get(chatId));
+  return useSyncExternalStore(useCallback(fn => live.subscribe(chatId, fn), [chatId]), () => live.get(chatId));
+}
+
+export function useActivity(chatId) {
+  return useSyncExternalStore(useCallback(fn => live.subscribe(chatId, fn), [chatId]), () => live.get(chatId)?.activity);
 }
 
 /** 12345 → "12.3k". */

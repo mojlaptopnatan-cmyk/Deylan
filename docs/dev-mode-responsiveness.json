@@ -1,0 +1,171 @@
+{
+  "durationSeconds": 75.3577221,
+  "interactions": [
+    {
+      "atSeconds": 4.1398807,
+      "clickMs": 337.78909999999996,
+      "heartbeat": {
+        "last": 4662,
+        "count": 88,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 8.4854912,
+      "clickMs": 334.2572,
+      "heartbeat": {
+        "last": 9007.600000143051,
+        "count": 175,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 12.8220778,
+      "clickMs": 346.1347999999998,
+      "heartbeat": {
+        "last": 13357.900000095367,
+        "count": 262,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 17.1751891,
+      "clickMs": 364.65970000000016,
+      "heartbeat": {
+        "last": 17708.400000095367,
+        "count": 349,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 21.8593341,
+      "clickMs": 367.3654999999999,
+      "heartbeat": {
+        "last": 22432,
+        "count": 443,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 26.230973600000002,
+      "clickMs": 311.6370999999999,
+      "heartbeat": {
+        "last": 26710.700000047684,
+        "count": 529,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 30.551642500000003,
+      "clickMs": 309.9974999999977,
+      "heartbeat": {
+        "last": 31060.300000190735,
+        "count": 616,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 34.8632477,
+      "clickMs": 316.7279999999955,
+      "heartbeat": {
+        "last": 35356.10000014305,
+        "count": 702,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 39.528459600000005,
+      "clickMs": 329.524599999997,
+      "heartbeat": {
+        "last": 40056.40000009537,
+        "count": 796,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 43.86238780000001,
+      "clickMs": 314.76110000000335,
+      "heartbeat": {
+        "last": 44360.60000014305,
+        "count": 882,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 48.1803404,
+      "clickMs": 323.3948999999993,
+      "heartbeat": {
+        "last": 48709.300000190735,
+        "count": 969,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 52.5058027,
+      "clickMs": 311.1157999999996,
+      "heartbeat": {
+        "last": 53006.200000047684,
+        "count": 1055,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 57.135649,
+      "clickMs": 343.4664000000048,
+      "heartbeat": {
+        "last": 57661.60000014305,
+        "count": 1148,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 61.4870454,
+      "clickMs": 234.07480000000214,
+      "heartbeat": {
+        "last": 61907.10000014305,
+        "count": 1233,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 65.72240599999999,
+      "clickMs": 345.93350000001374,
+      "heartbeat": {
+        "last": 66256.80000019073,
+        "count": 1319,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 70.08098439999999,
+      "clickMs": 347.5164999999979,
+      "heartbeat": {
+        "last": 70617.60000014305,
+        "count": 1406,
+        "maxDelayMs": 72.60000014305115
+      }
+    },
+    {
+      "atSeconds": 74.7276962,
+      "clickMs": 318.73480000000563,
+      "heartbeat": {
+        "last": 75212.40000009537,
+        "count": 1498,
+        "maxDelayMs": 72.60000014305115
+      }
+    }
+  ],
+  "stopMs": 254.88420000000042,
+  "beforeStop": {
+    "peak": 3,
+    "pending": 2,
+    "events": 4048,
+    "eventBytes": 66598899,
+    "running": 1,
+    "feedEntries": 265,
+    "modelCalls": 63,
+    "eventLoopP99Ms": 17.530879,
+    "eventLoopMaxMs": 19.546111
+  },
+  "errors": []
+}

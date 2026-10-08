@@ -42,7 +42,15 @@ export function ChatView() {
   const search = useRef();
   const [showAgents, setShowAgents] = useState(readPanelPreference); const [forced, setForced] = useState(false); const [dropping, setDropping] = useState(false);
   const bottom = useRef();
-  useEffect(() => { if (!nav.focusMessage) bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [chat?.messages.length, running, chat?.id]);
+  const following = useRef(true); const previousChat = useRef(null);
+  useEffect(() => {
+    const scroller = bottom.current?.closest('.deylan-message-list'); if (!scroller) return;
+    const changedChat = previousChat.current !== chat?.id; previousChat.current = chat?.id;
+    if (!nav.focusMessage && (changedChat || following.current)) scroller.scrollTop = scroller.scrollHeight;
+    const update = () => { following.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160 && !scroller.querySelector('[data-older-page]'); };
+    update(); scroller.addEventListener('scroll', update, { passive: true });
+    return () => scroller.removeEventListener('scroll', update);
+  }, [chat?.messages.length, running, chat?.id]);
   // A search result: scroll to its message and flash it.
   useEffect(() => {
     if (!nav.focusMessage) return;

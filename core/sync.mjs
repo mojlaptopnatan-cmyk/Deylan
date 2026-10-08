@@ -46,7 +46,7 @@ export class Sync {
   get settings() { return this.store.data.settings; }
   file() { return this.settings.sync?.folder ? path.join(this.settings.sync.folder, 'Deylan', 'sync.json') : null; }
   start() { if (this.file() && this.license.active) this.run().catch(() => {}); this.timer = setInterval(() => { if (this.file() && this.license.active) this.run().catch(() => {}); }, this.interval); this.timer.unref?.(); }
-  stop() { clearInterval(this.timer); clearTimeout(this.debounce); }
+  stop() { clearInterval(this.timer); clearTimeout(this.debounce); return this.running; }
   /** Runs shortly after a change, once for a burst of changes. */
   schedule() { if (!this.file() || !this.license.active) return; clearTimeout(this.debounce); this.debounce = setTimeout(() => this.run().catch(() => {}), 2000); this.debounce.unref?.(); }
   async configure(folder) {

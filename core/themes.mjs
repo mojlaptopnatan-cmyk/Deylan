@@ -113,7 +113,7 @@ export class ThemeManager {
     for (const [key, source] of Object.entries(this.builtinThemes).sort(([a], [b]) => a.localeCompare(b))) {
       const compiled = await this.compile(source, { offline: true });
       const meta = compiled.meta;
-      this.builtins.push({ id: `builtin:${key}`, kind: 'builtin', format: 'native', compatibility: 'native', name: meta.name || key, author: meta.author || 'Deylan', description: meta.description || '', version: meta.version || '', preview: compiled.preview, css: compiled.css, adapter: '' });
+      this.builtins.push({ id: `builtin:${key}`, kind: 'builtin', format: 'native', compatibility: 'native', name: meta.name || key, author: meta.author || 'Deylan', description: meta.description || '', version: meta.version || '', preview: compiled.preview, css: compiled.css, adapter: '', report: { ...compiled.report, appearance: /color-scheme:\s*light\b/.test(compiled.css) ? 'light' : compiled.report?.appearance } });
     }
     // A theme handed to the renderer last time that never confirmed it rendered:
     // start once with themes and Custom CSS off, and tell the user which one.

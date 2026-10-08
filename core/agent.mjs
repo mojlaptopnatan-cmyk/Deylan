@@ -22,13 +22,18 @@ export function routeModel(selection, text, settings, accounts) {
 }
 const withoutUndo = m => { if (!m.undo) return m; const { undo, ...rest } = m; return rest; };
 export class Agent {
-  constructor({ store, providers, vault, tools, permissions, index, semantic, emit }) { Object.assign(this, { store, providers, vault, tools, permissions, index, semantic, emit }); this.runs = new Map(); this.runUsage = new Map(); this.actionQueue = new ActionQueue(); }
+  constructor({ store, providers, vault, tools, permissions, index, semantic, emit }) { Object.assign(this, { store, providers, vault, tools, permissions, index, semantic, emit }); this.runs = new Map(); this.tasks = new Set(); this.closed = false; this.runUsage = new Map(); this.actionQueue = new ActionQueue(); }
   /**
    * Answers `text` in a chat. With `resume`, the chat already ends with the
    * prompt (an edit or retry) and it is answered again; `model` overrides the
    * chat's model for this one answer ("retry with another model").
    */
-  async send(chatId, text, images = [], { resume = false, model: override = null, files = [] } = {}) {
+  send(...args) {
+    if (this.closed) return Promise.reject(new Error('Deylan is closing.'));
+    const task = this.performSend(...args); this.tasks.add(task);
+    task.then(() => this.tasks.delete(task), () => this.tasks.delete(task)); return task;
+  }
+  async performSend(chatId, text, images = [], { resume = false, model: override = null, files = [] } = {}) {
     const chat = this.store.chat(chatId);
     if (this.runs.has(chatId)) throw new Error('This chat already has a running task.');
     if (resume) {
@@ -320,5 +325,5 @@ export class Agent {
     throw new Error(`Stopped after ${maxSteps} model steps. Review progress before continuing.`);
   }
   stop(chatId) { this.runs.get(chatId)?.abort(); }
-  close() { for (const controller of this.runs.values()) controller.abort(); }
+  async close() { this.closed = true; for (const controller of this.runs.values()) controller.abort(); await Promise.allSettled([...this.tasks]); }
 }

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(path.resolve(process.env.MYAI_TEST_MODULES || 'package.json'));
 const { _electron: electron } = require('playwright');
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'myai-electron-')); const folder = path.join(directory, 'RobloxProject'); await fs.mkdir(folder); await fs.mkdir(path.join(directory, 'data'));
-const application = await electron.launch({ timeout: 20000, executablePath: path.resolve('node_modules/electron/dist/electron'), args: ['--no-sandbox', path.resolve(process.env.MYAI_TEST_APP_ENTRY || '.')], env: { ...process.env, MYAI_TEST_DATA_DIR: path.join(directory, 'data') } });
+const application = await electron.launch({ timeout: 20000, executablePath: path.resolve('node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron'), args: ['--no-sandbox', path.resolve(process.env.MYAI_TEST_APP_ENTRY || '.')], env: { ...process.env, MYAI_TEST_DATA_DIR: path.join(directory, 'data') } });
 try {
   const page = await application.firstWindow({ timeout: 15000 }); page.setDefaultTimeout(15000); await page.getByRole('heading', { name: 'What are we working on?' }).waitFor();
   assert.equal(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(window => window.isVisible())), true, 'The native app window must actually be visible.');
@@ -39,8 +39,8 @@ try {
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
   // Playwright drops a crashed page, so the reloaded window is checked from the main process.
   const look = () => application.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return w.webContents.isCrashed() ? null : w.webContents.executeJavaScript('document.body.innerText').catch(() => null); });
-  let text = null; for (let i = 0; i < 80 && !/was reloaded\. Your runs kept going\./.test(text || ''); i++) { await new Promise(r => setTimeout(r, 250)); text = await look(); }
+  let text = null; for (let i = 0; i < 80 && !(/was reloaded\. Your runs kept going\./.test(text || '') && /What are we working on\?/.test(text || '')); i++) { await new Promise(r => setTimeout(r, 250)); text = await look(); }
   assert.match(text || '', /What are we working on\?/, 'the window came back'); assert.match(text, /was reloaded\. Your runs kept going\./);
   assert.equal(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1, 'Deylan is still open');
-  console.log('ELECTRON PASS: real window opens, sandboxed preload/IPC work, unknown operations are rejected, projects/chats persist, a stray background error and a crashed window process both leave Deylan running. Tested on Linux, not Windows.');
+  console.log('ELECTRON PASS: real window opens, sandboxed preload/IPC work, unknown operations are rejected, projects/chats persist, a stray background error and a crashed window process both leave Deylan running. Platform: ' + process.platform + '.');
 } finally { await application.close(); await fs.rm(directory, { recursive: true, force: true }); }

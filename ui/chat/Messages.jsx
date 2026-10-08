@@ -1,6 +1,6 @@
 import { DevRunLink } from '../views/DevChannelView.jsx';
 import { ErrorBoundary } from '../components/ErrorBoundary.jsx';
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseBlocks, Blocks, HighlightedCode } from '../lib/markdown.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Avatar, Badge } from '../components/Display.jsx';
@@ -198,7 +198,19 @@ function ChangesBar({ chatId, changes, running }) {
 }
 
 export function MessageList({ chat }) {
-  const { action, safely, running } = useApp();
+  const { action, safely, running, nav } = useApp();
+  const pageSize = 200;
+  const [page, setPage] = useState({ chatId: chat.id, start: null });
+  const focus = nav.focusMessage ? chat.messages.findIndex(m => m.id === nav.focusMessage) : -1;
+  const tail = Math.max(0, chat.messages.length - pageSize);
+  const startIndex = focus >= 0 ? Math.max(0, focus - 20) : page.chatId === chat.id && page.start !== null ? Math.min(page.start, tail) : tail;
+  const endIndex = Math.min(chat.messages.length, startIndex + pageSize);
+  const marker = useRef();
+  useLayoutEffect(() => { if (focus >= 0) setPage({ chatId: chat.id, start: startIndex }); }, [nav.focusMessage, chat.id]);
+  const showPage = start => {
+    setPage({ chatId: chat.id, start });
+    requestAnimationFrame(() => { const scroller = marker.current?.closest('.deylan-message-list'); if (scroller) scroller.scrollTop = start === null ? scroller.scrollHeight : 0; });
+  };
   const copy = useCallback(text => action('copyText', { text }, 'Copied').catch(() => {}), [action]);
   // File changes per reply: shown together after the reply's last message.
   const endsOfTurns = new Map(); let turn = [];
@@ -209,12 +221,18 @@ export function MessageList({ chat }) {
     if (turn.length && (!next || (next.role === 'user' && !next.toolCapture))) endsOfTurns.set(m.id, turn);
   });
   let previous = null;
-  return chat.messages.map(m => {
+  return <>
+    {chat.messages.length > pageSize && <li ref={marker} data-older-page={endIndex < chat.messages.length ? true : undefined} className="deylan-list-item">
+      <span role="status">Messages {startIndex + 1}–{endIndex} of {chat.messages.length}</span>{' '}
+      {startIndex > 0 && <Button variant="secondary" size="sm" onClick={() => showPage(Math.max(0, startIndex - pageSize))}>Earlier messages</Button>}
+      {endIndex < chat.messages.length && <Button variant="secondary" size="sm" onClick={() => showPage(null)}>Latest messages</Button>}
+    </li>}
+    {chat.messages.slice(startIndex, endIndex).map(m => {
     let node;
-    if (m.role === 'tool' && m.name === 'remember' && (m.result?.remembered || m.result?.forgotten)) { node = <li className="deylan-list-item"><MemoryNote message={m} chat={chat}/></li>; previous = null; }
-    else if (m.role === 'tool' || m.role === 'change') { node = <li className="deylan-list-item"><ToolResult message={m} chatId={chat.id} running={running}/></li>; previous = null; }
-    else if (m.role === 'notice' && m.report) { node = <li className={dc('messageListItem') + ' deylan-list-item'}><div className="standup-report" role="note" aria-label="Stand-up report"><Blocks blocks={parseBlocks(m.text)}/></div></li>; previous = null; }
-    else if (m.role === 'notice') { node = <li className={dc('messageListItem') + ' deylan-list-item'}><div className={dc('systemMessage') + ' deylan-system-message'} role="note"><Icon name="info" size={18}/><span>{m.text}</span></div></li>; previous = null; }
+    if (m.role === 'tool' && m.name === 'remember' && (m.result?.remembered || m.result?.forgotten)) { node = <li data-message-id={m.id} className="deylan-list-item"><MemoryNote message={m} chat={chat}/></li>; previous = null; }
+    else if (m.role === 'tool' || m.role === 'change') { node = <li data-message-id={m.id} className="deylan-list-item"><ToolResult message={m} chatId={chat.id} running={running}/></li>; previous = null; }
+    else if (m.role === 'notice' && m.report) { node = <li data-message-id={m.id} className={dc('messageListItem') + ' deylan-list-item'}><div className="standup-report" role="note" aria-label="Stand-up report"><Blocks blocks={parseBlocks(m.text)}/></div></li>; previous = null; }
+    else if (m.role === 'notice') { node = <li data-message-id={m.id} className={dc('messageListItem') + ' deylan-list-item'}><div className={dc('systemMessage') + ' deylan-system-message'} role="note"><Icon name="info" size={18}/><span>{m.text}</span></div></li>; previous = null; }
     else {
       const start = !previous || authorOf(previous) !== authorOf(m) || (m.at || 0) - (previous.at || 0) > GROUP_WINDOW || Boolean(m.toolCapture);
       node = <ChatMessage message={m} start={start} copy={copy} chat={chat} running={running}/>; previous = m;
@@ -223,7 +241,9 @@ export function MessageList({ chat }) {
     if (run) previous = null;
     const changes = endsOfTurns.get(m.id);
     return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><ErrorBoundary label="Dev Mode link" compact resetKey={run.id}><DevRunLink key={run.id} run={run} chat={chat}/></ErrorBoundary></li>}{changes && !(running && m === chat.messages.at(-1)) && <ChangesBar chatId={chat.id} changes={changes} running={running}/>}</Fragment>;
-  });
+  })}
+  {endIndex < chat.messages.length && <li className="deylan-list-item"><Button variant="secondary" onClick={() => showPage(endIndex >= tail ? null : endIndex)}>Later messages</Button></li>}
+  </>;
 }
 
 
@@ -234,7 +254,7 @@ export function StreamingReply({ chatId }) {
   // Follow the reply only when the reader is already at the bottom.
   useEffect(() => {
     const scroller = ref.current?.closest('.deylan-message-list');
-    if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160) scroller.scrollTop = scroller.scrollHeight;
+    if (scroller && !scroller.querySelector('[data-older-page]') && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160) scroller.scrollTop = scroller.scrollHeight;
   }, [text]);
   if (!text) return null;
   return <li ref={ref} className={dc('messageListItem') + ' deylan-message-item'} aria-live="off">

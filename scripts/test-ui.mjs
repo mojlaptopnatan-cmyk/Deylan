@@ -77,7 +77,7 @@ const runtime = path.dirname(process.env.MYAI_BROWSER_EXE || '');
 const browser = await chromium.launch({ ...(process.env.MYAI_BROWSER_EXE ? { executablePath: process.env.MYAI_BROWSER_EXE } : {}), headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   env: { ...process.env, ...(process.env.MYAI_BROWSER_EXE ? { LD_LIBRARY_PATH: runtime, FONTCONFIG_PATH: path.join(runtime, 'fonts') } : {}) } });
-const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+const page = await browser.newPage({ viewport: { width: 1280, height: 860 } }); page.setDefaultTimeout(15000);
 const errors = []; page.on('pageerror', e => { errors.push(e.message); if (process.env.DEYLAN_DEBUG) console.log('PAGEERROR', e.message); });
 page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|violates.*policy/i.test(m.text())) errors.push(m.text()); });
 let lastPack = null;
@@ -330,7 +330,7 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Schedules', exact: true }).click();
   await schedules.getByRole('button', { name: 'Delete Morning check' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByText('Nothing scheduled').waitFor(); assert.deepEqual((await service.rpc('state')).settings.schedules, []);
-  for (const text of ['scheduled', 'Running', 'deleted']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  for (const text of ['scheduled', 'Running', 'deleted']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click({ timeout: 500 }).catch(() => {});
   await page.keyboard.press('Escape');
   // Free users see the GAME section as a teaser.
   const gameSection = page.getByRole('region', { name: 'Game structure' });
@@ -388,7 +388,7 @@ try {
   await page.locator('.deylan-skill-list li').filter({ hasText: 'Safe player data' }).getByRole('button', { name: 'View' }).click();
   const skillDialog = page.getByRole('dialog', { name: 'Safe player data' }); await skillDialog.getByText('PlayerData', { exact: false }).first().waitFor();
   await page.keyboard.press('Escape'); await skillDialog.waitFor({ state: 'detached' }); await page.keyboard.press('Escape');
-  for (const text of ['joined the team', 'Deylan Pro is active', 'Kaito updated']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  for (const text of ['joined the team', 'Deylan Pro is active', 'Kaito updated']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click({ timeout: 500 }).catch(() => {});
   // Removing a member asks in a layer on top of their profile; Cancel keeps the profile open.
   const rinCard = await service.rpc('addTask', { projectId: service.state().projects[0].id, title: 'Polish the shop GUI', assigneeId: service.state().projects[0].members.find(m => m.name === 'Rin').id });
   await memberList.getByRole('button', { name: /^Rin, / }).click();
@@ -462,7 +462,7 @@ try {
   assert.match(await fs.readFile(path.join(folder, 'CREDITS.md'), 'utf8'), /game-icons\.net/);
   assert.equal((await fs.readFile(path.join(folder, 'assets/icons/two-coins.png'))).readUInt32BE(16), 512);
   await page.getByRole('status').filter({ hasText: 'Saved assets/icons' }).getByLabel('Dismiss notification').click();
-  await page.getByRole('status').filter({ hasText: 'Icon set downloaded' }).getByLabel('Dismiss notification').click().catch(() => {});
+  await page.getByRole('status').filter({ hasText: 'Icon set downloaded' }).getByLabel('Dismiss notification').click({ timeout: 500 }).catch(() => {});
   // Roblox icons: ready-to-use icons with their asset ID and spritesheet position.
   await page.getByRole('button', { name: /^Ready on Roblox/ }).click();
   await page.getByLabel('Search Roblox icons').fill('coins');
@@ -495,7 +495,7 @@ try {
   assert.ok(service.state().projects[0].members.some(m => m.name === 'Vex 2'));
   await page.getByRole('button', { name: 'Choose a sync folder…' }).click(); await page.getByText(/Last synced/).waitFor();
   assert.ok((await fs.readFile(path.join(temporary, 'OneDrive', 'Deylan', 'sync.json'), 'utf8')).includes('Vex 2'));
-  for (const text of ['deylanpack', 'Imported', 'Sync is on']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  for (const text of ['deylanpack', 'Imported', 'Sync is on']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click({ timeout: 500 }).catch(() => {});
   await page.keyboard.press('Escape');
   // Deylan Sync: connect Studio with the pairing code (a stand-in plugin), see the game tree, open a script.
   await page.getByRole('button', { name: 'Fighters RNG' }).first().click();

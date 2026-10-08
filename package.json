@@ -31,14 +31,14 @@
     "build:main": "node scripts/build-main.mjs"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.29.0",
+    "@modelcontextprotocol/sdk": "1.32.1",
     "@resvg/resvg-wasm": "2.6.2",
     "electron": "44.5.1",
     "electron-builder": "26.15.3",
     "esbuild": "0.28.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "smol-toml": "1.6.0"
+    "smol-toml": "1.9.0"
   },
   "build": {
     "appId": "local.myai.desktop.v2",
