@@ -87,16 +87,16 @@ test('Dev Mode never claims completion when quality keeps failing or the call bu
   };
   await s.agent.send(chat.id, 'Implement a required system');
   const o = chat.orchestration; const last = chat.messages.at(-1);
-  assert.equal(o.complete, false); assert.equal(o.status, 'Partly complete');
+  assert.equal(o.complete, false); assert.equal(o.status, 'Needs your input', 'the same feedback twice goes back to the user instead of looping');
   assert.equal(last.role, 'assistant'); assert.equal(last.partial, true);
-  assert.match(last.text, /Docs are written/); assert.match(last.text, /\*\*Still open\*\*\n- \*\*worker:\*\* The required implementation is absent/);
-  assert.equal(o.agents.find(n => n.id === 'docs').status, 'Complete'); assert.equal(o.agents.find(n => n.id === 'worker').status, 'Needs attention');
+  assert.match(last.text, /Docs are written/); assert.match(last.text, /\*\*Still open\*\*\n- \*\*worker:\*\* The team got stuck on the same point twice: The required implementation is absent/);
+  assert.equal(o.agents.find(n => n.id === 'docs').status, 'Complete'); assert.equal(o.agents.find(n => n.id === 'worker').status, 'Needs you');
   assert.deepEqual(o.phases.map(x => x.name), ['Plan', 'Build', 'Review', 'Build', 'Review', 'Integrate', 'Done']);
   s.store.data.settings.autoMaxCalls = 2;
   await s.agent.send(chat.id, 'Try again');
   assert.ok(chat.orchestration.calls <= 6, 'a small reserve sums up the run'); assert.equal(chat.orchestration.complete, false);
   assert.equal(chat.messages.at(-1).role, 'assistant'); assert.match(chat.messages.at(-1).text, /Still open/);
-  assert.equal(chat.runs.length, 1, 'the earlier run stays viewable'); assert.equal(chat.runs[0].status, 'Partly complete');
+  assert.equal(chat.runs.length, 1, 'the earlier run stays viewable'); assert.equal(chat.runs[0].status, 'Needs your input');
 });
 test('loose reviews are understood: minor notes never block, unknown task ids and empty failures are asked again', async t => {
   const { s, chat } = await setup(t); let reviews = 0; let finals = 0; const feedback = [];
@@ -109,9 +109,9 @@ test('loose reviews are understood: minor notes never block, unknown task ids an
     return { text: 'Worker done with evidence', calls: [] };
   };
   await s.agent.send(chat.id, 'Build the worker');
-  assert.equal(chat.orchestration.complete, true); assert.equal(reviews, 2); assert.equal(finals, 1);
+  assert.equal(chat.orchestration.complete, true); assert.equal(reviews, 2); assert.equal(finals, 0, 'one specialist that passed review needs no second check');
   assert.match(feedback[1], /must name the task/, 'an empty failed review is asked again with the reason');
-  assert.match(chat.messages.at(-1).text, /\*\*Suggestions from review\*\*\n- Consider adding comments\.\n- Rename a variable\./);
+  assert.match(chat.messages.at(-1).text, /\*\*Suggestions from review\*\*\n- Consider adding comments\./);
 });
 test('a failed specialist moves to another model, and a repeated request builds on the previous run', async t => {
   const { s, chat } = await setup(t); const models = []; let plans = [];
@@ -290,4 +290,55 @@ test('the team talks in a group chat: plan with mentions, actions, results, revi
   assert.ok(seen.some(x => /Use Gems, not Coins/.test(x)), 'specialists and the director read the note');
   assert.equal(feed.at(-1).kind, 'final');
   await assert.rejects(s.rpc('teamNote', { chatId: chat.id, text: 'late' }), /not working right now/);
+});
+test('no back-and-forth: a missing Studio stops before any call, and "wait for confirmation" goes back to the user', async t => {
+  const { s, chat } = await setup(t); let calls = 0; const phases = [];
+  s.providers.complete = async o => { calls++; phases.push(phase(o.system) || 'WORK'); return json({}); };
+  await s.agent.send(chat.id, 'Add a lobby to the place in the open Roblox Studio');
+  assert.equal(calls, 0, 'nothing is asked of a model when Studio is not connected');
+  assert.equal(chat.orchestration.status, 'Needs your input'); assert.match(chat.messages.at(-1).text, /Roblox Studio is not connected[\s\S]*MCP & integrations/);
+  assert.equal(chat.orchestration.feed.at(-1).kind, 'blocked');
+  // The director's review asks to wait for confirmation: the task is handed back once, not revised in a loop.
+  let reviews = 0; let work = 0;
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return json(plan([task('builder')]));
+    if (p === 'REVIEW') { reviews++; return json({ passed: false, issues: [{ taskId: 'builder', severity: 'blocking', feedback: 'Wait for the user confirmation that this is the correct place before editing.', strategy: 'revise' }] }); }
+    if (p === 'INTEGRATION') return json({ text: 'Waiting on you to confirm the place.' });
+    work++; return { text: 'Director, please confirm this is the correct place.', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Make a lobby');
+  assert.equal(reviews, 1); assert.equal(work, 1, 'no second round of the same question');
+  assert.equal(chat.orchestration.status, 'Needs your input'); assert.equal(chat.orchestration.agents.find(n => n.id === 'builder').status, 'Needs you');
+  assert.match(chat.messages.at(-1).text, /Still open[\s\S]*correct place/);
+  // A specialist that is blocked says so and is not reviewed or retried.
+  reviews = 0; work = 0;
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return json(plan([task('builder')]));
+    if (p === 'REVIEW') { reviews++; return json({ passed: true, issues: [] }); }
+    if (p === 'INTEGRATION') return json({ text: 'Blocked on the MCP server.' });
+    work++; assert.match(o.system, /never wait for, ask for, or report that you need confirmation/); return { text: 'BLOCKED: Connect the Roblox MCP server in MCP & integrations.', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Make a lobby again');
+  assert.equal(work, 1); assert.equal(reviews, 0, 'a blocked result costs no review call');
+  assert.match(chat.orchestration.openIssues[0].text, /Connect the Roblox MCP server/);
+});
+
+test('after a stop, a message continues the same work with what the team said', async t => {
+  const { s, chat } = await setup(t); let planData = null; let stopped = false;
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') { if (stopped) { planData = JSON.parse(o.messages.at(-1).text); return json(plan([task('fix')])); } return json(plan([task('builder')])); }
+    if (p === 'REVIEW' || p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    if (p === 'INTEGRATION') return json({ text: 'Done.' });
+    if (!stopped) { stopped = true; s.agent.stop(chat.id); await new Promise(r => setTimeout(r, 10)); throw new Error('aborted'); }
+    return { text: 'Fixed the colour', calls: [] };
+  };
+  await s.agent.send(chat.id, 'Build a red shop');
+  assert.equal(chat.orchestration.status, 'Stopped');
+  assert.match(chat.orchestration.feed.at(-1).text, /Tell us what to change/);
+  await s.agent.send(chat.id, "I don't like red, make it blue");
+  assert.equal(planData.previousRun.status, 'Stopped'); assert.ok(planData.previousRun.teamChat.some(line => /Plan:/.test(line)), 'the director sees what the team said');
+  assert.equal(chat.orchestration.complete, true);
 });

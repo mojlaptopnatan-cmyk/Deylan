@@ -274,7 +274,7 @@ function ImprovedPrompt({ improved, setImproved, busy, use, send, close }) {
   useEffect(() => { area.current?.closest('.improved-prompt')?.querySelector('[data-autofocus]')?.focus(); }, []);
   useLayoutEffect(() => { const el = area.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`; } }, [improved.text]);
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } };
-  return <section className="improved-prompt" role="dialog" aria-label="Improved prompt" onKeyDown={key}>
+  return <section className={dc('settingsCard') + ' improved-prompt'} role="dialog" aria-label="Improved prompt" onKeyDown={key}>
     <header><Icon name="edit" size={16}/><strong>Improved prompt</strong><span>Same request, clearer and more complete{improved.model ? ` · ${improved.model}` : ''}. Edit it if you like.</span><IconButton icon="close" size="sm" label="Keep my prompt" onClick={close}/></header>
     <textarea ref={area} aria-label="Improved prompt text" value={improved.text} onChange={e => setImproved(current => ({ ...current, text: e.target.value }))} maxLength={20000}/>
     {showOriginal && <div className="improved-original"><small>Your version</small><p>{improved.original}</p></div>}

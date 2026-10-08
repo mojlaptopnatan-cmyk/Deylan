@@ -309,7 +309,7 @@
 .review-card > header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .review-card > header .link-button { margin-left: auto; }
 .review-file summary { display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 4px 0; }
-.diff { margin: 6px 0 0; max-height: 360px; overflow: auto; background: var(--background-secondary-alt, var(--background-secondary)); border-radius: 6px; padding: 8px 0; font-size: 12px; line-height: 1.5; }
+.diff { margin: 6px 0 0; max-height: 360px; overflow: auto; background: var(--deylan-input-surface); border-radius: 6px; padding: 8px 0; font-size: 12px; line-height: 1.5; }
 .diff span { display: block; padding: 0 10px; white-space: pre; }
 .diff .add { background: var(--success-muted); color: var(--status-positive); }
 .diff .del { background: var(--danger-muted); color: var(--status-danger); }

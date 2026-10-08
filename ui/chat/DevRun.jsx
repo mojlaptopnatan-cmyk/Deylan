@@ -1,3 +1,4 @@
+import { dc } from '../theme/discord.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Badge, Progress } from '../components/Display.jsx';
 import { Button } from '../components/Button.jsx';
@@ -137,7 +138,7 @@ export function AgentCard({ node, run, now }) {
   const took = node.startedAt ? (node.finishedAt && !live ? node.finishedAt : now) - node.startedAt : 0;
   // Details render only when opened: long results stay out of the page until asked for.
   const [open, setOpen] = useState(false); const [showResult, setShowResult] = useState(false);
-  return <details className={'dev-agent ' + status + (director ? ' director' : '')} onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details className={dc('settingsCard') + ' dev-agent ' + status + (director ? ' director' : '')} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>
       <Who node={node}/>
       <span className="who"><strong>{node.role}{director && <Badge tone="accent">Director</Badge>}</strong>

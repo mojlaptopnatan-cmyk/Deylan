@@ -26,7 +26,7 @@ export function agentPresence(status = '') {
   const value = status.toLowerCase();
   if (value === 'complete') return 'complete';
   if (value === 'failed' || value === 'stopped' || value === 'incomplete') return 'failed';
-  if (value === 'needs attention' || value === 'partly complete' || value === 'needs revision') return 'attention';
+  if (value === 'needs attention' || value === 'partly complete' || value === 'needs revision' || value === 'needs you' || value === 'needs your input') return 'attention';
   if (value === 'reviewing') return 'reviewing';
   if (value === 'planning') return 'thinking';
   if (value === 'working' || value === 'reworking') return 'working';

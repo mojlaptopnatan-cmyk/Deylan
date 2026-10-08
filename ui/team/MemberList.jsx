@@ -103,7 +103,7 @@ export function MemberPopout({ member, anchor, close }) {
       </div>
     </div>
     {confirming && <div className="popout-confirm" role="alertdialog" aria-modal="true" aria-label={`Remove ${member.name}?`}>
-      <div className="popout-confirm-card">
+      <div className={dc('modal') + ' popout-confirm-card'}>
         <MemberAvatar member={member} size={48}/>
         <h3>Remove {member.name}?</h3>
         <p>{member.name} leaves the {project?.name ? `${project.name} ` : ''}team. Their chats, history and task cards stay; cards assigned to them become unassigned.</p>

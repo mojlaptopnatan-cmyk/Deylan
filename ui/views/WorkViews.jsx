@@ -48,7 +48,7 @@ export function TasksView() {
     </Header>
     <div className="work-scroll">
       {working > 0 && <Notice tone="info">{working} card{working === 1 ? ' is' : 's are'} being worked on. Approvals still pop up as usual.</Notice>}
-      {report && <div className="standup-report" role="region" aria-label="Stand-up report"><div className="standup-head"><strong>Stand-up</strong><IconButton icon="close" size="sm" label="Close stand-up" onClick={() => setReport(null)}/></div><Blocks blocks={parseBlocks(report)}/></div>}
+      {report && <div className={dc('settingsCard') + ' standup-report'} role="region" aria-label="Stand-up report"><div className="standup-head"><strong>Stand-up</strong><IconButton icon="close" size="sm" label="Close stand-up" onClick={() => setReport(null)}/></div><Blocks blocks={parseBlocks(report)}/></div>}
       <form className="task-add" aria-label="Add a card" onSubmit={add}>
         <TextInput aria-label="Card title" placeholder="Add a card, e.g. “Make the shop GUI work on phones”" value={title} onChange={e => setTitle(e.target.value)} maxLength={200}/>
         <NativeSelect aria-label="Assign to" value={assignee} onChange={e => setAssignee(e.target.value)}><option value="">Unassigned</option>{members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</NativeSelect>
@@ -59,7 +59,7 @@ export function TasksView() {
         {COLUMNS.map(([status, label]) => { const cards = tasks.filter(t => t.status === status); return <section key={status} className={'task-column' + (dragging ? ' droppable' : '')} aria-label={label}
           onDragOver={e => { if (dragging) e.preventDefault(); }} onDrop={e => { e.preventDefault(); if (dragging) update(dragging, { status }); setDragging(null); }}>
           <h2>{label}<span className="count">{cards.length}</span></h2>
-          {cards.map(task => { const member = memberOf(project, task.assigneeId); const live = state.running.includes(task.chatId); return <article key={task.id} className={'task-card' + (live ? ' live' : '')} draggable onDragStart={() => setDragging(task.id)} onDragEnd={() => setDragging(null)} aria-label={task.title}>
+          {cards.map(task => { const member = memberOf(project, task.assigneeId); const live = state.running.includes(task.chatId); return <article key={task.id} className={dc('settingsCard') + ' task-card' + (live ? ' live' : '')} draggable onDragStart={() => setDragging(task.id)} onDragEnd={() => setDragging(null)} aria-label={task.title}>
             {editing === task.id ? <TaskEditor task={task} members={members} close={() => setEditing(null)} save={fields => update(task.id, fields, 'Card saved')}/> : <>
               <div className="task-title">{task.title}</div>
               {task.notes && <p className="task-notes">{task.notes}</p>}
@@ -149,7 +149,7 @@ export function HistoryView() {
 export function ReviewGateSettings({ project }) {
   const { safely, action } = useApp(); const gate = project.reviewGate || { enabled: false, reviewers: [] };
   const set = next => safely(action('setReviewGate', { projectId: project.id, gate: { ...gate, ...next } }));
-  return <div className="review-gate-settings">
+  return <div className={dc('settingsCard') + ' review-gate-settings'}>
     <div className="review-gate-row"><div><strong>Hold AI changes for review</strong><p className="subtext">Off: changes are written right away (and can be undone). On: file changes wait here until you apply them.</p></div><Switch label="Hold AI changes for review" checked={gate.enabled} onChange={enabled => set({ enabled })}/></div>
     {gate.enabled && (project.members || []).length > 0 && <fieldset className="reviewers"><legend>Reviewer members comment on each change set</legend>
       {(project.members || []).map(m => <label key={m.id} className="reviewer"><input type="checkbox" checked={gate.reviewers.includes(m.id)} onChange={e => set({ reviewers: e.target.checked ? [...gate.reviewers, m.id] : gate.reviewers.filter(id => id !== m.id) })}/><MemberAvatar member={m} size={20}/>{m.name}</label>)}
@@ -172,7 +172,7 @@ export function ReviewsView() {
     <div className="work-scroll">
       <ReviewGateSettings project={project}/>
       {!reviews ? <p className="subtext">Loading…</p> : !open.length && <EmptyState icon="shieldCheck" title="Nothing waiting">{project.reviewGate?.enabled ? 'When a chat changes files, the changes wait here.' : 'Turn on the review gate to see changes before they are written.'}</EmptyState>}
-      {open.map(r => <article key={r.id} className="review-card" aria-label={`Review ${r.title}`}>
+      {open.map(r => <article key={r.id} className={dc('settingsCard') + ' review-card'} aria-label={`Review ${r.title}`}>
         <header><Icon name="branch" size={18}/><strong>{r.title}</strong><Badge tone="warning">Waiting</Badge><span className="subtext">{r.files.length} file{r.files.length === 1 ? '' : 's'} · {timestamp(r.updatedAt)}</span>
           <button type="button" className="link-button" onClick={() => navigate({ area: 'project', projectId: project.id, chatId: r.chatId })}>Open chat</button></header>
         {r.files.map(f => <details key={f.path} className="review-file" open={r.files.length <= 3}>

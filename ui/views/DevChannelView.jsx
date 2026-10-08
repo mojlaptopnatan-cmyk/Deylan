@@ -77,19 +77,24 @@ function Message({ run, entry, grouped, reply }) {
 
 function Members({ run }) {
   const groups = [['Working', run.agents.filter(n => LIVE.has(n.status))], ['Needs attention', run.agents.filter(n => ['Needs attention', 'Failed', 'Needs Revision'].includes(n.status))], ['Waiting', run.agents.filter(n => n.status === 'Waiting')], ['Done', run.agents.filter(n => n.status === 'Complete')]].filter(([, l]) => l.length);
-  return <>{groups.map(([label, nodes]) => <section key={label}><h2 className="dch-members-title">{label} — {nodes.length}</h2>{nodes.map(n => <div key={n.id} className="dc-member">
-    {n.member ? <MemberAvatar member={n.member} size={32} status={agentPresence(n.status)}/> : <Avatar kind={n.id === 'director' ? 'director' : 'agent'} name={n.role} size={32} icon={n.id === 'director' ? 'crown' : undefined} status={agentPresence(n.status)}/>}
-    <span><strong style={{ color: n.member?.color || (n.id === 'director' ? 'var(--brand-experiment)' : undefined) }}>{n.member?.name || n.role}{n.id === 'director' && <Icon name="crown" size={12}/>}</strong><small>{LIVE.has(n.status) ? (n.activity || n.status) : n.status === 'Complete' ? `Done · ${n.model}` : n.status}</small></span>
-  </div>)}</section>)}</>;
+  return <div className={dc('members') + ' dch-members'}>{groups.map(([label, nodes]) => <section key={label}><h3 className={dc('membersGroup') + ' sidebar-category dch-members-title'}><span>{label} — {nodes.length}</span></h3>{nodes.map(n => <div key={n.id} className={dc('member') + ' deylan-member dc-member'}>
+    <span className={dc('memberLayout') + ' member-layout'}>
+      <span className={dc('memberAvatar') + ' member-avatar'}>{n.member ? <MemberAvatar member={n.member} size={32} status={agentPresence(n.status)}/> : <Avatar kind={n.id === 'director' ? 'director' : 'agent'} name={n.role} size={32} icon={n.id === 'director' ? 'crown' : undefined} status={agentPresence(n.status)}/>}</span>
+      <span className={dc('memberContent') + ' member-text'}>
+        <strong className={dc('memberNameAndDecorators')}><span className={dc('memberName')}><em className={dc('memberUsername')} style={{ color: n.member?.color || (n.id === 'director' ? 'var(--brand-experiment)' : undefined) }}>{n.member?.name || n.role}</em>{n.id === 'director' && <Icon name="crown" size={12}/>}</span></strong>
+        <small className={dc('memberSubText')}><span className={dc('memberActivity')}>{LIVE.has(n.status) ? (n.activity || n.status) : n.status === 'Complete' ? `Done · ${n.model}` : n.status}</span></small>
+      </span>
+    </span>
+  </div>)}</section>)}</div>;
 }
 
 function Details({ run, now }) {
   const team = run.agents.filter(a => a.id !== 'director'); const director = run.agents.find(a => a.id === 'director');
   return <div className="dch-details">
-    {run.criteria?.length > 0 && <div className="dev-panel"><h4>Done when</h4><ul className="dev-criteria">{run.criteria.map((c, i) => <li key={i} className={run.complete ? 'met' : ''}><Icon name={run.complete ? 'check' : 'info'} size={14}/>{c}</li>)}</ul></div>}
-    {team.length > 1 && <div className="dev-panel"><h4>Order of work</h4><FlowMap nodes={team}/></div>}
-    <div className="dev-panel"><h4>Assignments</h4><div className="dch-cards">{[director, ...team].filter(Boolean).map(n => <AgentCard key={n.id} node={n} run={run} now={now}/>)}</div></div>
-    {run.architecture && <div className="dev-panel"><h4>Shared architecture</h4><p>{run.architecture}</p></div>}
+    {run.criteria?.length > 0 && <div className={dc('settingsCard') + ' dev-panel'}><h4>Done when</h4><ul className="dev-criteria">{run.criteria.map((c, i) => <li key={i} className={run.complete ? 'met' : ''}><Icon name={run.complete ? 'check' : 'info'} size={14}/>{c}</li>)}</ul></div>}
+    {team.length > 1 && <div className={dc('settingsCard') + ' dev-panel'}><h4>Order of work</h4><FlowMap nodes={team}/></div>}
+    <div className={dc('settingsCard') + ' dev-panel'}><h4>Assignments</h4><div className="dch-cards">{[director, ...team].filter(Boolean).map(n => <AgentCard key={n.id} node={n} run={run} now={now}/>)}</div></div>
+    {run.architecture && <div className={dc('settingsCard') + ' dev-panel'}><h4>Shared architecture</h4><p>{run.architecture}</p></div>}
   </div>;
 }
 
@@ -97,15 +102,19 @@ export function DevChannelView() {
   const { state, chat, nav, navigate, safely, action, toast } = useApp();
   const [panel, setPanel] = useState(() => { try { return localStorage.getItem('deylan.devPanel') || 'members'; } catch { return 'members'; } });
   const [text, setText] = useState(''); const [sending, setSending] = useState(false);
-  const bottom = useRef(); const scroller = useRef();
+  const bottom = useRef(); const scroller = useRef(); const stick = useRef(true); const [unseen, setUnseen] = useState(0);
   const runs = chat ? [chat.orchestration, ...[...(chat.runs || [])].reverse()].filter(Boolean) : [];
   const run = runs.find(r => r.id === nav.runId) || runs[0];
   const live = Boolean(chat && run && !run.finishedAt && state.running.includes(chat.id));
   const now = useNow(live);
   const feed = run?.feed || [];
   const choosePanel = value => { const next = panel === value ? 'none' : value; setPanel(next); try { localStorage.setItem('deylan.devPanel', next); } catch {} };
-  // Stay at the newest message unless the reader scrolled up.
-  useEffect(() => { const el = scroller.current?.closest?.('.dch-scroller') || document.querySelector('.dch-scroller'); if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 200) bottom.current?.scrollIntoView({ block: 'end' }); }, [feed.length, run?.id]);
+  // Follow the conversation like Discord: stay at the newest message unless you scrolled up to read.
+  const lastText = feed.length ? `${feed.at(-1).id}:${feed.at(-1).status || ''}:${feed.at(-1).text?.length}` : '';
+  const toBottom = (smooth = false) => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); stick.current = true; setUnseen(0); };
+  useEffect(() => { stick.current = true; requestAnimationFrame(() => toBottom()); }, [run?.id, chat?.id]);
+  useEffect(() => { if (stick.current) requestAnimationFrame(() => toBottom()); else setUnseen(n => n + 1); }, [feed.length, lastText, live]);
+  const onScroll = e => { const el = e.currentTarget; const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80; stick.current = atBottom; if (atBottom) setUnseen(0); };
   if (!chat || !run) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Dev team channel"><EmptyState icon="hash" title="No Dev Mode run here yet" action={chat && <Button onClick={() => navigate({ area: chat.projectId ? 'project' : 'home', chatId: chat.id })}>Back to the chat</Button>}>Turn on Dev Mode and send a request; the team works in its own channel.</EmptyState></section>;
   const prompt = chat.messages.find(m => m.id === run.userMessageId);
   const startIndex = chat.messages.findIndex(m => m.id === run.userMessageId);
@@ -159,11 +168,12 @@ export function DevChannelView() {
     <StatsBar run={run} chat={chat} now={now} live={live}/>
     <div className={dc('chatContentWrapper') + ' deylan-workspace'}>
       <div className={dc('chatContent') + ' deylan-chat'} data-deylan-region="chat">
-        {openIssues.length > 0 && !live && <div className="dch-open" role="region" aria-label="Still open"><Icon name="warning" size={16}/><span><strong>{openIssues.length} item{openIssues.length === 1 ? '' : 's'} still open.</strong> {openIssues.map(i => `${i.role}: ${i.text}`).join(' · ').slice(0, 220)}</span>
+        {!live && (run.status === 'Stopped' || run.status === 'Needs your input') && <div className={dc('settingsCard') + ' dch-stopped'} role="region" aria-label={run.status === 'Stopped' ? 'Run stopped' : 'Needs your input'}><Icon name={run.status === 'Stopped' ? 'stop' : 'info'} size={16}/><span><strong>{run.status === 'Stopped' ? 'You stopped the team.' : 'The team needs you.'}</strong> {run.status === 'Stopped' ? 'Tell them what you don\'t like or what to change: they continue from where they stopped, keeping the rest.' : (run.blocked || openIssues.find(i => i.needsUser)?.text || 'Answer below and they continue.')}</span></div>}
+        {openIssues.length > 0 && !live && run.status !== 'Needs your input' && <div className={dc('settingsCard') + ' dch-open'} role="region" aria-label="Still open"><Icon name="warning" size={16}/><span><strong>{openIssues.length} item{openIssues.length === 1 ? '' : 's'} still open.</strong> {openIssues.map(i => `${i.role}: ${i.text}`).join(' · ').slice(0, 220)}</span>
           <Button size="sm" icon="refresh" onClick={() => setText(`Continue the unfinished work. Verify what is already done, then finish:\n${openIssues.map(i => `- ${i.role}: ${i.text}`).join('\n')}`)}>Continue the run</Button></div>}
         <div className={dc('messagesWrapper') + ' deylan-messages-wrapper'}>
-          <ScrollArea variant="auto" discord="messagesScroller" className="deylan-message-list conversation dch-scroller" data-deylan-region="messages">
-            <div ref={scroller} className={dc('scrollerContent') + ' scroller-content'}>
+          <ScrollArea ref={scroller} onScroll={onScroll} variant="auto" discord="messagesScroller" className="deylan-message-list conversation dch-scroller" data-deylan-region="messages">
+            <div className={dc('scrollerContent') + ' scroller-content'}>
               <ol className={dc('scrollerInner') + ' scroller-inner'} aria-label={`Messages in #${name}`}>
                 <li className="dch-welcome"><span className="dc-start-icon"><Icon name="hash" size={34}/></span><h2>Welcome to #{name}!</h2><p>This is where your Dev Mode team plans, builds and reviews. Everything here is what they actually did. {live ? 'Write below to give them a note while they work.' : 'Write below to start another run.'}</p></li>
                 {rows}
@@ -173,16 +183,17 @@ export function DevChannelView() {
             </div>
           </ScrollArea>
         </div>
+        {unseen > 0 && <button type="button" className="dch-jump" onClick={() => toBottom(true)}>New messages · Jump to present <Icon name="chevron" size={14}/></button>}
         <form className={dc('form') + ' dch-form'} onSubmit={send} aria-label="Message the team">
           <div className={dc('channelTextArea') + ' dch-textarea'}>
-            <textarea aria-label={`Message #${name}`} rows={1} placeholder={live ? `Message #${name} — the team reads it on their next step` : `Message #${name} to start another Dev Mode run`} value={text} disabled={sending} maxLength={live ? 2000 : 20000}
+            <textarea aria-label={`Message #${name}`} rows={1} placeholder={live ? `Message #${name} — the team reads it on their next step` : run.status === 'Stopped' ? `Tell the team what to change — they continue from where they stopped` : run.status === 'Needs your input' ? `Answer the team — they continue from here` : `Message #${name} to start another Dev Mode run`} value={text} disabled={sending} maxLength={live ? 2000 : 20000}
               onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) send(e); }}/>
             <IconButton icon="send" label="Send" type="submit" disabled={!text.trim() || sending}/>
           </div>
           <div className="dc-typing dch-typing" aria-live="polite">{live && typing.length > 0 && <><span className="dots"><i/><i/><i/></span><span><strong>{typing.slice(0, 3).map(n => n.member?.name || n.role).join(', ')}</strong>{typing.length > 3 ? ` and ${typing.length - 3} more` : ''} {typing.length === 1 ? 'is' : 'are'} {typing.some(n => n.responseChars > 0) ? 'typing' : 'working'}…</span></>}</div>
         </form>
       </div>
-      {panel !== 'none' && <aside className={dc('membersWrap') + ' dch-side'} aria-label={panel === 'details' ? 'Run details' : 'Team members'}>
+      {panel !== 'none' && <aside className={dc('membersWrap', panel === 'members' && 'membersContainer') + ' dch-side'} aria-label={panel === 'details' ? 'Run details' : 'Team members'}>
         {panel === 'details' ? <Details run={run} now={now}/> : <Members run={run}/>}
       </aside>}
     </div>
@@ -198,7 +209,7 @@ export function DevRunLink({ run, chat }) {
   const last = [...(run.feed || [])].reverse().find(f => f.kind !== 'action');
   const isLatest = chat.orchestration?.id === run.id;
   const open = () => navigate({ area: 'devteam', chatId: chat.id, projectId: chat.projectId || undefined, runId: isLatest ? null : run.id });
-  return <div className={'dev-link status-' + agentPresence(run.status) + (live ? ' live' : '')} role="group" aria-label="Dev Mode progress">
+  return <div className={dc('settingsCard') + ' dev-link status-' + agentPresence(run.status) + (live ? ' live' : '')} role="group" aria-label="Dev Mode progress">
     <button type="button" className="dev-link-main" onClick={open} aria-label={`Open #${channelName(chat)}`}>
       <span className="dev-link-icon"><Icon name="hash" size={20}/></span>
       <span className="dev-link-text">

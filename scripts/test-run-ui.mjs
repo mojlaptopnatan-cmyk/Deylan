@@ -187,8 +187,32 @@ try {
   if (process.env.DEYLAN_RUN_SCREENSHOT) await link.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-inline.png'), animations: 'disabled' });
   await page.locator('.deylan-sidebar').getByRole('button', { name: /^dev-/ }).first().click();
   await channel.getByRole('region', { name: 'Run stats' }).waitFor();
+  // Themes reach the new screens: a translucent theme's shading, inputs and accent show on the channel, cards and link.
+  {
+    const css = `/** @name Translucent Test */
+:root { --card-shading: rgba(200, 40, 120, 0.35); --input-shading: rgba(40, 200, 120, 0.3); --brand-experiment: rgb(255, 0, 128); --channeltextarea-background: rgba(40, 200, 120, 0.3); }
+.bg__960e4 { background: linear-gradient(90deg, #183c66, #56304a); }
+.chat_f75fb0, .chatContent_f75fb0, .container_c8ffbb { background: transparent; }`;
+    const themed = await service.rpc('importTheme', { fileName: 'Translucent.theme.css', content: css });
+    await service.rpc('setTheme', { id: themed.id });
+    await page.waitForFunction(id => document.documentElement.dataset.deylanTheme === id, themed.id);
+    await page.locator('.deylan-sidebar').getByRole('button', { name: /^dev-/ }).first().click();
+    const view = page.locator('section[aria-label="Dev team channel"]'); await view.getByRole('region', { name: 'Run stats' }).waitFor();
+    const bg = sel => page.locator(sel).first().evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(await bg('section[aria-label="Dev team channel"]'), 'rgba(0, 0, 0, 0)', 'the channel does not cover the theme backdrop');
+    assert.equal(await bg('.dev-statsbar'), 'rgba(200, 40, 120, 0.35)', 'stats bar uses the theme card shading');
+    assert.equal(await bg('.dch-textarea'), 'rgba(40, 200, 120, 0.3)', 'message box uses the theme input colour');
+    { const details = view.getByRole('button', { name: /run details$/ }); if ((await details.getAttribute('aria-pressed')) !== 'true') await details.click(); }
+    assert.equal(await bg('.dch-details .dev-panel'), 'rgba(200, 40, 120, 0.35)');
+    if (process.env.DEYLAN_RUN_SCREENSHOT) await page.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-themed.png'), animations: 'disabled' });
+    { const list = view.getByRole('button', { name: /member list$/ }); if ((await list.getAttribute('aria-pressed')) !== 'true') await list.click(); }
+    await view.getByRole('button', { name: 'Back to the chat' }).click();
+    assert.equal(await bg('.dev-link'), 'rgba(200, 40, 120, 0.35)', 'the in-chat link uses the theme card shading');
+    await service.rpc('setTheme', { id: 'deylan-default' });
+    await page.waitForFunction(() => document.documentElement.dataset.deylanTheme === 'deylan-default');
+  }
   assert.deepEqual(errors, []);
-  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs in their own #dev- text channel (pinned stats while scrolling, members, details, Continue, sidebar and in-chat link) and the #dev-team chat (mentions, replies, actions, members), team cards, flow, review feedback, open items, earlier runs and Continue.');
+  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs in their own #dev- text channel (pinned stats while scrolling, members, details, Continue, sidebar and in-chat link, themed by a translucent theme) and the #dev-team chat (mentions, replies, actions, members), team cards, flow, review feedback, open items, earlier runs and Continue.');
 } finally {
   await browser?.close(); await service.close(); await fs.rm(directory, { recursive: true, force: true });
 }
