@@ -7,6 +7,7 @@ import { api } from '../lib/api.js';
 import { Blocks, parseBlocks } from '../lib/markdown.jsx';
 import { agentPresence } from '../lib/format.js';
 import { MemberAvatar } from '../team/MemberAvatar.jsx';
+import { DevChat } from './DevChat.jsx';
 
 // Dev Mode, shown as the team at work: where the run is, who does what,
 // what the reviews said, what is still open, and everything that happened.
@@ -42,6 +43,8 @@ export function DevRun({ run, chat, full = false }) {
   const live = !run.finishedAt && !FINISHED.has(run.status);
   const now = useNow(live); const time = run.finishedAt || now;
   const [collapsed, setCollapsed] = useState(false); const [filter, setFilter] = useState('all');
+  // Runs with a team chat open on it; older runs (no chat yet) open on the details.
+  const [tab, setTab] = useState(run.feed ? 'chat' : 'details'); const feedCount = (run.feed || []).filter(f => f.kind !== 'action').length;
   const director = run.agents.find(a => a.id === 'director'); const team = run.agents.filter(a => a.id !== 'director');
   const done = team.filter(a => a.status === 'Complete').length; const attention = team.filter(a => a.status === 'Needs attention').length;
   const tokens = run.agents.reduce((sum, n) => sum + (n.tokens ? n.tokens.input + n.tokens.output : 0), 0);
@@ -68,14 +71,6 @@ export function DevRun({ run, chat, full = false }) {
       </div>
     </header>
     {!collapsed && <>
-      <dl className="dev-stats">
-        <div><dt>Team</dt><dd>{done}/{team.length || '–'}<small> done</small></dd></div>
-        <div className={attention ? 'warn' : ''}><dt>Needs attention</dt><dd>{attention}</dd></div>
-        <div><dt>Revisions</dt><dd>{revisions}</dd></div>
-        <div><dt>Files changed</dt><dd>{files}</dd></div>
-        <div><dt>Tokens</dt><dd>{tokens ? tokens.toLocaleString() : '–'}</dd></div>
-        <div className="calls"><dt>Model calls</dt><dd>{run.calls}<small> / {run.maxCalls}</small></dd><Progress value={run.calls} max={run.maxCalls} label="Model calls used" tone={run.complete ? 'success' : run.calls >= run.maxCalls ? 'danger' : undefined}/></div>
-      </dl>
       <ol className="dev-phases" aria-label="Run stages">
         {PHASES.map(([key, label, hint]) => {
           const visits = phases.filter(p => p.name === key); const spent = visits.reduce((s, p) => s + ((p.endedAt || (live ? now : run.finishedAt || now)) - p.startedAt), 0);
@@ -87,17 +82,30 @@ export function DevRun({ run, chat, full = false }) {
           </li>;
         })}
       </ol>
-      {live && <div className="dev-now">{run.agents.filter(n => LIVE.has(n.status)).map(node => <div key={node.id} className="dev-now-row">
-        <Who node={node} size={24}/><strong>{node.role}</strong><span>{node.activity || node.task}</span>
-        <small>{node.model} · {EFFORT[node.effort] || node.effort} effort{node.responseChars > 0 ? ` · ${node.responseChars.toLocaleString()} response characters` : ''}{node.tokens ? ` · ${node.tokens.input.toLocaleString()} in / ${node.tokens.output.toLocaleString()} out tokens` : ''}</small>
-        {now - (node.lastActivityAt || run.startedAt) >= 45000 && <p className="dev-wait">No new update for {elapsed(now - (node.lastActivityAt || run.startedAt))}. {node.activity?.startsWith('Waiting for approval') ? 'An approval is needed to continue.' : /^(Running|Approved) /.test(node.activity || '') ? 'Waiting for the tool to return.' : 'Waiting for the provider to return a response.'}</p>}
-      </div>)}</div>}
       {open.length > 0 && !live && <div className="dev-open" role="region" aria-label="Still open">
         <div className="dev-open-head"><Icon name="warning" size={16}/><strong>{open.length} item{open.length === 1 ? '' : 's'} still open</strong><span>Everything else is kept. Continue to finish {open.length === 1 ? 'it' : 'them'}.</span>
           {chat && !running && <Button size="sm" icon="refresh" onClick={continueRun}>Continue the run</Button>}</div>
         <ul>{open.map((i, k) => <li key={k}><strong>{i.role}</strong> {i.text}</li>)}</ul>
       </div>}
       {run.error && <p className="dev-error" role="status"><Icon name="warning" size={14}/>{run.error}</p>}
+      <div className="dev-tabs" role="tablist" aria-label="Dev Mode view">
+        <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}><Icon name="hash" size={14}/>Team chat{feedCount ? <span className="count">{feedCount}</span> : null}</button>
+        <button type="button" role="tab" aria-selected={tab === 'details'} className={tab === 'details' ? 'on' : ''} onClick={() => setTab('details')}><Icon name="sliders" size={14}/>Details</button>
+      </div>
+      {tab === 'chat' ? <DevChat run={run} chat={chat} full={full}/> : <>
+      <dl className="dev-stats">
+        <div><dt>Team</dt><dd>{done}/{team.length || '–'}<small> done</small></dd></div>
+        <div className={attention ? 'warn' : ''}><dt>Needs attention</dt><dd>{attention}</dd></div>
+        <div><dt>Revisions</dt><dd>{revisions}</dd></div>
+        <div><dt>Files changed</dt><dd>{files}</dd></div>
+        <div><dt>Tokens</dt><dd>{tokens ? tokens.toLocaleString() : '–'}</dd></div>
+        <div className="calls"><dt>Model calls</dt><dd>{run.calls}<small> / {run.maxCalls}</small></dd><Progress value={run.calls} max={run.maxCalls} label="Model calls used" tone={run.complete ? 'success' : run.calls >= run.maxCalls ? 'danger' : undefined}/></div>
+      </dl>
+      {live && <div className="dev-now">{run.agents.filter(n => LIVE.has(n.status)).map(node => <div key={node.id} className="dev-now-row">
+        <Who node={node} size={24}/><strong>{node.role}</strong><span>{node.activity || node.task}</span>
+        <small>{node.model} · {EFFORT[node.effort] || node.effort} effort{node.responseChars > 0 ? ` · ${node.responseChars.toLocaleString()} response characters` : ''}{node.tokens ? ` · ${node.tokens.input.toLocaleString()} in / ${node.tokens.output.toLocaleString()} out tokens` : ''}</small>
+        {now - (node.lastActivityAt || run.startedAt) >= 45000 && <p className="dev-wait">No new update for {elapsed(now - (node.lastActivityAt || run.startedAt))}. {node.activity?.startsWith('Waiting for approval') ? 'An approval is needed to continue.' : /^(Running|Approved) /.test(node.activity || '') ? 'Waiting for the tool to return.' : 'Waiting for the provider to return a response.'}</p>}
+      </div>)}</div>}
       <div className="dev-grid">
         <div className="dev-team">
           <h4>Team <small>{team.length} assignment{team.length === 1 ? '' : 's'}</small></h4>
@@ -117,6 +125,7 @@ export function DevRun({ run, chat, full = false }) {
         <div className="dev-filter" role="radiogroup" aria-label="Show">{[['all', 'Everything'], ['problems', 'Problems and retries'], ['tools', 'Actions']].map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={filter === v} className={filter === v ? 'on' : ''} onClick={() => setFilter(v)}>{l}</button>)}</div>
         <ol>{events.slice(full ? -100 : -25).map((e, i) => <li key={`${e.at}-${i}`} className={e.kind}><time>+{elapsed(e.at - run.startedAt)}</time><span className="actor">{e.actor}</span><span className="text">{e.text}</span>{e.phase && <small>{e.phase}</small>}</li>)}</ol>
       </details>}
+      </>}
     </>}
   </section>;
 }

@@ -115,12 +115,35 @@ try {
       { id: 'gui', role: 'Rin · UI Designer', member: { name: 'Rin', color: '#FAA61A', icon: '🎨' }, status: 'Complete', model: 'designer-model', effort: 'medium', task: 'Build ShopGui that scales on phones.', dependencies: ['server'], toolNames: ['write_file'], acceptance: ['Buttons are at least 44px on phones'], revisions: 1, reviewLog: [{ at: t0 + 130000, feedback: 'Buttons are 30px on phones; use UIScale and min 44px.', strategy: 'revise' }], result: 'ShopGui with UIScale.', startedAt: t0 + 80000, finishedAt: t0 + 200000, tokens: { input: 8000, output: 2600 } },
       { id: 'data', role: 'Odin · Data Engineer', member: { name: 'Odin', color: '#ED4245', icon: '🛡️' }, status: 'Needs attention', model: 'coder-model', effort: 'high', task: 'Save coins with PlayerData.', dependencies: ['server'], toolNames: ['read_file', 'write_file'], acceptance: ['Coins survive a server shutdown'], revisions: 2, reviewLog: [{ at: t0 + 135000, feedback: 'No retries on save failure.', strategy: 'revise' }, { at: t0 + 220000, feedback: 'Still no BindToClose.', strategy: 'switch' }], openIssues: ['Coins are not saved when the server shuts down: add BindToClose with a final save.'], startedAt: t0 + 80000, finishedAt: t0 + 215000, tokens: { input: 15000, output: 4000 } },
     ],
+    feed: [
+      { id: 'f1', at: t0 + 14000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'plan', text: '**Plan:** A working shop: server purchases, a phone-friendly GUI and saved coins\n\n@Kai Write ShopService with server-side price checks.\n@Rin Build ShopGui that scales on phones. (after @Kai)\n@Odin Save coins with PlayerData. (after @Kai)\n\n**Done when:** Players can buy items with coins; The GUI works on phones', mentions: ['server', 'gui', 'data'] },
+      { id: 'f2', at: t0 + 15000, author: 'server', name: 'Kai', member: { name: 'Kai', color: '#3BA55D', icon: '🐉' }, role: 'Kai · Veteran Scripter', kind: 'status', text: 'On it. Write ShopService with server-side price checks.' },
+      { id: 'f3', at: t0 + 20000, author: 'server', name: 'Kai', role: 'Kai · Veteran Scripter', kind: 'action', tool: 'write_file', text: 'write file · src/ServerScriptService/ShopService.server.luau', status: 'done' },
+      { id: 'f4', at: t0 + 80000, author: 'server', name: 'Kai', member: { name: 'Kai', color: '#3BA55D', icon: '🐉' }, role: 'Kai · Veteran Scripter', kind: 'result', text: '@Alex done. Created `ShopService.luau`: purchases go through a RemoteFunction and the server checks the price and the player\'s coins before granting the item.' },
+      { id: 'f5', at: t0 + 82000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'review', text: '@Kai looks good. ✅', replyTo: 'f4', verdict: 'approved' },
+      { id: 'f6', at: t0 + 120000, author: 'gui', name: 'Rin', member: { name: 'Rin', color: '#FAA61A', icon: '🎨' }, role: 'Rin · UI Designer', kind: 'result', text: '@Alex done. ShopGui is in StarterGui with a scrolling item list.' },
+      { id: 'f7', at: t0 + 130000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'review', text: '@Rin Buttons are 30px on phones; use UIScale and min 44px.', replyTo: 'f6', verdict: 'changes' },
+      { id: 'f8', at: t0 + 131000, author: 'you', name: 'You', kind: 'user', text: 'Make the buy button green please' },
+      { id: 'f9', at: t0 + 132000, author: 'gui', name: 'Rin', member: { name: 'Rin', color: '#FAA61A', icon: '🎨' }, role: 'Rin · UI Designer', kind: 'status', text: 'On it, @Alex. Fixing: Buttons are 30px on phones; use UIScale and min 44px.' },
+      { id: 'f10', at: t0 + 220000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'setaside', text: "@Odin let's park this for now. Still open: Coins are not saved when the server shuts down.", verdict: 'changes' },
+      { id: 'f11', at: t0 + 250000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'final', text: 'Wrapped up what we could. 1 item is still open; you can continue the run.' },
+    ],
     activity: [step(1, 'director', 'Alex · Lead', 'Planning tasks and selecting specialists', 'stage', 'Plan'), step(14, 'director', 'Alex · Lead', 'Plan ready · 3 specialist assignments', 'complete', 'Plan'), step(20, 'server', 'Kai · Veteran Scripter', 'Running write_file', 'stage'), step(130, 'gui', 'Rin · UI Designer', 'Needs revision: Buttons are 30px on phones', 'retry', 'Review'), step(220, 'data', 'Odin · Data Engineer', 'Set aside after 2 revisions: Still no BindToClose.', 'error', 'Review')] };
   chat.messages.push({ id: 'shop-answer', role: 'assistant', partial: true, text: 'The shop and its GUI are done.\n\n**Still open**\n- **Odin · Data Engineer:** Coins are not saved when the server shuts down.', at: t0 + 250000 });
   service.agent.changed(chat);
   await page.getByRole('button', { name: 'Agents', exact: true }).click();
   const full = page.locator('.deylan-dev-run.full');
   await full.getByRole('region', { name: 'Still open' }).getByText('1 item still open').waitFor();
+  // The run opens on its team chat: messages by member, mentions, a reply to a result, actions, and the member list.
+  const teamChat = full.getByRole('list', { name: 'Team chat' });
+  await teamChat.getByText('Buttons are 30px on phones; use UIScale and min 44px.').first().waitFor();
+  assert.ok(await teamChat.locator('.dc-mention', { hasText: '@Rin' }).count() >= 2);
+  assert.match(await teamChat.locator('.dc-row.review').filter({ hasText: 'Buttons are 30px' }).locator('.dc-reply').innerText(), /@Rin[\s\S]*ShopGui is in StarterGui/);
+  assert.match(await teamChat.locator('.dc-action').first().innerText(), /Kai[\s\S]*ShopService\.server\.luau/);
+  assert.equal(await full.getByRole('complementary', { name: 'Team members' }).locator('.dc-member').count(), 4);
+  assert.ok(await full.getByLabel('Message #dev-team').isDisabled(), 'notes only while the team works');
+  if (process.env.DEYLAN_RUN_SCREENSHOT) await page.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-chat.png'), animations: 'disabled', fullPage: true });
+  await full.getByRole('tab', { name: /Details/ }).click();
   assert.match(await full.innerText(), /Rin · UI Designer/); assert.match(await full.locator('.dev-flow').innerText(), /Step 2/);
   assert.equal(await page.getByLabel('Run').locator('option').count(), 2, 'earlier runs stay selectable');
   if (process.env.DEYLAN_RUN_SCREENSHOT) await page.screenshot({ path: process.env.DEYLAN_RUN_SCREENSHOT.replace(/\.png$/, '-full.png'), animations: 'disabled', fullPage: true });
@@ -136,7 +159,7 @@ try {
   assert.match(sent[0].text, /Continue the unfinished Dev Mode work[\s\S]*BindToClose/);
   service.rpc = original;
   assert.deepEqual(errors, []);
-  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs with team cards, flow, review feedback, open items, earlier runs and Continue.');
+  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs with the #dev-team chat (mentions, replies, actions, members), team cards, flow, review feedback, open items, earlier runs and Continue.');
 } finally {
   await browser?.close(); await service.close(); await fs.rm(directory, { recursive: true, force: true });
 }

@@ -25,7 +25,7 @@ export function AgentsView() {
           <Button variant="secondary" icon="chat" onClick={() => openChat(chat)}>Open chat</Button>
           {all.length > 1 && <label className="dev-run-picker">Run <NativeSelect aria-label="Run" value={run.id} onChange={e => navigate({ runId: e.target.value })}>{all.map((r, i) => <option key={r.id} value={r.id}>{i === 0 ? 'Latest' : timestamp(r.startedAt)} · {r.status} · {(r.goal || 'Dev Mode').slice(0, 60)}</option>)}</NativeSelect></label>}
         </div>
-        <DevRun run={run} chat={chat} full/>
+        <DevRun key={run.id} run={run} chat={chat} full/>
       </div>
     </ScrollArea>
   </section>;

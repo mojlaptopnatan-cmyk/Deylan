@@ -263,3 +263,31 @@ test('Dev Mode locks credit-refused director models and keeps them out of later 
   assert.ok(used.slice(1).every(model => model !== refused));
   assert.ok(chat.orchestration.activity.some(e => e.text.includes('usage credits')));
 });
+test('the team talks in a group chat: plan with mentions, actions, results, reviews, and notes from the user reach the team', async t => {
+  const { s, chat } = await setup(t); s.permissions.setAutoApprove(true); let reviews = 0; const seen = [];
+  s.providers.complete = async o => {
+    const p = phase(o.system);
+    if (p === 'PLAN') return json(plan([task('server'), task('ui', ['server'])]));
+    if (p === 'REVIEW') { seen.push(o.messages.at(-1).text); const ids = JSON.parse(o.messages.at(-1).text).tasks.map(x => x.id); return json(++reviews === 1 && ids.includes('server') ? { passed: false, issues: [{ taskId: 'server', severity: 'blocking', feedback: 'Validate the price on the server.', strategy: 'revise' }] } : { passed: true, issues: [] }); }
+    if (p === 'INTEGRATION') return json({ text: 'Shop ready.' });
+    if (p === 'FINAL_REVIEW') return json({ passed: true, issues: [] });
+    const role = /Role: (\w+)/.exec(o.system)[1];
+    if (role === 'server' && !chat.orchestration.userNotes.length) await s.rpc('teamNote', { chatId: chat.id, text: 'Use Gems, not Coins.' });
+    seen.push(o.system);
+    if (o.messages.at(-1).role !== 'tool') return { text: '', calls: [{ id: `w-${role}-${Math.random()}`, name: 'write_file', args: { path: `${role}.lua`, content: 'x' } }] };
+    return { text: `${role} built it`, calls: [] };
+  };
+  await s.agent.send(chat.id, 'Make a shop');
+  const feed = chat.orchestration.feed; const kinds = feed.map(f => f.kind);
+  assert.equal(chat.orchestration.complete, true);
+  assert.equal(feed[0].kind, 'plan'); assert.match(feed[0].text, /@server Complete server[\s\S]*@ui Complete ui \(after @server\)/); assert.deepEqual(feed[0].mentions, ['server', 'ui']);
+  assert.ok(feed.some(f => f.kind === 'action' && f.tool === 'write_file' && f.status === 'done' && f.text.includes('server.lua')), 'tool use shows as finished action lines');
+  const review = feed.find(f => f.kind === 'review' && f.verdict === 'changes');
+  assert.match(review.text, /^@server Validate the price/); assert.equal(feed.find(f => f.id === review.replyTo).kind, 'result', 'the review replies to the result');
+  assert.ok(feed.some(f => f.author === 'server' && f.kind === 'status' && /Fixing: Validate the price/.test(f.text)));
+  assert.ok(feed.some(f => f.verdict === 'approved' && f.text.startsWith('@ui')));
+  assert.ok(kinds.includes('user') && feed.find(f => f.kind === 'user').text === 'Use Gems, not Coins.');
+  assert.ok(seen.some(x => /Use Gems, not Coins/.test(x)), 'specialists and the director read the note');
+  assert.equal(feed.at(-1).kind, 'final');
+  await assert.rejects(s.rpc('teamNote', { chatId: chat.id, text: 'late' }), /not working right now/);
+});

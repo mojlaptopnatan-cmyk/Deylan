@@ -323,6 +323,16 @@ export class AppService extends EventEmitter {
       case 'addMemory': { const entry = addMemory(memoryList(this.store.data, p.projectId || null), p.text, { source: 'user' }); this.store.save(); return entry; }
       case 'updateMemory': { const entry = updateMemory(memoryList(this.store.data, p.projectId || null), p.id, { text: p.text, pinned: p.pinned }); this.store.save(); return entry; }
       case 'removeMemory': { removeMemory(memoryList(this.store.data, p.projectId || null), p.id); this.store.save(); return { removed: true }; }
+      case 'teamNote': {
+        // A message from you in the Dev Mode team chat; the Director and specialists read it on their next step.
+        const chat = this.store.chat(p.chatId); const o = chat.orchestration;
+        if (!o || o.finishedAt || !this.agent.runs.has(chat.id)) throw new Error('The team is not working right now. Send a normal message instead.');
+        if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 2000) throw new Error('Write a note under 2,000 characters.');
+        const text = this.vault.redact(p.text.trim());
+        o.userNotes = [...(o.userNotes || []), { text, at: Date.now() }].slice(-20);
+        o.feed = [...(o.feed || []), { id: newId(), at: Date.now(), author: 'you', name: 'You', kind: 'user', text }];
+        this.store.save(); this.agent.changed(chat); return { ok: true };
+      }
       case 'undoChanges': {
         // Newest first, so a file edited twice goes back step by step.
         const chat = this.store.chat(p.chatId);
