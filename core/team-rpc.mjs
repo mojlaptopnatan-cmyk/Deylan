@@ -114,6 +114,19 @@ export async function teamRPC(service, method, p) {
       service.store.save(); service.emitEvent({ type: 'members-updated', projectId: target?.id || null }); service.emitEvent({ type: 'settings-updated' });
       return added;
     }
+    case 'studioSyncState': return service.studioSync.state(p.projectId || null);
+    case 'studioSyncStart': return service.studioSync.start(p.projectId);
+    case 'studioSyncStop': return service.studioSync.stop();
+    case 'studioSyncInstallPlugin': return service.studioSync.installPlugin();
+    case 'studioSyncResolve': { service.license.require('studioSync'); await service.studioSync.engine?.resolve(p.path, p.keep); return service.studioSync.state(); }
+    case 'studioSyncConflict': { const c = service.studioSync.engine?.conflict(p.path); if (!c) throw new Error('That conflict is already settled.'); return c; }
+    case 'studioSyncFile': {
+      const project = service.store.project(p.projectId);
+      if (typeof p.file !== 'string' || !/^[\w ./-]+\.luau?$/.test(p.file) || p.file.includes('..')) throw new Error('Unknown file.');
+      const { default: fsp } = await import('node:fs/promises'); const { default: nodePath } = await import('node:path');
+      const full = nodePath.join(project.folder, ...p.file.split('/'));
+      return { file: p.file, source: (await fsp.readFile(full, 'utf8')).slice(0, 400000) };
+    }
     case 'setSyncFolder': return service.sync.configure(p.folder ?? null);
     case 'syncNow': { service.license.require('sync'); return service.sync.run(); }
     case 'activateLicense': { const state = await service.license.activate(p.key); service.emitEvent({ type: 'settings-updated' }); return state; }

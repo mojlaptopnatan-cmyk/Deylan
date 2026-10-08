@@ -26,6 +26,7 @@ import { assetRPC, assetState } from './asset-rpc.mjs';
 import { IconLibrary } from './icons.mjs';
 import { OpenCloud } from './opencloud.mjs';
 import { Sync, recordDeleted } from './sync.mjs';
+import { StudioSync } from './studio-sync/index.mjs';
 import { projectFiles, cleanFiles } from './attachments.mjs';
 import { enumerate } from './context.mjs';
 import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
@@ -41,7 +42,7 @@ import path from 'node:path';
 
 const SYNCED = new Set(['addMember', 'updateMember', 'removeMember', 'addTeam', 'saveSkill', 'removeSkill', 'saveCommand', 'removeCommand', 'importPack']);
 export class AppService extends EventEmitter {
-  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, schedulerOptions = {}, proOptions = {}, assetOptions = {}, updates = null }) {
+  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, schedulerOptions = {}, proOptions = {}, assetOptions = {}, studioSyncOptions = null, updates = null }) {
     super(); this.updates = updates && { fetchFn: fetch, ...updates, directory: path.join(directory, 'updates') }; this.update = { status: 'idle', current: updates?.current || null }; this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
     this.store = new Store(directory); this.vault = new Vault(directory, crypto);
     let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
@@ -71,6 +72,8 @@ export class AppService extends EventEmitter {
     this.openCloud = new OpenCloud({ vault: this.vault, settings: () => this.store.data.settings, ...(assetOptions.openCloudFetch ? { fetchFn: assetOptions.openCloudFetch } : {}), ...(assetOptions.sleep ? { sleep: assetOptions.sleep } : {}) });
     this.tools = new Tools({ license: this.license, icons: this.icons, openCloud: this.openCloud, store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault, providers: this.providers });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
+    this.studioSync = new StudioSync({ store: this.store, license: this.license, vault: this.vault, mcp: this.mcp, emit: this.emitEvent, backup: file => this.tools.backup(file), ...(studioSyncOptions || {}) });
+    this.agent.studioSync = this.studioSync; this.tools.recentWrites = new Map(); this.studioSync.writes = this.tools.recentWrites;
     this.sync = new Sync({ store: this.store, license: this.license, emit: this.emitEvent });
     this.scheduler = new Scheduler({ store: this.store, agent: this.agent, emit: this.emitEvent, ...schedulerOptions });
     // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
@@ -81,6 +84,7 @@ export class AppService extends EventEmitter {
     this.restoreTask = this.subscriptions.restore().catch(() => {});
     this.scheduler.start();
     this.sync.start();
+    this.studioSync.resume().catch(() => {});
     // The license is re-checked once a day; offline, Pro keeps working for a grace period.
     const checkLicense = () => this.license.validate().then(() => this.emitEvent({ type: 'settings-updated' })).catch(() => {});
     if (this.proConfig.storeId) { checkLicense(); this.licenseTimer = setInterval(checkLicense, 6 * 3600 * 1000); this.licenseTimer.unref?.(); }
@@ -423,7 +427,7 @@ export class AppService extends EventEmitter {
       }
     }
   }
-  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
+  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); await this.studioSync.engine?.stop(); this.studioSync.server?.close(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

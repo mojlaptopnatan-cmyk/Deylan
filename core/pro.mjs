@@ -17,6 +17,7 @@ export const FREE = {
 
 /** Paid features, with the words the app shows when one is locked. */
 export const PRO_FEATURES = {
+  studioSync: 'Deylan Sync (your game as folders, synced live with Roblox Studio)',
   members: 'More than three members per project',
   presets: 'All member presets',
   teams: 'Team templates',

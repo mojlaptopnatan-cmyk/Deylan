@@ -31,6 +31,8 @@ export function readOutput(output) {
 
 /** The connected Roblox Studio MCP client with its tool names, or null. */
 export function robloxClient(mcp) {
+  // Deylan Sync's own plugin comes first when it is connected.
+  const sync = mcp.get?.('deylan-sync'); if (sync?.status === 'connected') return sync;
   for (const client of mcp.values()) if (client.config?.integration === 'roblox' && client.status === 'connected' && client.healthReady !== false) return client;
   return null;
 }
