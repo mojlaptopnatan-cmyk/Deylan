@@ -95,7 +95,12 @@ export function HighlightedCode({ code, language }) {
 }
 
 /** Renders block nodes; `CodeBlock` renders fenced code (with its toolbar). */
-export function Blocks({ blocks, CodeBlock, keyPrefix = 'b' }) {
+/** Plain highlighted code, used when a caller does not bring its own code block (with toolbar). */
+export function SimpleCodeBlock({ code, language }) {
+  return <div className="deylan-code simple">{language && <div className="code-language">{language}</div>}<pre><HighlightedCode code={code} language={language}/></pre></div>;
+}
+
+export function Blocks({ blocks, CodeBlock = SimpleCodeBlock, keyPrefix = 'b' }) {
   return blocks.map((block, index) => {
     const key = `${keyPrefix}-${index}`;
     switch (block.type) {

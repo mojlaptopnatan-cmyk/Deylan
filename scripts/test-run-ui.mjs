@@ -120,7 +120,7 @@ try {
       { id: 'f1', at: t0 + 14000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'plan', text: '**Plan:** A working shop: server purchases, a phone-friendly GUI and saved coins\n\n@Kai Write ShopService with server-side price checks.\n@Rin Build ShopGui that scales on phones. (after @Kai)\n@Odin Save coins with PlayerData. (after @Kai)\n\n**Done when:** Players can buy items with coins; The GUI works on phones', mentions: ['server', 'gui', 'data'] },
       { id: 'f2', at: t0 + 15000, author: 'server', name: 'Kai', member: { name: 'Kai', color: '#3BA55D', icon: '🐉' }, role: 'Kai · Veteran Scripter', kind: 'status', text: 'On it. Write ShopService with server-side price checks.' },
       { id: 'f3', at: t0 + 20000, author: 'server', name: 'Kai', role: 'Kai · Veteran Scripter', kind: 'action', tool: 'write_file', text: 'write file · src/ServerScriptService/ShopService.server.luau', status: 'done' },
-      { id: 'f4', at: t0 + 80000, author: 'server', name: 'Kai', member: { name: 'Kai', color: '#3BA55D', icon: '🐉' }, role: 'Kai · Veteran Scripter', kind: 'result', text: '@Alex done. Created `ShopService.luau`: purchases go through a RemoteFunction and the server checks the price and the player\'s coins before granting the item.' },
+      { id: 'f4', at: t0 + 80000, author: 'server', name: 'Kai', member: { name: 'Kai', color: '#3BA55D', icon: '🐉' }, role: 'Kai · Veteran Scripter', kind: 'result', text: '@Alex done. Created `ShopService.luau`: purchases go through a RemoteFunction and the server checks the price and the player\'s coins before granting the item.\n\n```lua\nlocal ShopService = {}\nreturn ShopService\n```' },
       { id: 'f5', at: t0 + 82000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'review', text: '@Kai looks good. ✅', replyTo: 'f4', verdict: 'approved' },
       { id: 'f6', at: t0 + 120000, author: 'gui', name: 'Rin', member: { name: 'Rin', color: '#FAA61A', icon: '🎨' }, role: 'Rin · UI Designer', kind: 'result', text: '@Alex done. ShopGui is in StarterGui with a scrolling item list.' },
       { id: 'f7', at: t0 + 130000, author: 'director', name: 'Alex', member: { name: 'Alex', color: '#5865F2', icon: '🧭' }, role: 'Alex · Lead', kind: 'review', text: '@Rin Buttons are 30px on phones; use UIScale and min 44px.', replyTo: 'f6', verdict: 'changes' },
@@ -139,6 +139,7 @@ try {
   const teamChat = full.getByRole('list', { name: 'Team chat' });
   await teamChat.getByText('Buttons are 30px on phones; use UIScale and min 44px.').first().waitFor();
   assert.ok(await teamChat.locator('.dc-mention', { hasText: '@Rin' }).count() >= 2);
+  await teamChat.getByText('local ShopService = {}').waitFor(); // code blocks in team messages render (they used to crash the window)
   assert.match(await teamChat.locator('.dc-row.review').filter({ hasText: 'Buttons are 30px' }).locator('.dc-reply').innerText(), /@Rin[\s\S]*ShopGui is in StarterGui/);
   assert.match(await teamChat.locator('.dc-action').first().innerText(), /Kai[\s\S]*ShopService\.server\.luau/);
   assert.equal(await full.getByRole('complementary', { name: 'Team members' }).locator('.dc-member').count(), 4);
@@ -174,6 +175,7 @@ try {
   // Continue: the open items go into the message box; sending starts the next run in this channel.
   const sent = []; const original = service.rpc.bind(service); service.rpc = async (method, params) => { if (method === 'send') { sent.push(params); return { ok: true }; } return original(method, params); };
   await channel.getByRole('button', { name: 'Continue the run' }).click();
+  await page.waitForFunction(() => document.querySelector('.dch-textarea textarea')?.value.length > 0);
   assert.match(await channel.getByLabel(/^Message #dev-/).inputValue(), /Continue the unfinished work[\s\S]*BindToClose/);
   await channel.getByLabel(/^Message #dev-/).press('Enter');
   for (let i = 0; i < 40 && !sent.length; i++) await new Promise(r => setTimeout(r, 50));

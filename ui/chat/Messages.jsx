@@ -1,4 +1,5 @@
 import { DevRunLink } from '../views/DevChannelView.jsx';
+import { ErrorBoundary } from '../components/ErrorBoundary.jsx';
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parseBlocks, Blocks, HighlightedCode } from '../lib/markdown.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -219,7 +220,7 @@ export function MessageList({ chat }) {
     const run = [chat.orchestration, ...(chat.runs || [])].find(r => r?.userMessageId === m.id) || null;
     if (run) previous = null;
     const changes = endsOfTurns.get(m.id);
-    return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><DevRunLink key={run.id} run={run} chat={chat}/></li>}{changes && !(running && m === chat.messages.at(-1)) && <ChangesBar chatId={chat.id} changes={changes} running={running}/>}</Fragment>;
+    return <Fragment key={m.id}>{node}{run && <li className="deylan-list-item"><ErrorBoundary label="Dev Mode link" compact resetKey={run.id}><DevRunLink key={run.id} run={run} chat={chat}/></ErrorBoundary></li>}{changes && !(running && m === chat.messages.at(-1)) && <ChangesBar chatId={chat.id} changes={changes} running={running}/>}</Fragment>;
   });
 }
 

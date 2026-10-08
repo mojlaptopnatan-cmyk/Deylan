@@ -17,6 +17,8 @@ export function publicChat(chat) {
     return out;
   });
   if (chat.orchestration) copy.orchestration = { ...chat.orchestration, agents: chat.orchestration.agents.map(({ messages, execution, ...node }) => node) };
+  // Earlier runs travel slimmed: the channel shows their conversation, not every full result.
+  if (chat.runs?.length) copy.runs = chat.runs.map(r => ({ ...r, activity: (r.activity || []).slice(-30), agents: (r.agents || []).map(({ messages, execution, ...node }) => ({ ...node, result: plain(node.result, 1500) })), feed: (r.feed || []).map(f => f.text?.length > 2000 ? { ...f, text: f.text.slice(0, 2000) + '…' } : f) }));
   return copy;
 }
 export function parseDecision(output) {
@@ -125,7 +127,9 @@ export class Orchestrator {
     const update = () => { if (updateTimer) return; const wait = Math.max(0, 250 - (Date.now() - lastUpdate)); if (!wait) flushUpdate(); else updateTimer = setTimeout(flushUpdate, wait); };
     o.activity = [];
     // The team's group chat: the Director and every specialist post what they plan, do, deliver and review.
-    o.feed = []; o.userNotes ||= [];
+    // Notes you sent while this run was starting come first.
+    o.userNotes = [...(chat.pendingNotes || [])]; delete chat.pendingNotes;
+    o.feed = o.userNotes.map(n => ({ id: newId(), at: n.at, author: 'you', name: 'You', kind: 'user', text: n.text }));
     const handle = node => node?.member?.name || node?.role || 'Director';
     const say = (node, kind, text, extra = {}) => {
       const entry = { id: newId(), at: Date.now(), author: node?.id || 'system', name: node ? handle(node) : 'Deylan', ...(node?.member ? { member: node.member } : {}), role: node?.role || null, kind, text: plain(a.vault.redact(String(text || '')), 6000), ...extra };

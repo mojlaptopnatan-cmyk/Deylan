@@ -275,3 +275,8 @@ pre.deylan-pre { margin: 0; padding: 10px; max-height: 260px; overflow: auto; bo
 .deylan-schedule-main .link-button:hover { text-decoration: underline; }
 .presence.attention { background: var(--status-warning); }
 .status-text.attention { color: var(--status-warning); }
+.deylan-error-boundary { margin: 24px auto; max-width: 560px; display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--radius-medium, 8px); background: var(--deylan-card-surface); border: 1px solid color-mix(in srgb, var(--status-danger) 50%, transparent); color: var(--text-default); }
+.deylan-error-boundary strong { color: var(--text-strong); }
+.deylan-error-boundary span { color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.deylan-error-boundary.compact { margin: 8px; padding: 10px; }
+.dch-run-divider span { color: var(--brand-experiment); }

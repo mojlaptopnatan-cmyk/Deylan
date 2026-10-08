@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Badge, EmptyState, Presence } from '../components/Display.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -56,7 +56,7 @@ function StatsBar({ run, chat, now, live }) {
 function DayDivider({ at }) { return <li className={dc('divider') + ' dc-day'} role="separator"><span>{dayLabel(at)}</span></li>; }
 
 /** One message in the channel, using Discord's message markup so themes style it. */
-function Message({ run, entry, grouped, reply }) {
+const Message = memo(function Message({ run, entry, grouped, reply }) {
   return <li className={dc('messageListItem') + ' deylan-message-item dch-item'} data-feed-id={entry.id}>
     <div role="article" className={dc('message', !grouped && 'groupStart') + ' deylan-message dch-message ' + entry.kind + (grouped ? '' : ' group-start') + (entry.author === 'you' ? ' mine' : '') + (entry.mentions?.length ? ' mentioned' : '')}>
       {reply && <div className="dc-reply dch-reply"><span className="curve"/><Face run={run} entry={reply} size={16}/><span className="dc-reply-name" style={{ color: colorOf(run, reply) }}>{reply.name}</span><span className="dc-reply-text">{reply.text.replace(/\s+/g, ' ').slice(0, 140)}</span></div>}
@@ -73,6 +73,24 @@ function Message({ run, entry, grouped, reply }) {
       </div>
     </div>
   </li>;
+});
+
+/** The message box keeps its own text, so typing never re-renders the conversation. */
+function ChannelComposer({ name, placeholder, maxLength, onSend, prefill, children }) {
+  const [text, setText] = useState(''); const [sending, setSending] = useState(false); const area = useRef();
+  useEffect(() => { if (prefill?.text) { setText(prefill.text); requestAnimationFrame(() => area.current?.focus()); } }, [prefill?.n]);
+  const submit = async e => {
+    e?.preventDefault?.(); const value = text.trim(); if (!value || sending) return;
+    setSending(true); try { if (await onSend(value)) setText(''); } finally { setSending(false); }
+  };
+  return <form className={dc('form') + ' dch-form'} onSubmit={submit} aria-label="Message the team">
+    <div className={dc('channelTextArea') + ' dch-textarea'}>
+      <textarea ref={area} aria-label={`Message #${name}`} rows={1} placeholder={placeholder} value={text} disabled={sending} maxLength={maxLength}
+        onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}/>
+      <IconButton icon="send" label="Send" type="submit" disabled={!text.trim() || sending}/>
+    </div>
+    {children}
+  </form>;
 }
 
 function Members({ run }) {
@@ -101,50 +119,66 @@ function Details({ run, now }) {
 export function DevChannelView() {
   const { state, chat, nav, navigate, safely, action, toast } = useApp();
   const [panel, setPanel] = useState(() => { try { return localStorage.getItem('deylan.devPanel') || 'members'; } catch { return 'members'; } });
-  const [text, setText] = useState(''); const [sending, setSending] = useState(false);
+  const [prefill, setPrefill] = useState(null);
   const bottom = useRef(); const scroller = useRef(); const stick = useRef(true); const [unseen, setUnseen] = useState(0);
   const runs = chat ? [chat.orchestration, ...[...(chat.runs || [])].reverse()].filter(Boolean) : [];
   const run = runs.find(r => r.id === nav.runId) || runs[0];
   const live = Boolean(chat && run && !run.finishedAt && state.running.includes(chat.id));
   const now = useNow(live);
   const feed = run?.feed || [];
+  const totalMessages = (chat?.runs || []).reduce((n, r) => n + (r.feed?.length || 0), 0) + (chat?.orchestration?.feed?.length || 0);
   const choosePanel = value => { const next = panel === value ? 'none' : value; setPanel(next); try { localStorage.setItem('deylan.devPanel', next); } catch {} };
   // Follow the conversation like Discord: stay at the newest message unless you scrolled up to read.
   const lastText = feed.length ? `${feed.at(-1).id}:${feed.at(-1).status || ''}:${feed.at(-1).text?.length}` : '';
   const toBottom = (smooth = false) => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); stick.current = true; setUnseen(0); };
   useEffect(() => { stick.current = true; requestAnimationFrame(() => toBottom()); }, [run?.id, chat?.id]);
-  useEffect(() => { if (stick.current) requestAnimationFrame(() => toBottom()); else setUnseen(n => n + 1); }, [feed.length, lastText, live]);
+  useEffect(() => { if (stick.current) requestAnimationFrame(() => toBottom()); else setUnseen(n => n + 1); }, [totalMessages, lastText, live]);
   const onScroll = e => { const el = e.currentTarget; const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80; stick.current = atBottom; if (atBottom) setUnseen(0); };
   if (!chat || !run) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Dev team channel"><EmptyState icon="hash" title="No Dev Mode run here yet" action={chat && <Button onClick={() => navigate({ area: chat.projectId ? 'project' : 'home', chatId: chat.id })}>Back to the chat</Button>}>Turn on Dev Mode and send a request; the team works in its own channel.</EmptyState></section>;
   const prompt = chat.messages.find(m => m.id === run.userMessageId);
-  const startIndex = chat.messages.findIndex(m => m.id === run.userMessageId);
-  const answer = startIndex >= 0 ? chat.messages.slice(startIndex + 1).find(m => m.role === 'assistant') : null;
   const name = channelName(chat);
-  const send = async e => {
-    e.preventDefault(); const value = text.trim(); if (!value || sending) return;
-    setSending(true);
+  // A run is starting while the last one already finished: the chat is busy, so a message is a note for the new run.
+  const busy = state.running.includes(chat.id);
+  const send = async value => {
     try {
-      // While the team works a message is a note for them; otherwise it starts the next Dev Mode run here.
-      if (live) { await api.call('teamNote', { chatId: chat.id, text: value }); }
+      // While the team works a message is a note for them; otherwise it continues the work in a new run, in this same channel.
+      if (busy) await api.call('teamNote', { chatId: chat.id, text: value });
       else { if (!chat.team) await action('updateChat', { id: chat.id, team: true }); await api.call('send', { chatId: chat.id, text: value, images: [], files: [] }); navigate({ runId: null }); }
-      setText('');
-    } catch (error) { toast(error.message, { tone: 'danger' }); } finally { setSending(false); }
+      stick.current = true; return true;
+    } catch (error) { toast(error.message, { tone: 'danger' }); return false; }
   };
-  // The conversation: your request, the team's messages, then the final answer.
-  const entries = [
-    ...(prompt ? [{ id: `prompt-${prompt.id}`, at: prompt.at, author: 'you', name: 'You', kind: 'user', text: prompt.text }] : []),
-    ...feed,
-    ...(answer && run.finishedAt ? [{ id: `answer-${answer.id}`, at: answer.at, author: 'director', name: run.agents.find(a => a.id === 'director')?.member?.name || 'Director', member: run.agents.find(a => a.id === 'director')?.member, role: run.agents.find(a => a.id === 'director')?.role, kind: 'answer', text: answer.text }] : []),
-  ];
+  // The whole conversation of this channel: every run in order, each with your message, the team's messages and the answer.
+  const rows = useMemo(() => {
+  const history = [...(chat.runs || []), chat.orchestration].filter(Boolean).sort((x, y) => (x.startedAt || 0) - (y.startedAt || 0));
+  const runOf = new Map(); const entries = [];
+  history.forEach((r, index) => {
+    const ask = chat.messages.find(m => m.id === r.userMessageId);
+    const at = chat.messages.findIndex(m => m.id === r.userMessageId);
+    // This run's answer: the first reply before the next prompt (never a later run's answer).
+    const after = at >= 0 ? chat.messages.slice(at + 1) : []; const next = after.findIndex(m => m.role === 'user' && !m.toolCapture);
+    const reply = (next < 0 ? after : after.slice(0, next)).find(m => m.role === 'assistant') || null;
+    const director = (r.agents || []).find(x => x.id === 'director');
+    const list = [
+      ...(index > 0 ? [{ id: `run-${r.id}`, at: r.startedAt || ask?.at || 0, kind: 'run-divider', text: '' }] : []),
+      ...(ask ? [{ id: `prompt-${ask.id}`, at: ask.at, author: 'you', name: 'You', kind: 'user', text: String(ask.text || '') }] : []),
+      ...(r.feed || []).filter(f => f && typeof f === 'object').map(f => ({ ...f, text: String(f.text ?? ''), name: f.name || 'Deylan' })),
+      ...(reply && r.finishedAt ? [{ id: `answer-${reply.id}`, at: reply.at, author: 'director', name: director?.member?.name || 'Director', member: director?.member, role: director?.role, kind: 'answer', text: String(reply.text || '') }] : []),
+    ];
+    for (const entry of list) { runOf.set(entry.id, r); entries.push(entry); }
+  });
   const byId = new Map(entries.map(f => [f.id, f]));
   let previous = null; const rows = [];
   for (const entry of entries) {
+    const entryRun = runOf.get(entry.id) || run;
+    if (entry.kind === 'run-divider') { rows.push(<li key={entry.id} className={dc('divider') + ' dc-day dch-run-divider'} role="separator"><span>New run · {new Date(entry.at).toLocaleTimeString(undefined, { timeStyle: 'short' })}</span></li>); previous = null; continue; }
     if (!previous || !sameDay(previous.at, entry.at)) rows.push(<DayDivider key={`day-${entry.id}`} at={entry.at}/>);
     if (entry.kind === 'action') { rows.push(<li key={entry.id} className="dc-row action dch-action"><Action entry={entry}/></li>); previous = { ...entry, author: null }; continue; }
     const grouped = previous && previous.author === entry.author && entry.at - previous.at < GROUP && !entry.replyTo && !['plan', 'answer', 'final'].includes(entry.kind) && sameDay(previous.at, entry.at);
-    rows.push(<Message key={entry.id} run={run} entry={entry} grouped={grouped} reply={entry.replyTo && byId.get(entry.replyTo)}/>);
+    rows.push(<Message key={entry.id} run={entryRun} entry={entry} grouped={grouped} reply={entry.replyTo && byId.get(entry.replyTo)}/>);
     previous = entry;
   }
+  return rows;
+  }, [chat.messages, chat.runs, chat.orchestration, run]);
   const typing = run.agents.filter(n => LIVE.has(n.status));
   const openIssues = run.openIssues || [];
   return <section className={dc('chat') + ' deylan-chat-view deylan-dev-channel'} aria-label="Dev team channel">
@@ -170,7 +204,7 @@ export function DevChannelView() {
       <div className={dc('chatContent') + ' deylan-chat'} data-deylan-region="chat">
         {!live && (run.status === 'Stopped' || run.status === 'Needs your input') && <div className={dc('settingsCard') + ' dch-stopped'} role="region" aria-label={run.status === 'Stopped' ? 'Run stopped' : 'Needs your input'}><Icon name={run.status === 'Stopped' ? 'stop' : 'info'} size={16}/><span><strong>{run.status === 'Stopped' ? 'You stopped the team.' : 'The team needs you.'}</strong> {run.status === 'Stopped' ? 'Tell them what you don\'t like or what to change: they continue from where they stopped, keeping the rest.' : (run.blocked || openIssues.find(i => i.needsUser)?.text || 'Answer below and they continue.')}</span></div>}
         {openIssues.length > 0 && !live && run.status !== 'Needs your input' && <div className={dc('settingsCard') + ' dch-open'} role="region" aria-label="Still open"><Icon name="warning" size={16}/><span><strong>{openIssues.length} item{openIssues.length === 1 ? '' : 's'} still open.</strong> {openIssues.map(i => `${i.role}: ${i.text}`).join(' · ').slice(0, 220)}</span>
-          <Button size="sm" icon="refresh" onClick={() => setText(`Continue the unfinished work. Verify what is already done, then finish:\n${openIssues.map(i => `- ${i.role}: ${i.text}`).join('\n')}`)}>Continue the run</Button></div>}
+          <Button size="sm" icon="refresh" onClick={() => setPrefill({ n: Date.now(), text: `Continue the unfinished work. Verify what is already done, then finish:\n${openIssues.map(i => `- ${i.role}: ${i.text}`).join('\n')}` })}>Continue the run</Button></div>}
         <div className={dc('messagesWrapper') + ' deylan-messages-wrapper'}>
           <ScrollArea ref={scroller} onScroll={onScroll} variant="auto" discord="messagesScroller" className="deylan-message-list conversation dch-scroller" data-deylan-region="messages">
             <div className={dc('scrollerContent') + ' scroller-content'}>
@@ -184,14 +218,9 @@ export function DevChannelView() {
           </ScrollArea>
         </div>
         {unseen > 0 && <button type="button" className="dch-jump" onClick={() => toBottom(true)}>New messages · Jump to present <Icon name="chevron" size={14}/></button>}
-        <form className={dc('form') + ' dch-form'} onSubmit={send} aria-label="Message the team">
-          <div className={dc('channelTextArea') + ' dch-textarea'}>
-            <textarea aria-label={`Message #${name}`} rows={1} placeholder={live ? `Message #${name} — the team reads it on their next step` : run.status === 'Stopped' ? `Tell the team what to change — they continue from where they stopped` : run.status === 'Needs your input' ? `Answer the team — they continue from here` : `Message #${name} to start another Dev Mode run`} value={text} disabled={sending} maxLength={live ? 2000 : 20000}
-              onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) send(e); }}/>
-            <IconButton icon="send" label="Send" type="submit" disabled={!text.trim() || sending}/>
-          </div>
+        <ChannelComposer name={name} placeholder={busy ? `Message #${name} — the team reads it on their next step` : run.status === 'Stopped' ? `Tell the team what to change — they continue from where they stopped` : run.status === 'Needs your input' ? `Answer the team — they continue from here` : `Message #${name} to start another Dev Mode run`} maxLength={busy ? 2000 : 20000} onSend={send} prefill={prefill}>
           <div className="dc-typing dch-typing" aria-live="polite">{live && typing.length > 0 && <><span className="dots"><i/><i/><i/></span><span><strong>{typing.slice(0, 3).map(n => n.member?.name || n.role).join(', ')}</strong>{typing.length > 3 ? ` and ${typing.length - 3} more` : ''} {typing.length === 1 ? 'is' : 'are'} {typing.some(n => n.responseChars > 0) ? 'typing' : 'working'}…</span></>}</div>
-        </form>
+        </ChannelComposer>
       </div>
       {panel !== 'none' && <aside className={dc('membersWrap', panel === 'members' && 'membersContainer') + ' dch-side'} aria-label={panel === 'details' ? 'Run details' : 'Team members'}>
         {panel === 'details' ? <Details run={run} now={now}/> : <Members run={run}/>}
