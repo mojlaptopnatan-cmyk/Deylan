@@ -1,11 +1,13 @@
 /* Full-window settings layer: category sidebar on the left, page on the right. */
 .deylan-settings { position: fixed; inset: var(--titlebar-height) 0 0 0; z-index: 600; display: flex; animation: deylan-settings-in 180ms cubic-bezier(.2, .9, .3, 1); }
-.deylan-settings-view { flex: 1; display: flex; min-width: 0; background: var(--background-base-low); }
-.deylan-settings-sidebar-region { flex: 1 0 218px; display: flex; justify-content: flex-end; background: var(--background-base-lower); }
+/* Paint on Discord's themeable surfaces, not their structural wrappers.
+   Otherwise a translucent scroller still reveals an opaque Deylan panel. */
+.deylan-settings-view { flex: 1; display: flex; min-width: 0; background: transparent; }
+.deylan-settings-sidebar-region { flex: 1 0 218px; display: flex; justify-content: flex-end; background: transparent; }
 .deylan-settings-content-region { flex: 1 1 800px; display: flex; min-width: 0; background: var(--background-base-low); }
 .deylan-settings-transition { flex: 1; display: flex; min-width: 0; }
 @keyframes deylan-settings-in { from { opacity: 0; transform: scale(1.04); } }
-.deylan-settings-nav { display: flex; justify-content: flex-end; }
+.deylan-settings-nav { flex: 1; display: flex; justify-content: flex-end; background: var(--background-base-lower); }
 .deylan-settings-nav nav { width: 218px; padding: 60px 6px 40px 20px; }
 .deylan-settings-nav .nav-heading { padding: 6px 10px; color: var(--channels-default); font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
 .deylan-settings-nav .nav-item { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 2px; padding: 6px 10px; border-radius: var(--radius-small); color: var(--interactive-normal); font-size: 15px; font-weight: 500; line-height: 20px; text-align: left; }

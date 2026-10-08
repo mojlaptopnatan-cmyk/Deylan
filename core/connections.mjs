@@ -66,7 +66,10 @@ export class Connections{
   try{
    const discovery=await this.discover(),app=discovery.applications[kind];this.update(kind,{diagnostics:[{label:'Application installed',ok:app.installed},{label:'Application running',ok:this.running.some(p=>p.ProcessName?.toLowerCase()===d.target.toLowerCase())}]});
    config=this.store.data.settings.mcp.find(c=>c.integration===kind);const imported=this.discovered.find(c=>d.matches(c.input));if(!config&&imported)config=this.save(imported.input,kind);
-   if(kind==='roblox'&&(!config||repair)&&app.server){const windows=(this.discoveryOptions.platform||process.platform)==='win32';config=this.save({id:config?.id,name:d.name,command:windows?'cmd.exe':app.server,args:windows?['/d','/s','/c','"'+app.server+'"']:[],enabledGlobally:true},kind);config.verifiedUpstream=true;this.store.save();}
+   // Studio updates and imported client settings can leave an obsolete launcher.
+   // Use the current official launcher on every connect, retaining identity,
+   // project references, encrypted environment metadata and Studio selection.
+   if(kind==='roblox'&&app.server){const previous=config,windows=(this.discoveryOptions.platform||process.platform)==='win32';config=this.save({id:previous?.id,name:d.name,command:windows?'cmd.exe':app.server,args:windows?['/d','/s','/c','"'+app.server+'"']:[],enabledGlobally:previous?.enabledGlobally??true},kind);Object.assign(config,{verifiedUpstream:true},previous?{studioId:previous.studioId,envKeys:previous.envKeys,headerKeys:previous.headerKeys}:{});this.store.save();}
    if(kind==='blender'&&!config&&!install){const executable=await findExecutable('mcp-for-blender',this.discoveryOptions)||await findExecutable('blender-mcp',this.discoveryOptions);if(executable)config=this.save({name:'Blender',command:executable,args:[],enabledGlobally:true},kind);}
    if(kind==='blender'&&(!config||install)){
     if(!app.installed&&!imported)throw new Error('Blender was not found. Install Blender and open it once, then reconnect.');

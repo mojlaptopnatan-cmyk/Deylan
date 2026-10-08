@@ -3,16 +3,17 @@ import { Button } from '../components/Button.jsx';
 import { Badge, Notice, Presence } from '../components/Display.jsx';
 import { Field, NativeSelect, TextArea, TextInput, Tabs } from '../components/Controls.jsx';
 import { useApp } from '../AppContext.js';
+import { dc } from '../theme/discord.js';
 
 const STATUS_TONE = { connected: 'success', error: 'danger', 'needs-install': 'warning' };
 const statusLabel = (status, active) => status === 'connected' ? 'Connected' : active ? status[0].toUpperCase() + status.slice(1) + '…' : status === 'needs-install' ? 'Setup available' : status === 'error' ? 'Error' : 'Not connected';
 
 /** Roblox Studio or Blender: connect, repair, Studio targeting, tools and diagnostics. */
 export function IntegrationPanel({ kind }) {
-  const { state, action, project } = useApp(); const [busy, setBusy] = useState(null);
+  const { state, action, project, settingsOpen } = useApp(); const [busy, setBusy] = useState(null);
   async function perform(key, method, params) { setBusy(key); try { return await action(method, params); } catch {} finally { setBusy(null); } }
   const c = state.connections[kind]; const active = ['checking', 'installing', 'connecting'].includes(c.status);
-  return <section className="settings-group connection-card" aria-label={c.name}>
+  return <section className={(settingsOpen ? dc('settingsCard') + ' ' : '') + 'settings-group connection-card'} aria-label={c.name}>
     <div className="group-header"><Presence status={c.status === 'connected' ? 'online' : c.status === 'error' ? 'failed' : active ? 'working' : 'offline'}/><h3>{c.name}</h3><Badge tone={STATUS_TONE[c.status] || 'neutral'}>{statusLabel(c.status, active)}</Badge></div>
     <div className="group-body">
       <p className="subtext">{kind === 'roblox' ? 'Official Studio MCP' : 'MCP for Blender · community integration'}</p>
@@ -40,10 +41,10 @@ function ToolList({ tools }) {
 
 /** A user-added MCP server. */
 export function ServerPanel({ server: c, onRemoved }) {
-  const { state, action } = useApp(); const [busy, setBusy] = useState(null);
+  const { state, action, settingsOpen } = useApp(); const [busy, setBusy] = useState(null);
   async function perform(key, method, params) { setBusy(key); try { return await action(method, params); } catch {} finally { setBusy(null); } }
   const status = state.mcpStatus[c.id]?.status || 'disconnected';
-  return <section className="settings-group connection-card" aria-label={c.name}>
+  return <section className={(settingsOpen ? dc('settingsCard') + ' ' : '') + 'settings-group connection-card'} aria-label={c.name}>
     <div className="group-header"><Presence status={status === 'connected' ? 'online' : status === 'error' ? 'failed' : 'offline'}/><h3>{c.name}</h3><Badge tone={STATUS_TONE[status] || 'neutral'}>{status}</Badge></div>
     <div className="group-body">
       {state.mcpStatus[c.id]?.error && <Notice tone="danger">{state.mcpStatus[c.id].error}</Notice>}
@@ -62,7 +63,7 @@ export function ServerPanel({ server: c, onRemoved }) {
 
 /** Automatic / local / remote MCP server form. */
 export function MCPAddForm({ created }) {
-  const { action } = useApp();
+  const { action, settingsOpen } = useApp();
   const [mode, setMode] = useState('automatic'), [name, setName] = useState(''), [source, setSource] = useState(''), [command, setCommand] = useState(''), [args, setArgs] = useState(''), [cwd, setCwd] = useState(''), [url, setURL] = useState(''), [transport, setTransport] = useState('http'), [environment, setEnvironment] = useState(''), [headers, setHeaders] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const entries = text => Object.fromEntries(text.split('\n').filter(x => x.trim()).map(line => { const i = line.indexOf('='); if (i < 1) throw new Error('Use NAME=value, one per line.'); return [line.slice(0, i).trim(), line.slice(i + 1)]; }));
   async function submit(event) {
@@ -70,7 +71,7 @@ export function MCPAddForm({ created }) {
     try { const config = await action('addMCP', { name, mode, source, command, args: args.split('\n').filter(Boolean), cwd, url, transport: mode === 'remote' ? transport : 'stdio', env: entries(environment), headers: entries(headers) }); await action('startMCP', { id: config.id }); created?.(config); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  return <form className="mcp-add-form settings-group" onSubmit={submit}>
+  return <form className={(settingsOpen ? dc('settingsCard') + ' ' : '') + 'mcp-add-form settings-group'} onSubmit={submit}>
     <div className="group-body">
       <Tabs variant="pills" label="Connection type" value={mode} onChange={setMode} items={['automatic', 'local', 'remote'].map(m => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }))}/>
       <Field label="Connection name">{id => <TextInput id={id} value={name} onChange={e => setName(e.target.value)} placeholder="Name this connection" required={mode !== 'automatic'}/>}</Field>

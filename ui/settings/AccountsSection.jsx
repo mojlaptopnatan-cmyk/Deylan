@@ -5,6 +5,7 @@ import { Field, Switch, TextInput } from '../components/Controls.jsx';
 import { SettingsRow } from '../components/Navigation.jsx';
 import { useApp } from '../AppContext.js';
 import { providerLabel } from '../lib/api.js';
+import { dc } from '../theme/discord.js';
 
 export function AccountsSection() {
   const { state, action } = useApp();
@@ -17,7 +18,7 @@ export function AccountsSection() {
       const pending = !['idle', 'connected', 'error', undefined].includes(account.phase);
       const activeSubscription = state.settings.accountMethods?.[provider] === 'subscription' || (!state.settings.accountMethods?.[provider] && account.connected);
       const connected = state.accounts[provider];
-      return <section key={provider} className="settings-group" aria-label={providerLabel(provider)}>
+      return <section key={provider} className={dc('settingsCard') + ' settings-group'} aria-label={providerLabel(provider)}>
         <div className="group-header"><Avatar kind="agent" name={providerLabel(provider)} size={36} status={connected ? 'online' : 'offline'}/><h3>{providerLabel(provider)}</h3><Badge tone={connected ? 'success' : 'neutral'}>{connected ? activeSubscription ? 'Signed in' : 'API key connected' : 'Not connected'}</Badge></div>
         <div className="group-body">
           <p className="subtext">{provider === 'openai' ? 'Connect through the official Codex agent with your ChatGPT account.' : 'Connect through the official Claude Code agent with your Claude subscription.'}</p>
@@ -65,7 +66,7 @@ function GeminiAccount({ keys, setKeys, busy, setBusy }) {
     event.preventDefault(); setBusy('gemini');
     try { await action('connectAccount', { provider: 'gemini', key: keys.gemini }, 'Gemini connected.'); setKeys(k => ({ ...k, gemini: '' })); } catch {} finally { setBusy(null); }
   };
-  return <section className="settings-group" aria-label="Gemini">
+  return <section className={dc('settingsCard') + ' settings-group'} aria-label="Gemini">
     <div className="group-header"><Avatar kind="agent" name="Gemini" size={36} status={connected ? 'online' : 'offline'}/><h3>Gemini</h3><Badge tone={connected ? 'success' : 'neutral'}>{connected ? signedIn ? 'Signed in with Google' : 'API key connected' : 'Not connected'}</Badge></div>
     <div className="group-body">
       <p className="subtext">Sign in with your Google account through the official Gemini CLI (free with Google’s daily limits, or your Google AI plan), or use a Gemini API key.</p>
@@ -106,7 +107,7 @@ function OllamaAccount({ busy, setBusy }) {
     event.preventDefault(); setBusy('ollama');
     try { await action('connectOllama', { url }, connected ? 'Local models refreshed.' : 'Ollama connected.'); } catch {} finally { setBusy(null); }
   };
-  return <section className="settings-group" aria-label="Ollama">
+  return <section className={dc('settingsCard') + ' settings-group'} aria-label="Ollama">
     <div className="group-header"><Avatar kind="agent" name="Ollama" size={36} icon="terminal" status={connected ? 'online' : 'offline'}/><h3>Local models (Ollama)</h3><Badge tone={connected ? 'success' : 'neutral'}>{connected ? `${count} model${count === 1 ? '' : 's'}` : 'Not connected'}</Badge></div>
     <div className="group-body">
       <p className="subtext">Run models on your own computer with Ollama: free, private and works offline. Install Ollama, pull a model (for example <code>ollama pull qwen3</code>), then connect. Small local models are best for quick replies.</p>

@@ -1,4 +1,55 @@
-# Validation record — 2026-10-07
+# Validation record
+
+## 0.9.3 Settings theme compatibility — 2026-10-08
+
+Based on latest main `50858736bdc8b670abc31f50fc2249dedb204ec3`
+(0.9.2, including the Windows Roblox MCP startup fix).
+
+- Reproduced the Settings sidebar wrapper painting an opaque default background
+  behind a translucent BetterDiscord scroller in actual Chromium.
+- Structural Settings wrappers are transparent. The default sidebar color is
+  painted on the scroller, which themes already target, and still fills the
+  entire sidebar without changing its default palette.
+- Settings exposes both standard and newer Discord user-settings class names
+  for the sidebar, headings, active items and content. Account/model cards and
+  MCP cards shown inside Settings expose Discord's card classes. MCP cards in
+  the main workspace keep their previous class list.
+- `scripts/test-settings-themes.mjs` passed in Chromium with older and newer
+  selector fixtures: navigation/content/card transparency, live Custom CSS,
+  switching sections, restoring the default, and unchanged chat styling.
+- Also rendered and visually inspected upstream ClearVision v7's actual
+  stylesheet and configuration with an offline gradient backdrop. Background,
+  translucent cards, section labels and selected navigation were themed. Remote
+  fonts/icons/wallpaper were excluded from this offline check.
+- All 29 theme/Discord DOM/store tests and the JavaScript check passed.
+- The broad all-feature UI harness was stopped after the headless graphics
+  runtime stalled; it did not complete. The focused Settings harness above
+  completed, and no full Windows GUI check on the user's PC is claimed.
+
+## 0.9.2 Roblox MCP startup repair — 2026-10-08
+
+Based on latest main `b7c94807a962f4c38809fd1eb3c3405481561f9d`
+(Claude's 0.9.1 release). Existing features and UI are retained.
+
+- Reproduced missing Windows CMD verbatim quoting and loss of launcher stderr
+  in new regression tests before changing the implementation.
+- MCP CMD commands now use CMD command-string quoting without Node argv
+  backslash escaping, including the official Roblox batch launcher.
+- Connect refreshes the installed official launcher, preserving the saved
+  server ID, selected Studio, project references and connection settings.
+- Failed startup reports the exit code and bounded stderr after stream drainage;
+  failed startup no longer schedules blind retries. Integration reconnection
+  repeats live application health checks.
+- Added a Windows-only actual batch-process test under a path with spaces,
+  an ampersand and Unicode. It verifies the original escaping fails, the new
+  launch reaches initialize/tool discovery/live state, and a stale saved
+  launcher is repaired by ordinary Connect.
+- Local verification: 194 tests, 188 passed, six platform/environment skips,
+  no failures; JavaScript check and renderer/main builds passed.
+- A real connection to the user's Roblox Studio is still a user-side check;
+  this environment cannot operate their Windows desktop.
+
+## Earlier validation — 2026-10-07
 
 This is an implemented first build. It is not a fully validated Windows release.
 

@@ -50,9 +50,9 @@ export function SettingsLayer({ initial, close }) {
         <ScrollArea discord="settingsSidebarScroller" className="deylan-settings-nav" data-deylan-region="settings-nav">
           <nav className={dc('settingsSidebar')} aria-label="Settings sections">
             <div className={dc('settingsSide') + ' settings-side'}>
-              {GROUPS.map(([heading, items], i) => <div key={heading} className="nav-group">
+              {GROUPS.map(([heading, items], i) => <div key={heading} className={dc('settingsNavSection') + ' nav-group'}>
                 {i > 0 && <div className={dc('settingsSeparator') + ' nav-separator'}/>}
-                <div className={dc('settingsHeader') + ' nav-heading'}>{heading}</div>
+                <div className={dc('settingsHeader') + ' nav-heading'}><span className={dc('settingsLabel')}>{heading}</span></div>
                 {items.map(([name]) => <button key={name} type="button" className={dc('settingsItem', section === name && 'settingsItemSelected') + ' nav-item ' + (section === name ? 'selected' : '')} aria-current={section === name ? 'page' : undefined} onClick={() => setSection(name)}>
                   {name}{name === 'Accounts' && !signedIn && <Badge tone="danger">!</Badge>}{name === 'Themes' && state.themes.activeId !== 'deylan-default' && <Badge tone="accent">On</Badge>}
                 </button>)}
@@ -66,7 +66,7 @@ export function SettingsLayer({ initial, close }) {
       <div className={dc('settingsContentRegion') + ' deylan-settings-content-region'}>
         <div className={dc('settingsTransitionWrap') + ' deylan-settings-transition'}>
           <ScrollArea variant="auto" discord="settingsContentScroller" className="deylan-settings-content" data-deylan-region="settings-content">
-            <div className={dc('settingsContentColumn') + ' page'} key={section}><h2>{section}</h2><Section close={close} go={setSection}/></div>
+            <div className={dc('settingsContentColumn') + ' page'} key={section}><h2 className={dc('settingsContentHeader')}>{section}</h2><Section close={close} go={setSection}/></div>
             <div className={dc('settingsToolsContainer') + ' settings-tools'}>
               <div className={dc('settingsTools') + ' settings-close'}><button type="button" className={dc('settingsCloseButton')} aria-label="Close settings" onClick={close}><Icon name="close" size={18}/></button><span className={dc('settingsKeybind')} aria-hidden="true">ESC</span></div>
             </div>
