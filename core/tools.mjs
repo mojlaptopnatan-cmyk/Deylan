@@ -5,6 +5,7 @@ import path from 'node:path';
 import { sensitivePath, enumerate } from './context.mjs';
 import { runProcess } from './process.mjs';
 import { hashText } from './undo.mjs';
+import { RENDER_TOOL, RENDER_ROUNDS, renderCheck, blenderClient } from './blender-loop.mjs';
 import { REMEMBER_TOOL, memoryList, addMemory, removeMemory } from './memory.mjs';
 import { PLAYTEST_TOOL, PLAYTEST_ROUNDS, playtest, robloxClient, RUN_TESTS_TOOL, TESTS_FOLDER, runSavedTests } from './playtest.mjs';
 
@@ -54,6 +55,7 @@ export class Tools {
     const tools = [...BUILTIN_TOOLS.map(({ category, ...t }) => t), REMEMBER_TOOL];
     // The playtest loop is offered while Roblox Studio is connected.
     const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) { tools.push(PLAYTEST_TOOL); if (project && studio.tools.some(t => t.name === 'run_script_in_play_mode')) tools.push(RUN_TESTS_TOOL); }
+    const blender = blenderClient(this.mcp); if (blender && (project?.mcpIds?.includes(blender.config.id) || blender.config.enabledGlobally)) tools.push(RENDER_TOOL);
     this.routes = new Map();
     for(const[id,client]of this.mcp){
       if(!(project?.mcpIds?.includes(id)||client.config.enabledGlobally)||client.status!=='connected'||client.healthReady===false)continue;
@@ -74,7 +76,7 @@ export class Tools {
     if (Array.isArray(names) && names.length) { const wanted = new Set(names.map(String)); tests = tests.filter(t => wanted.has(t.name)); if (!tests.length) throw new Error(`No saved tests named ${names.join(', ')}.`); }
     return tests.sort((a, b) => a.name.localeCompare(b.name));
   }
-  isReadOnly(name) {if(['roblox_playtest','roblox_run_tests','remember'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
+  isReadOnly(name) {if(['roblox_playtest','roblox_run_tests','remember','blender_render'].includes(name))return false;const route=this.routes?.get(name);return route?readOnlyMCP(route.client.config,route.tool):['list_files','read_file','search_files','desktop_screenshot','list_processes'].includes(name);}
   async file(project, input, signal) {
     if (!project) throw new Error('Select a project before accessing files.');
     if (typeof input !== 'string' || !input || input.includes('\0') || (process.platform === 'win32' && input.includes(':') && !path.isAbsolute(input))) throw new Error('Invalid file path.');
@@ -112,6 +114,15 @@ export class Tools {
       if (args.action === 'forget') { const removed = removeMemory(list, String(args.id || '')); this.store.save(); return { forgotten: removed.text }; }
       const entry = addMemory(list, args.text, { source: 'deylan', chatId: chatId || null }); this.store.save();
       return { remembered: entry.text, id: entry.id, scope: project ? 'project' : 'personal' };
+    }
+    if (name === RENDER_TOOL.name) {
+      validateArguments(args, RENDER_TOOL.schema);
+      const client = blenderClient(this.mcp); if (!client) throw new Error('Blender is not connected. Connect it in Connections.');
+      this.renders ||= new WeakMap(); const round = (signal && this.renders.get(signal) || 0) + 1;
+      if (round > RENDER_ROUNDS) throw new Error(`The render limit (${RENDER_ROUNDS} per task) is reached. Report what still differs to the user.`);
+      await this.permissions.request(project?.id, 'external_tool', { server: client.config.name, tool: 'Render in Blender', arguments: { quality: args.quality || 'preview', ...(args.goal ? { goal: args.goal } : {}) }, round: `${round} of ${RENDER_ROUNDS}` }, signal);
+      if (signal) this.renders.set(signal, round);
+      return renderCheck(client, args, { signal, round });
     }
     if (name === RUN_TESTS_TOOL.name) {
       validateArguments(args, RUN_TESTS_TOOL.schema);
