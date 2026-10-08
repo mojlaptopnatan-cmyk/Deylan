@@ -1,6 +1,6 @@
 import { DevRunLink } from '../views/DevChannelView.jsx';
 import { ErrorBoundary } from '../components/ErrorBoundary.jsx';
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseBlocks, Blocks, HighlightedCode } from '../lib/markdown.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Avatar, Badge } from '../components/Display.jsx';
@@ -97,19 +97,20 @@ function InsertResult({ message: m }) {
   </details>;
 }
 
-function ToolResult({ message: m, chatId, running }) {
+const ToolResult = memo(function ToolResult({ message: m, chatId, running }) {
+  const undo = useUndo(chatId); // before any early return: hooks run on every render
   if (m.name === 'roblox_run_tests' && Array.isArray(m.result?.results)) return <TestResults message={m}/>;
   if (m.ui?.kind === 'marketplace' && !m.result?.error) return <MarketplaceResults message={m} chatId={chatId}/>;
   if (m.ui?.kind === 'icons' && !m.result?.error) return <IconResults message={m}/>;
   if (m.name === 'roblox_insert_asset' && m.result?.inserted) return <InsertResult message={m}/>;
-  const failed = Boolean(m.result?.error); const undo = useUndo(chatId); const u = m.undo;
+  const failed = Boolean(m.result?.error); const u = m.undo;
   return <details className={'deylan-tool-result ' + (failed ? 'failed' : '') + (u?.undoneAt ? ' undone' : '')}>
     <summary><Icon name={failed ? 'close' : 'wrench'} size={16}/>{u ? <span className="change">{CHANGE[u.kind]} <code>{u.kind === 'move' ? `${u.fromPath} → ${u.path}` : u.path}</code></span> : m.name.replaceAll('_', ' ')}<small>{failed ? 'Declined or failed' : u?.undoneAt ? 'Undone' : 'Tool result'} · {shortTime(m.at)}</small>
       {u && !u.undoneAt && <Button variant="ghost" size="sm" icon="refresh" className="undo-button" disabled={running} onClick={e => { e.preventDefault(); undo([m.id]); }}>Undo</Button>}
       <Icon name="chevron" size={16}/></summary>
     <pre>{JSON.stringify(m.result, null, 2)}</pre>
   </details>;
-}
+});
 
 /** Answers that can be retried on another model: every connected, unlocked model. */
 function retryModels(state) {
@@ -140,7 +141,8 @@ function EditPrompt({ message: m, chatId, close }) {
   </div>;
 }
 
-function ChatMessage({ message: m, start, copy, chat, running }) {
+// Only re-renders when its own message (or how it is shown) changes.
+const ChatMessage = memo(function ChatMessage({ message: m, start, copy, chat, running }) {
   const { state, action, safely, navigate } = useApp(); const menu = useMenu();
   const [editing, setEditing] = useState(false); const article = useRef();
   const user = m.role === 'user';
@@ -182,7 +184,7 @@ function ChatMessage({ message: m, start, copy, chat, running }) {
       </div>}
     </div>
   </li>;
-}
+}, (a, b) => a.message === b.message && a.start === b.start && a.running === b.running && a.copy === b.copy && a.chat.id === b.chat.id && a.chat.team === b.chat.team);
 
 /** End of a reply that changed files: how many, and one button to undo them all. */
 function ChangesBar({ chatId, changes, running }) {
@@ -197,7 +199,7 @@ function ChangesBar({ chatId, changes, running }) {
 
 export function MessageList({ chat }) {
   const { action, safely, running } = useApp();
-  const copy = text => safely(action('copyText', { text }, 'Copied'));
+  const copy = useCallback(text => action('copyText', { text }, 'Copied').catch(() => {}), [action]);
   // File changes per reply: shown together after the reply's last message.
   const endsOfTurns = new Map(); let turn = [];
   chat.messages.forEach((m, i) => {

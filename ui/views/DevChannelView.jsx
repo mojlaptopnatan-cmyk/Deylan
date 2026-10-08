@@ -135,11 +135,10 @@ export function DevChannelView() {
   useEffect(() => { stick.current = true; requestAnimationFrame(() => toBottom()); }, [run?.id, chat?.id]);
   useEffect(() => { if (stick.current) requestAnimationFrame(() => toBottom()); else setUnseen(n => n + 1); }, [totalMessages, lastText, live]);
   const onScroll = e => { const el = e.currentTarget; const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80; stick.current = atBottom; if (atBottom) setUnseen(0); };
-  if (!chat || !run) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Dev team channel"><EmptyState icon="hash" title="No Dev Mode run here yet" action={chat && <Button onClick={() => navigate({ area: chat.projectId ? 'project' : 'home', chatId: chat.id })}>Back to the chat</Button>}>Turn on Dev Mode and send a request; the team works in its own channel.</EmptyState></section>;
-  const prompt = chat.messages.find(m => m.id === run.userMessageId);
-  const name = channelName(chat);
+  const prompt = chat?.messages.find(m => m.id === run?.userMessageId);
+  const name = chat ? channelName(chat) : '';
   // A run is starting while the last one already finished: the chat is busy, so a message is a note for the new run.
-  const busy = state.running.includes(chat.id);
+  const busy = Boolean(chat && state.running.includes(chat.id));
   const send = async value => {
     try {
       // While the team works a message is a note for them; otherwise it continues the work in a new run, in this same channel.
@@ -150,6 +149,7 @@ export function DevChannelView() {
   };
   // The whole conversation of this channel: every run in order, each with your message, the team's messages and the answer.
   const rows = useMemo(() => {
+  if (!chat || !run) return [];
   const history = [...(chat.runs || []), chat.orchestration].filter(Boolean).sort((x, y) => (x.startedAt || 0) - (y.startedAt || 0));
   const runOf = new Map(); const entries = [];
   history.forEach((r, index) => {
@@ -179,7 +179,9 @@ export function DevChannelView() {
     previous = entry;
   }
   return rows;
-  }, [chat.messages, chat.runs, chat.orchestration, run]);
+  }, [chat?.messages, chat?.runs, chat?.orchestration, run]);
+  // Every hook runs on every render (the run can appear a moment after the channel opens).
+  if (!chat || !run) return <section className={dc('chat') + ' deylan-chat-view'} aria-label="Dev team channel"><EmptyState icon="hash" title="No Dev Mode run here yet" action={chat && <Button onClick={() => navigate({ area: chat.projectId ? 'project' : 'home', chatId: chat.id })}>Back to the chat</Button>}>Turn on Dev Mode and send a request; the team works in its own channel.</EmptyState></section>;
   const typing = run.agents.filter(n => LIVE.has(n.status));
   const openIssues = run.openIssues || [];
   return <section className={dc('chat') + ' deylan-chat-view deylan-dev-channel'} aria-label="Dev team channel">

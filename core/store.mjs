@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 export const newId = () => randomUUID();
 const SAVE_DELAY = 150;
+// Images (screenshots, pasted pictures) live in their own files, written once; the
+// workspace keeps a short reference. Rewriting megabytes of base64 on every save
+// blocked the app while a run was going.
+const IMAGE_REF = 'deylan-image:';
+const IMAGE_MIN = 8192;
+const isRef = value => typeof value === 'string' && /^deylan-image:[0-9a-f]{64}$/.test(value);
 // Stores with unwritten changes are written before the process exits.
 const OPEN = new Set();
 process.once('exit', () => { for (const store of OPEN) { try { store.flush(); } catch { /* Exiting anyway. */ } } });
@@ -19,12 +25,14 @@ export class Store {
   constructor(directory) {
     this.directory = directory;
     this.file = path.join(directory, 'workspace.json');
+    this.imageFolder = path.join(directory, 'images'); this.imageHashes = new Map(); this.delay = SAVE_DELAY; this.generation = 0;
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.data = { version: 1, projects: [], chats: [], chatCategories: [], settings: defaultSettings() };
     if (fs.existsSync(this.file)) {
       const parsed = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       if (parsed.version !== 1 || !Array.isArray(parsed.projects) || !Array.isArray(parsed.chats)) throw new Error('Workspace data is invalid. The existing file was preserved.');
       this.data = { ...parsed, settings: { ...defaultSettings(), ...parsed.settings } };
+      this.loadImages();
     }
     if (!Array.isArray(this.data.chatCategories)) this.data.chatCategories = [];
     // Workspaces from before Gemini was added.
@@ -36,17 +44,64 @@ export class Store {
     for (const chat of this.data.chats) delete chat.mode;
     if (legacyModes) this.flush();
   }
-  /** Schedules a write; bursts of changes (streaming, tool steps) become one write. */
+  /** Puts images back in place of their references, and removes image files nothing uses. */
+  loadImages() {
+    const used = new Set();
+    const walk = value => {
+      if (Array.isArray(value)) { for (let i = 0; i < value.length; i++) { if (isRef(value[i])) value[i] = this.readImage(value[i], used); else if (value[i] && typeof value[i] === 'object') walk(value[i]); } return; }
+      for (const key of Object.keys(value)) { if (isRef(value[key])) value[key] = this.readImage(value[key], used); else if (value[key] && typeof value[key] === 'object') walk(value[key]); }
+    };
+    walk(this.data);
+    try { for (const name of fs.readdirSync(this.imageFolder)) if (/^[0-9a-f]{64}$/.test(name) && !used.has(name)) fs.rmSync(path.join(this.imageFolder, name), { force: true }); } catch { /* No images yet. */ }
+  }
+  readImage(ref, used) {
+    const hash = ref.slice(IMAGE_REF.length); used.add(hash);
+    try { const image = fs.readFileSync(path.join(this.imageFolder, hash), 'utf8'); this.imageHashes.set(image, hash); return image; } catch { return ''; }
+  }
+  /** The workspace as JSON, with each large image written to its own file once. */
+  serialize() {
+    const seen = new Map();
+    const text = JSON.stringify(this.data, (_key, value) => {
+      if (typeof value !== 'string' || value.length < IMAGE_MIN || !value.startsWith('data:image/')) return value;
+      let hash = this.imageHashes.get(value);
+      if (!hash) {
+        hash = createHash('sha256').update(value).digest('hex');
+        const file = path.join(this.imageFolder, hash);
+        if (!fs.existsSync(file)) { fs.mkdirSync(this.imageFolder, { recursive: true, mode: 0o700 }); fs.writeFileSync(file, value, { mode: 0o600 }); }
+      }
+      seen.set(value, hash); return IMAGE_REF + hash;
+    });
+    this.imageHashes = seen; // only images still in the workspace are remembered
+    return text;
+  }
+  /** Schedules a write; bursts of changes (streaming, tool steps) become one write. A big workspace is written less often. */
   save() {
-    if (this.timer) return;
-    this.timer = setTimeout(() => { try { this.flush(); } catch (error) { this.lastSaveError = error; } }, SAVE_DELAY);
-    OPEN.add(this);
+    this.dirty = true; OPEN.add(this);
+    if (this.timer || this.writing) return;
+    this.timer = setTimeout(() => this.persist(), this.delay);
+  }
+  /** The scheduled write: the file is written without blocking the app. */
+  async persist() {
+    this.timer = null; if (!this.dirty) return;
+    this.dirty = false; this.writing = true; const generation = ++this.generation;
+    try {
+      const started = Date.now(); const text = this.serialize();
+      this.delay = Math.min(5000, Math.max(SAVE_DELAY, (Date.now() - started) * 8));
+      const temporary = this.file + '.tmp-' + generation;
+      await fs.promises.writeFile(temporary, text, { mode: 0o600 });
+      // A newer write (flush) already landed: never put older data over it.
+      if (generation === this.generation) await fs.promises.rename(temporary, this.file); else await fs.promises.rm(temporary, { force: true });
+    } catch (error) { this.lastSaveError = error; }
+    finally {
+      this.writing = false;
+      if (this.dirty && !this.timer) this.timer = setTimeout(() => this.persist(), this.delay); else if (!this.dirty) OPEN.delete(this);
+    }
   }
   /** Writes pending changes now (atomically: temporary file, then rename). */
   flush() {
-    clearTimeout(this.timer); this.timer = null; OPEN.delete(this);
+    clearTimeout(this.timer); this.timer = null; this.dirty = false; OPEN.delete(this); ++this.generation;
     const temporary = this.file + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify(this.data), { mode: 0o600 });
+    fs.writeFileSync(temporary, this.serialize(), { mode: 0o600 });
     fs.renameSync(temporary, this.file);
   }
   project(id) {

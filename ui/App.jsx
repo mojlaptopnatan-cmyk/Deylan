@@ -1,4 +1,5 @@
 import { speak } from './lib/speech.js';
+import { mergeChat } from './lib/merge-chat.js';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { DevChannelView } from './views/DevChannelView.jsx';
 import { TasksView, HistoryView, ReviewsView } from './views/WorkViews.jsx';
@@ -73,7 +74,7 @@ function Workspace() {
   useEffect(() => {
     refresh().catch(error => setLoadError(cleanError(error)));
     return api.onEvent(event => {
-      if (event.type === 'chat-updated') setState(s => s && ({ ...s, chats: s.chats.some(c => c.id === event.chat.id) ? s.chats.map(c => c.id === event.chat.id ? event.chat : c) : [event.chat, ...s.chats] }));
+      if (event.type === 'chat-updated') setState(s => s && ({ ...s, chats: s.chats.some(c => c.id === event.chat.id) ? s.chats.map(c => c.id === event.chat.id ? mergeChat(c, event.chat) : c) : [event.chat, ...s.chats] }));
       if (event.type === 'run-start') { setState(s => s && ({ ...s, running: [...new Set([...s.running, event.chatId])] })); setActivity(a => ({ ...a, [event.chatId]: `${event.reason} · ${event.model}` })); }
       if (event.type === 'stream') live.set(event.chatId, { text: event.text, usage: event.usage, actor: event.actor });
       if (event.type === 'chat-updated') { const current = live.get(event.chat.id); if (current?.text) live.set(event.chat.id, { text: '' }); }

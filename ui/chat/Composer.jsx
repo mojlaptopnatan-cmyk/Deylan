@@ -158,13 +158,13 @@ export function Composer() {
       ...rank(projectFileList || [], trigger.query).slice(0, 30).map(f => ({ id: f, label: f.split('/').pop(), detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '', icon: 'files', value: f })),
     ], [trigger?.kind, trigger?.query, projectFileList, commands, project?.members]);
   useEffect(() => setPick(0), [trigger?.kind, trigger?.query]);
-  function useCommand(command) {
+  function runCommand(command) {
     // Commands that need no input run (or send) straight away; others wait for the input.
     if (command.kind === 'action' && !command.input) { setDraft(''); setCaret(0); safely(runAction(command.name, '')); return; }
     const value = `/${command.name} `; pendingCaret.current = 'end'; setDraft(value); setClosedAt(value.length); setFocusTick(t => t + 1);
   }
   function choose(item) {
-    if (item.command) { useCommand(item.command); return; }
+    if (item.command) { runCommand(item.command); return; }
     const insert = `@${item.value} `;
     const next = draft.slice(0, trigger.start) + insert + draft.slice(caret);
     pendingCaret.current = trigger.start + insert.length; setDraft(next);
@@ -199,7 +199,7 @@ export function Composer() {
     <div className={dc('channelTextArea') + ' deylan-composer'} data-deylan-region="composer">
       {dragging && <div className="drop-overlay">Drop images or text files to attach</div>}
       {popupOpen && <Autocomplete title={trigger.kind === 'command' ? 'Commands' : project?.members?.length ? `Members and files matching “${trigger.query}”` : `Project files matching “${trigger.query}”`} items={suggestions} active={pick} onPick={choose} onHover={setPick} empty={trigger.kind === 'command' ? 'No command matches. Open Commands to see them all.' : 'No matching files in this project.'}/>}
-      {showCommands && <CommandsPanel close={() => setShowCommands(false)} onUse={useCommand}/>}
+      {showCommands && <CommandsPanel close={() => setShowCommands(false)} onUse={runCommand}/>}
       {improved && <ImprovedPrompt improved={improved} setImproved={setImproved} busy={busy || running} use={useImproved} close={() => { setImproved(null); setFocusTick(t => t + 1); }}
         send={() => { const text = improved.text; setImproved(null); send(text).then(() => setDraft(current => current.trim() === improved.original.trim() || current.trim() === text.trim() ? '' : current)); }}/>}
       {files.length > 0 && <div className="file-attachments" aria-label="Attached files">{files.map((f, i) => <span className="file-chip" key={i}><Icon name="files" size={14}/><span>{f.name}</span><small>{fileSize(f.size)}</small><IconButton icon="close" size="sm" iconSize={12} label={`Remove ${f.name}`} onClick={() => setFiles(current => current.filter((_, n) => n !== i))}/></span>)}</div>}
