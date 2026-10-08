@@ -32,5 +32,15 @@ try {
   const saved = async () => JSON.parse(await fs.readFile(path.join(directory, 'data/workspace.json'), 'utf8').catch(() => '{}')).projects?.[0]?.name;
   for (let i = 0; i < 50 && await saved() !== 'Native IPC project'; i++) await new Promise(r => setTimeout(r, 50));
   assert.equal(await saved(), 'Native IPC project');
-  console.log('ELECTRON PASS: real window opens, sandboxed preload/IPC work, unknown operations are rejected, projects/chats persist. Tested on Linux, not Windows.');
+  // A stray error in the background (an expired approval, a dropped connection) keeps Deylan open and says so.
+  await application.evaluate(() => { Promise.reject(new Error('stray background failure')); });
+  await page.getByText(/Something went wrong in the background \(stray background failure\)\. Deylan kept running\./).waitFor();
+  // The window's process dies (out of memory after a long time in the background): it comes back by itself.
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+  // Playwright drops a crashed page, so the reloaded window is checked from the main process.
+  const look = () => application.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return w.webContents.isCrashed() ? null : w.webContents.executeJavaScript('document.body.innerText').catch(() => null); });
+  let text = null; for (let i = 0; i < 80 && !/was reloaded\. Your runs kept going\./.test(text || ''); i++) { await new Promise(r => setTimeout(r, 250)); text = await look(); }
+  assert.match(text || '', /What are we working on\?/, 'the window came back'); assert.match(text, /was reloaded\. Your runs kept going\./);
+  assert.equal(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1, 'Deylan is still open');
+  console.log('ELECTRON PASS: real window opens, sandboxed preload/IPC work, unknown operations are rejected, projects/chats persist, a stray background error and a crashed window process both leave Deylan running. Tested on Linux, not Windows.');
 } finally { await application.close(); await fs.rm(directory, { recursive: true, force: true }); }

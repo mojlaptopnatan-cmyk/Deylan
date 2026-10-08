@@ -36,8 +36,16 @@ function fail(error) {
   dialog.showErrorBox('Deylan could not start', `${message}\n\nYour existing projects have been preserved.`);
   app.exit(1);
 }
-process.on('uncaughtException', fail);
-process.on('unhandledRejection', fail);
+// Before startup finishes an error stops Deylan with a message. After that, a stray
+// error (a background run, an expired approval, a dropped connection) is logged and
+// reported in the window: it never closes the app.
+function stray(error) {
+  if (!globalThis.myaiStartupComplete) return fail(error);
+  log(`Background error (Deylan kept running): ${error?.stack || error?.message || error}`);
+  try { globalThis.myaiReportError?.(error); } catch { /* Reporting is best effort. */ }
+}
+process.on('uncaughtException', stray);
+process.on('unhandledRejection', stray);
 const watchdog = setTimeout(() => {
   if (!globalThis.myaiStartupComplete) fail(new Error('Startup did not finish within 30 seconds. Deylan has stopped instead of remaining hidden in the background.'));
 }, 30000);

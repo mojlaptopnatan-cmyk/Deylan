@@ -18,7 +18,7 @@ if (process.platform === 'win32') app.setAppUserModelId(applicationId);
 if (process.env.MYAI_TEST_DATA_DIR && !app.isPackaged) app.setPath('userData', process.env.MYAI_TEST_DATA_DIR);
 // Windows uses the native singleton; Linux source previews can run independently.
 if (process.platform === 'win32' && !app.requestSingleInstanceLock()) app.exit(0);
-let window; let service; let shuttingDown = false;
+let window; let service; let shuttingDown = false; let recovered = null;
 const startupLog = globalThis.myaiStartupLog || (() => {});
 app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus(); } });
 
@@ -40,11 +40,23 @@ try {
   const microphoneOnly = (contents, permission, mediaTypes, url) => contents === window?.webContents && permission === 'media' && Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every(type => type === 'audio') && String(url || '').split('#')[0] === uiURL;
   window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details = {}) => callback(microphoneOnly(contents, permission, details.mediaTypes, details.requestingUrl)));
   window.webContents.session.setPermissionCheckHandler((contents, permission, _origin, details = {}) => microphoneOnly(contents, permission, details.mediaType ? [details.mediaType] : [], details.requestingUrl));
+  // The window's process can stop (out of memory after a long time in the background, a GPU
+  // problem): the work keeps running in the main process, so the window is reloaded instead of
+  // closing Deylan. Only repeated failures in a short time end the app.
+  const reloads = [];
   window.webContents.on('render-process-gone', (_event, details) => {
-    startupLog(`Renderer stopped: ${details.reason}`);
-    dialog.showErrorBox('Deylan window stopped', `The app window stopped (${details.reason}). Close and reopen Deylan.`);
-    app.quit();
+    startupLog(`Renderer stopped: ${details.reason} (exit ${details.exitCode})`);
+    if (shuttingDown || details.reason === 'clean-exit' || window.isDestroyed()) return;
+    const now = Date.now(); while (reloads.length && now - reloads[0] > 10 * 60000) reloads.shift();
+    if (reloads.length >= 3) {
+      dialog.showErrorBox('Deylan window stopped', `The app window stopped several times (${details.reason}). Close and reopen Deylan. Your projects and runs are saved.`);
+      app.quit(); return;
+    }
+    reloads.push(now); recovered = details.reason;
+    setTimeout(() => { if (!window.isDestroyed()) window.webContents.reload(); }, 500);
   });
+  window.webContents.on('unresponsive', () => startupLog('Window not responding'));
+  window.webContents.on('responsive', () => startupLog('Window responding again'));
   await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{background:#1e1f22;color:#eee;font:18px system-ui;padding:64px}p{color:#aaa}</style><h1>Deylan</h1><p>Starting your workspace…</p>'));
   setRasterWasm(path.join(root, 'app', 'resvg.wasm'));
   service = new AppService({ directory: globalThis.myaiDataDirectory || app.getPath('userData'), crypto: safeStorage, desktop: new Desktop(), integrationsDirectory: path.join(root, 'integrations'), subscriptionsOptions: { openExternal: url => shell.openExternal(url) },
@@ -64,7 +76,29 @@ try {
       if (urgent) window?.flashFrame?.(true);
     } });
   window.on('focus', () => window.flashFrame?.(false));
-  service.on('event', event => { if (window && !window.isDestroyed()) window.webContents.send('myai:event', event); try { notifier.handle(event); } catch { /* Notifications are best effort. */ } });
+  // While Deylan is in the background, live updates are batched: only the latest state of each
+  // chat (and its latest streamed text) is sent, a few times a second at most. A long Dev Mode run
+  // then never buries a throttled background window in thousands of full chat copies.
+  const queued = new Map(); let flushTimer = null;
+  const send = event => { if (window && !window.isDestroyed()) window.webContents.send('myai:event', event); };
+  const flush = () => { clearTimeout(flushTimer); flushTimer = null; const events = [...queued.values()]; queued.clear(); for (const event of events) send(event); };
+  const background = () => !window || window.isDestroyed() || !window.isVisible() || window.isMinimized() || !window.isFocused();
+  for (const name of ['focus', 'show', 'restore']) window.on(name, flush);
+  window.webContents.on('did-finish-load', () => { queued.clear(); if (recovered) { send({ type: 'error', text: `The window had a problem (${recovered}) and was reloaded. Your runs kept going.` }); recovered = null; } });
+  service.on('event', event => {
+    try { notifier.handle(event); } catch { /* Notifications are best effort. */ }
+    const key = event.type === 'chat-updated' ? `chat:${event.chat?.id}` : event.type === 'stream' ? `stream:${event.chatId}` : null;
+    if (!key || !background()) { if (key) queued.delete(key); else if (event.type === 'run-end' || event.type === 'run-start') flush(); send(event); return; }
+    queued.delete(key); queued.set(key, event); // newest last, so a stale stream never follows a newer chat state
+    flushTimer ||= setTimeout(flush, window.isVisible() && !window.isMinimized() ? 500 : 2000);
+  });
+  // A stray error after startup is shown in the window; Deylan keeps running.
+  let lastReport = 0;
+  globalThis.myaiReportError = error => {
+    if (Date.now() - lastReport < 5000) return; lastReport = Date.now();
+    const text = String(error?.message || error).replace(/\bsk-[A-Za-z0-9_-]+/g, '[API key removed]').slice(0, 300);
+    send({ type: 'error', text: `Something went wrong in the background (${text}). Deylan kept running.` });
+  };
   ipcMain.handle('myai:rpc', async (event, method, params = {}) => {
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== uiURL) throw new Error('Untrusted IPC source.');
     try {

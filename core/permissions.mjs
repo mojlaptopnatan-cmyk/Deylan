@@ -11,7 +11,7 @@ export const CATEGORIES = {
 };
 export const ALWAYS_ASK = new Set(['outside_project', 'delete', 'command', 'install', 'admin', 'credentials', 'computer', 'external_tool', 'publish']);
 export class Permissions {
-  constructor(store, emit) { this.store = store; this.emit = emit; this.pending = new Map(); this.session = new Set(); this.autoApprove = false; this.activity = new AsyncLocalStorage(); }
+  constructor(store, emit) { this.store = store; this.emit = emit; this.pending = new Map(); this.session = new Set(); this.autoApprove = false; this.activity = new AsyncLocalStorage(); this.expiry = 300000; }
   withActivity(callback, operation) { return this.activity.run(callback, operation); }
   setAutoApprove(enabled) {
     if (typeof enabled !== 'boolean') throw new Error('Invalid approval mode.');
@@ -33,7 +33,7 @@ export class Permissions {
     this.activity.getStore()?.(`Waiting for approval · ${CATEGORIES[category]}`, 'approval');
     await new Promise((resolve, reject) => {
       const abort = () => { this.pending.delete(id); clearTimeout(timer); reject(new Error('Action cancelled.')); this.emit({ type: 'permission-closed', id }); };
-      const timer = setTimeout(() => { this.pending.delete(id); signal?.removeEventListener('abort', abort); reject(new Error('Approval expired. No action was taken.')); this.emit({ type: 'permission-closed', id }); }, 300000);
+      const timer = setTimeout(() => { this.pending.delete(id); signal?.removeEventListener('abort', abort); reject(new Error('Approval expired. No action was taken.')); this.emit({ type: 'permission-closed', id }); }, this.expiry);
       this.pending.set(id, { projectId, category, key, resolve, reject, timer, signal, abort });
       signal?.addEventListener('abort', abort, { once: true });
       this.emit({ type: 'permission', id, projectId, category, label: CATEGORIES[category], details, alwaysAsk: ALWAYS_ASK.has(category) });
