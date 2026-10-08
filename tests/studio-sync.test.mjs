@@ -9,6 +9,7 @@ import { SyncEngine } from '../core/studio-sync/engine.mjs';
 import { PLUGIN_SOURCE, installPlugin } from '../core/studio-sync/plugin.mjs';
 import { robloxClient, playtest } from '../core/playtest.mjs';
 import { fixture } from './helpers.mjs';
+import { normalizeModel } from '../core/models.mjs';
 
 const folders = containerFolders(defaultProject('Game'));
 const read = (dir, file) => fs.readFile(path.join(dir, ...file.split('/')), 'utf8');
@@ -139,7 +140,7 @@ test('the Studio plugin connects over localhost with a pairing code; Deylan runs
   assert.match(refused.refused, /missing 6 of the project's 6 synced scripts/);
   assert.ok(await fs.stat(path.join(f.folder, 'src/ServerScriptService/A.server.luau')));
   assert.match((await s.rpc('studioSyncState', { projectId: f.project.id })).problem, /did not delete anything/);
-  await s.rpc('studioSyncPrefer', { prefer: 'files' });
+  await s.rpc('studioSyncPrefer', { projectId: f.project.id, prefer: 'files' });
   const resent = await (await call('snapshot', { scripts: [] })).json();
   assert.equal(resent.sent.length, 6, 'choosing the files sends them to Studio');
   const first = await (await call('pull?cursor=0&wait=0')).json();
@@ -162,15 +163,16 @@ test('the Studio plugin connects over localhost with a pairing code; Deylan runs
     }
   })();
   t.after(() => { running = false; return plugin; });
-  const client = robloxClient(s.mcp); assert.equal(client.config.id, 'deylan-sync', 'the plugin replaces the MCP connection');
+  const client = robloxClient(s.mcp, f.project.id); assert.equal(client.config.id, `deylan-sync:${f.project.id}`, 'the plugin replaces the MCP connection');
+  assert.equal(robloxClient(s.mcp, null), null, 'chats outside the project never reach its Studio');
   assert.equal((await client.call('run_code', { command: 'print("hello")' })).content[0].text, 'hello');
   const result = await playtest(client, { seconds: 3 }, {});
   assert.equal(result.passed, false); assert.deepEqual(result.errors, ['Error: Shop.lua:3: attempt to index nil']);
   // The agent knows the project is synced.
-  assert.ok(s.agent.studioSync.engine.project.id === f.project.id);
+  assert.ok(s.agent.studioSync.engineFor(f.project.id));
   running = false; await plugin;
-  await s.rpc('studioSyncStop');
-  assert.equal(robloxClient(s.mcp), null);
+  await s.rpc('studioSyncStop', { projectId: f.project.id });
+  assert.equal(robloxClient(s.mcp, f.project.id), null);
 });
 
 test('the plugin compiles and installs into the Plugins folder', async t => {
@@ -181,4 +183,63 @@ test('the plugin compiles and installs into the Plugins folder', async t => {
     const r = spawnSync(path.join(path.dirname(process.env.DEYLAN_LUAU), 'luau-compile'), ['--text', installed], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
   }
+});
+
+test('three Studios, three projects, three chats at once: each works only in its own game', async t => {
+  const f = await fixture(t);
+  const lemon = async url => Response.json(url.endsWith('activate') ? { activated: true, license_key: { status: 'active', key: 'K' }, instance: { id: 'i' }, meta: { store_id: 1 } } : { valid: true, license_key: { status: 'active' }, meta: { store_id: 1 } });
+  const s = new AppService({ directory: f.directory, crypto: f.crypto, desktop: {}, integrationsDirectory: path.resolve('integrations'), proOptions: { config: { storeId: 1 }, fetchFn: lemon }, studioSyncOptions: { ports: [34993, 34994] } });
+  await s.start(); t.after(() => s.close());
+  await s.rpc('activateLicense', { key: 'DEYLAN-PRO-0000-0000-0000' });
+  const projects = [s.store.project(f.project.id)];
+  for (const name of ['Obby World', 'Pet Sim']) { const folder = path.join(f.root, name.replace(' ', '')); await fs.mkdir(folder); projects.push(await s.rpc('createProject', { name, folder })); }
+  const studios = [];
+  for (const [i, project] of projects.entries()) {
+    project.policies.read_project = 'allow';
+    const { pairingCode, port } = await s.rpc('studioSyncStart', { projectId: project.id });
+    const place = `place-${i}-guid`; let token = '';
+    const call = (route, body) => fetch(`http://127.0.0.1:${port}/deylan/${route}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-Deylan-Token': token, 'X-Deylan-Place': place }, body: body === undefined ? undefined : JSON.stringify(body) }).then(r => r.json());
+    token = (await call('pair', { code: pairingCode, place })).token;
+    await call('snapshot', { scripts: [{ path: 'ServerScriptService/Main', className: 'Script', source: `print("${project.name}")` }] });
+    const studio = { project, call, received: [], ran: [], running: true };
+    studio.loop = (async () => { let cursor = 0; while (studio.running) { const data = await call(`pull?cursor=${cursor}&wait=200`).catch(() => ({})); if (!data.changes) break; cursor = data.cursor; studio.received.push(...data.changes.map(c => c.path)); if (data.changes.length) await call('ack', { applied: data.changes.map(c => ({ path: c.path, hash: c.hash, className: c.className })) }); for (const c of data.commands) { studio.ran.push(c.code); await call('result', { id: c.id, output: `ran in ${project.name}` }); } } })();
+    studios.push(studio);
+  }
+  const stopStudios = async () => { for (const studio of studios) studio.running = false; await Promise.all(studios.map(x => x.loop.catch(() => {}))); };
+  assert.equal(new Set(studios.map(x => x.project.id)).size, 3);
+  assert.deepEqual(projects.map(p => s.studioSync.state(p.id).connected), [true, true, true]);
+  // Each project's chat sees only its own Studio.
+  for (const p of projects) {
+    const names = s.tools.definitions(s.store.project(p.id)).filter(d => d.description?.includes('Deylan Sync')).map(d => d.description);
+    assert.ok(names.every(d => d.includes(p.name)), `${p.name} sees only its own Studio`);
+  }
+  // Three chats with different prompts run at the same time.
+  s.vault.set('openai', 'sk-test-openai-key-123456');
+  s.store.data.settings.modelCatalog = { openai: [normalizeModel('openai', { id: 'gpt-test', capabilities: { tools: true } })] };
+  s.permissions.setAutoApprove(true);
+  s.providers.complete = async o => {
+    const prompt = o.messages.findLast(m => m.role === 'user').text; const last = o.messages.at(-1);
+    if (last.role === 'tool') return { text: 'Done.', calls: [] };
+    const name = /make (\w+)/.exec(prompt)[1];
+    const run = o.tools.find(x => x.description?.includes('run_code'));
+    await new Promise(r => setTimeout(r, 30));
+    return { text: '', calls: [{ id: `w-${name}`, name: 'write_file', args: { path: `src/ServerScriptService/${name}.server.luau`, content: `print("${name}")` } }, { id: `r-${name}`, name: run.name, args: { command: `print("${name}")` } }] };
+  };
+  const chats = projects.map(p => { const c = s.store.addChat(p.id); c.model = 'openai:gpt-test'; return c; });
+  const prompts = ['make Shop', 'make Checkpoints', 'make Pets'];
+  await Promise.all(chats.map((c, i) => s.agent.send(c.id, prompts[i])));
+  for (const [i, studio] of studios.entries()) {
+    const name = prompts[i].split(' ')[1];
+    assert.ok(await fs.readFile(path.join(studio.project.folder, `src/ServerScriptService/${name}.server.luau`), 'utf8'));
+    assert.deepEqual(studio.ran, [`print("${name}")`], `${studio.project.name}'s Studio ran only its own code`);
+    assert.equal(chats[i].messages.find(m => m.role === 'tool' && m.callId === `r-${name}`).result.content[0].text, `ran in ${studio.project.name}`);
+  }
+  // Each Studio receives only its own project's file changes.
+  await new Promise(r => setTimeout(r, 600));
+  for (const [i, studio] of studios.entries()) assert.deepEqual(studio.received.filter(p => p !== 'ServerScriptService/Main'), [`ServerScriptService/${prompts[i].split(' ')[1]}`]);
+  // Turning one off leaves the others running.
+  await stopStudios();
+  await s.rpc('studioSyncStop', { projectId: projects[1].id });
+  assert.deepEqual(projects.map(p => s.studioSync.state(p.id).active), [true, false, true]);
+  assert.equal(robloxClient(s.mcp, projects[1].id), null);
 });

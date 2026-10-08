@@ -288,7 +288,7 @@ export class AppService extends EventEmitter {
       case 'removeCommand': { const list = this.store.data.settings.commands || []; const index = list.findIndex(c => c.name === p.name); if (index < 0) throw new Error('That command no longer exists.'); list.splice(index, 1); recordDeleted(this.store.data.settings, 'command', p.name); this.store.save(); return { removed: true }; }
       case 'robloxInsertAsset': {
         // The user picked a result in the chat: insert it (scripts disabled) and note it in the chat.
-        const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+        const client = robloxClient(this.mcp, p.chatId ? this.store.chat(p.chatId).projectId : null); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
         if (!Number.isInteger(p.assetId)) throw new Error('Invalid asset.');
         const result = await insertAsset(client, { assetId: p.assetId, name: typeof p.name === 'string' ? p.name.slice(0, 60) : undefined });
         if (p.chatId) { const chat = this.store.chat(p.chatId); const scripts = result.scripts?.length || 0; chat.messages.push({ id: newId(), role: 'notice', undoNote: true, text: `Inserted ${result.inserted} (Creator Store asset ${p.assetId}) into the place.${scripts ? ` ${scripts} script${scripts === 1 ? ' was' : 's were'} disabled${result.flagged ? `, ${result.flagged} flagged as possible backdoors` : ''}.` : ''} Undo with Ctrl+Z in Studio.`, at: Date.now() }); this.store.save(); this.agent.changed(chat); }
@@ -427,7 +427,7 @@ export class AppService extends EventEmitter {
       }
     }
   }
-  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); await this.studioSync.engine?.stop(); this.studioSync.server?.close(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
+  async close() { this.closed = true; this.scheduler.stop(); this.sync.stop(); await this.studioSync.close(); clearInterval(this.licenseTimer); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

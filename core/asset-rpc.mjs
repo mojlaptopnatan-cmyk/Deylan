@@ -52,7 +52,7 @@ export async function assetRPC(service, method, p) {
       const { png } = await service.icons.render(p.id, p.style || {}, size(p.size));
       const name = typeof p.name === 'string' && p.name.trim() ? p.name.trim() : String(p.id).split(':')[1];
       const uploaded = await service.openCloud.uploadImage({ png, name, description: 'Uploaded with Deylan' });
-      const studio = robloxClient(service.mcp);
+      const studio = robloxClient(service.mcp, p.projectId || null);
       return { ...uploaded, imageId: studio ? await imageIdFor(studio, uploaded.decalId) : null };
     }
     case 'setOpenCloud': {
@@ -68,7 +68,7 @@ export async function assetRPC(service, method, p) {
       const project = p.projectId ? service.store.project(p.projectId) : null;
       let result;
       if (p.target === 'studio') {
-        const studio = robloxClient(service.mcp);
+        const studio = robloxClient(service.mcp, project?.id || null);
         if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio (with its MCP plugin) in Connections first, or write the kit into the project folder.');
         result = { target: 'studio', ...(await installInStudio(studio, kit)), tests: project ? await writeKitTests(project.folder, kit) : [] };
       } else {
@@ -81,7 +81,7 @@ export async function assetRPC(service, method, p) {
     case 'publishCheck': {
       service.license.require('publishCheck');
       const project = p.projectId ? service.store.project(p.projectId) : null;
-      const studio = robloxClient(service.mcp); const client = studio && codeRunner(studio) ? studio : null;
+      const studio = robloxClient(service.mcp, project?.id || null); const client = studio && codeRunner(studio) ? studio : null;
       const tests = client && project ? await service.tools.savedTests(project).catch(() => []) : [];
       const report = await publishCheck({ client, project, tests, onProgress: text => service.emitEvent({ type: 'publish-progress', text }) });
       if (project) { project.lastPublishCheck = report; service.store.save(); }
@@ -89,10 +89,10 @@ export async function assetRPC(service, method, p) {
     }
     case 'robloxIconSources': { const pro = service.license.active; return ROBLOX_SOURCES.map(s => ({ ...s, locked: !pro && !s.free })); }
     case 'robloxIconSearch': return robloxIconSearch(service, p);
-    case 'robloxIconUse': return robloxIconUse(service, p.id);
+    case 'robloxIconUse': return robloxIconUse(service, p.id, p.projectId || null);
     case 'robloxIconInsert': {
-      const studio = robloxClient(service.mcp); if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio in Connections to insert icons.');
-      const use = await robloxIconUse(service, p.id);
+      const studio = robloxClient(service.mcp, p.projectId || null); if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio in Connections to insert icons.');
+      const use = await robloxIconUse(service, p.id, p.projectId || null);
       return { ...(await runStudio(studio, insertIconScript({ ...use, name: p.name || use.name }))), ...use };
     }
     case 'setProjectPlace': { const project = service.store.project(p.projectId); project.roblox = cleanPlace(p); service.store.save(); return project.roblox; }
@@ -111,7 +111,7 @@ export async function robloxIconSearch(service, p) {
   }
   service.license.require('icons');
   if (p.source === 'store') {
-    const studio = robloxClient(service.mcp); if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio in Connections to search Creator Store images.');
+    const studio = robloxClient(service.mcp, p.projectId || null); if (!studio || !codeRunner(studio)) throw new Error('Connect Roblox Studio in Connections to search Creator Store images.');
     if (!query.trim()) return { total: 0, items: [] };
     return searchStore(studio, query, { page: Number(p.page) || 0, fetchFn: service.providers?.fetch || fetch });
   }
@@ -124,7 +124,7 @@ export async function robloxIconSearch(service, p) {
 }
 
 /** What to put in an ImageLabel for an icon; Creator Store decals are turned into their image ID through Studio. */
-export async function robloxIconUse(service, id) {
+export async function robloxIconUse(service, id, projectId = null) {
   const [source, ...rest] = String(id || '').split(':'); const key = rest.join(':');
   let use;
   if (source === 'ready') { use = readyIcon(key, 256); if (!use) throw new Error('Unknown icon.'); }
@@ -132,7 +132,7 @@ export async function robloxIconUse(service, id) {
   else if (source === 'store') {
     service.license.require('icons');
     if (!/^\d{1,20}$/.test(key)) throw new Error('Unknown image.');
-    const studio = robloxClient(service.mcp); const imageId = studio ? await imageIdFor(studio, key) : null;
+    const studio = robloxClient(service.mcp, projectId); const imageId = studio ? await imageIdFor(studio, key) : null;
     use = { id, name: `decal-${key}`, decalId: key, image: imageId ? `rbxassetid://${imageId}` : null, rectOffset: [0, 0], rectSize: [0, 0], note: imageId ? null : 'Connect Roblox Studio to turn the decal into an image ID (or paste the decal ID into an Image property in Studio).' };
   } else throw new Error('Unknown icon.');
   return { ...use, snippet: use.image ? iconSnippet(use) : null };

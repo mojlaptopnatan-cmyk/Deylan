@@ -99,11 +99,11 @@ const SOURCE_TEXT = { ready: 'Ready-to-use UI icons already uploaded to Roblox: 
 
 /** Icons that already live on Roblox: copy their ID and Luau, or insert them into Studio. */
 function RobloxIconsView({ source }) {
-  const { state, action, safely, toast } = useApp();
+  const { state, nav, action, safely, toast } = useApp();
   const [query, setQuery] = useState(source === 'store' ? 'icon' : ''); const [results, setResults] = useState(null); const [error, setError] = useState(null); const [selected, setSelected] = useState(null);
   useEffect(() => {
     setError(null);
-    const timer = setTimeout(() => api.call('robloxIconSearch', { source, query }).then(setResults, e => { setResults({ total: 0, items: [] }); setError(e.message.replace(/^Error: /, '')); }), source === 'store' ? 500 : 160);
+    const timer = setTimeout(() => api.call('robloxIconSearch', { source, query, projectId: nav.projectId || null }).then(setResults, e => { setResults({ total: 0, items: [] }); setError(e.message.replace(/^Error: /, '')); }), source === 'store' ? 500 : 160);
     return () => clearTimeout(timer);
   }, [query, source]);
   const title = { ready: 'Ready on Roblox', store: 'Creator Store images', builtin: 'Roblox built-in' }[source];
@@ -129,11 +129,11 @@ function RobloxIconsView({ source }) {
 }
 
 function RobloxIconPanel({ icon, close }) {
-  const { state, action, safely, toast } = useApp(); const [use, setUse] = useState(null); const [busy, setBusy] = useState(false);
+  const { state, nav, action, safely, toast } = useApp(); const [use, setUse] = useState(null); const [busy, setBusy] = useState(false);
   const studio = state.connections.roblox?.status === 'connected';
-  useEffect(() => { api.call('robloxIconUse', { id: icon.id }).then(setUse, e => toast(e.message, { tone: 'danger' })); }, [icon.id]);
+  useEffect(() => { api.call('robloxIconUse', { id: icon.id, projectId: nav.projectId || null }).then(setUse, e => toast(e.message, { tone: 'danger' })); }, [icon.id]);
   const copy = (text, what) => safely(api.call('copyText', { text }).then(() => toast(`${what} copied`, { tone: 'success' })));
-  const insert = () => { setBusy(true); safely(action('robloxIconInsert', { id: icon.id, name: icon.name }).then(r => toast(`Inserted ${r.path}`, { tone: 'success' })).finally(() => setBusy(false))); };
+  const insert = () => { setBusy(true); safely(action('robloxIconInsert', { id: icon.id, name: icon.name, projectId: nav.projectId || null }).then(r => toast(`Inserted ${r.path}`, { tone: 'success' })).finally(() => setBusy(false))); };
   return <aside className="icon-editor" aria-label="Roblox icon">
     <header><strong>{icon.name.replaceAll('-', ' ')}</strong><button type="button" className="close" aria-label="Close" onClick={close}><Icon name="close" size={18}/></button></header>
     <div className="preview checker">{icon.svg ? <img src={svgURL(icon.svg)} alt={`Preview of ${icon.name}`}/> : icon.preview ? <img src={icon.preview} alt={`Preview of ${icon.name}`}/> : null}</div>

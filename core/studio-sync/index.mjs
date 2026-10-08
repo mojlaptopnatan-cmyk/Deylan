@@ -12,18 +12,20 @@ const CODE_LIFETIME = 10 * 60 * 1000;
 
 /** Makes Deylan Sync look like a Roblox Studio connection to the rest of Deylan (playtests, run code). */
 export class SyncStudioClient {
-  constructor(sync) {
-    this.sync = sync; this.healthReady = true; this.error = '';
-    this.config = { id: 'deylan-sync', name: 'Roblox Studio (Deylan Sync)', integration: 'roblox', enabledGlobally: true, transport: 'deylan-sync' };
+  constructor(sync, project) {
+    this.sync = sync; this.projectId = project.id; this.healthReady = true; this.error = '';
+    // syncProjectId keeps this Studio to its own project: other projects' chats never see or use it.
+    this.config = { id: `deylan-sync:${project.id}`, name: `Roblox Studio · ${project.name} (Deylan Sync)`, integration: 'roblox', enabledGlobally: true, transport: 'deylan-sync', syncProjectId: project.id };
     this.tools = [
       { name: 'run_code', description: 'Run Luau in Roblox Studio (edit mode) and return what it printed.', inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'Luau code' } }, required: ['command'] } },
       { name: 'start_stop_play', description: 'Run the game in Studio (mode "start_play" or "run_server") or stop it ("stop").', inputSchema: { type: 'object', properties: { mode: { type: 'string', enum: ['start_play', 'run_server', 'stop'] } }, required: ['mode'] } },
       { name: 'get_console_output', description: "Read Roblox Studio's output window.", inputSchema: { type: 'object', properties: {} } },
     ];
   }
-  get status() { return this.sync.engine?.connected ? 'connected' : 'disconnected'; }
+  get engine() { return this.sync.engines.get(this.projectId) || null; }
+  get status() { return this.engine?.connected ? 'connected' : 'disconnected'; }
   async call(name, input = {}, signal, timeout = 120000) {
-    const engine = this.sync.engine; if (!engine) throw new Error('Deylan Sync is off.');
+    const engine = this.engine; if (!engine) throw new Error('Deylan Sync is off for this project.');
     const kind = name === 'run_code' ? 'run' : name === 'get_console_output' ? 'output' : name === 'start_stop_play' ? (input.mode === 'stop' ? 'stop' : 'play') : null;
     if (!kind) throw new Error('Unknown Studio action.');
     const result = await engine.command(kind, { code: kind === 'run' ? String(input.command || '') : undefined }, { timeout, signal });
@@ -35,38 +37,62 @@ export class SyncStudioClient {
 export class StudioSync {
   constructor({ store, license, vault, mcp, emit, backup, ports = PORTS, now = Date.now }) {
     Object.assign(this, { store, license, vault, mcp, emit, backup, ports, now });
-    this.engine = null; this.server = null; this.port = null; this.pairing = null; this.client = new SyncStudioClient(this);
+    // One engine, one Studio connection and one pairing code per project: several Studios sync at once.
+    this.engines = new Map(); this.clients = new Map(); this.pairings = new Map(); this.server = null; this.port = null;
   }
   get settings() { return this.store.data.settings; }
-  token() { try { return this.vault.getConnection('studio-sync').headers?.token || null; } catch { return null; } }
-  async start(projectId) {
+  engineFor(projectId) { return this.engines.get(projectId) || null; }
+  /** Pairings: each token belongs to one Studio place and one project. */
+  bindings() {
+    let record = {}; try { record = this.vault.getConnection('studio-sync'); } catch { /* None yet. */ }
+    if (Array.isArray(record.bindings)) return record.bindings;
+    return record.headers?.token ? [{ token: record.headers.token, place: record.place, projectId: record.projectId }] : [];
+  }
+  saveBindings(list) { this.vault.setConnection('studio-sync', { headers: Object.fromEntries(list.map((b, i) => [`token${i}`, b.token])), bindings: list }); }
+  activeIds() { return [...this.engines.keys()]; }
+  remember() { this.settings.studioSync = { projectIds: this.activeIds() }; this.store.save(); }
+  async start(projectId, { code = true } = {}) {
     this.license.require('studioSync');
     const project = this.store.project(projectId);
-    if (this.engine?.project.id !== project.id) {
-      await this.engine?.stop();
-      this.engine = new SyncEngine({ project, emit: this.emit, backup: this.backup, now: this.now, watch: this.watch !== false }); this.engine.writes = this.writes; await this.engine.start();
+    if (!this.engines.has(project.id)) {
+      const engine = new SyncEngine({ project, emit: this.emit, backup: this.backup, now: this.now, watch: this.watch !== false }); engine.writes = this.writes;
+      await engine.start(); this.engines.set(project.id, engine);
+      const client = new SyncStudioClient(this, project); this.clients.set(project.id, client); this.mcp.set(client.config.id, client);
     }
-    this.settings.studioSync = { projectId: project.id }; this.store.save();
+    this.remember();
     await this.listen();
-    this.mcp.set(this.client.config.id, this.client);
-    this.pairing = { code: String(randomInt(100000, 1000000)), until: this.now() + CODE_LIFETIME };
+    if (code) {
+      for (const [c, pairing] of this.pairings) if (pairing.projectId === project.id) this.pairings.delete(c);
+      let next; do next = String(randomInt(100000, 1000000)); while (this.pairings.has(next));
+      this.pairings.set(next, { projectId: project.id, until: this.now() + CODE_LIFETIME });
+    }
     this.emit({ type: 'studio-sync', projectId: project.id });
     return this.state(project.id);
   }
-  async stop() {
-    await this.engine?.stop(); this.engine = null; this.pairing = null;
-    this.mcp.delete(this.client.config.id);
-    this.settings.studioSync = { projectId: null }; this.store.save();
-    await new Promise(resolve => this.server ? this.server.close(() => resolve()) : resolve()); this.server = null; this.port = null;
-    this.emit({ type: 'studio-sync', projectId: null });
+  async stop(projectId) {
+    const ids = projectId ? [projectId] : this.activeIds();
+    for (const id of ids) {
+      await this.engines.get(id)?.stop(); this.engines.delete(id);
+      const client = this.clients.get(id); if (client) this.mcp.delete(client.config.id); this.clients.delete(id);
+      for (const [c, pairing] of this.pairings) if (pairing.projectId === id) this.pairings.delete(c);
+      this.emit({ type: 'studio-sync', projectId: id });
+    }
+    this.remember();
+    if (!this.engines.size) await this.close();
     return { stopped: true };
   }
-  /** Turns sync back on for the project it was on when Deylan closed (Pro only). */
-  async resume() { const id = this.settings.studioSync?.projectId; if (id && this.license.active && this.store.data.projects.some(p => p.id === id)) { await this.start(id); this.pairing = null; } }
+  async close() { for (const engine of this.engines.values()) await engine.stop(); if (this.server) await new Promise(resolve => this.server.close(() => resolve())); this.server = null; this.port = null; }
+  /** Turns sync back on for the projects it was on when Deylan closed (Pro only). */
+  async resume() {
+    const saved = this.settings.studioSync || {}; const ids = saved.projectIds || (saved.projectId ? [saved.projectId] : []);
+    if (!this.license.active) return;
+    for (const id of ids) if (this.store.data.projects.some(p => p.id === id)) await this.start(id, { code: false }).catch(() => {});
+  }
   state(projectId) {
-    const active = this.engine && (!projectId || this.engine.project.id === projectId);
-    return { active: Boolean(active), projectId: this.engine?.project.id || null, port: this.port, pluginVersion: PLUGIN_VERSION, paired: Boolean(this.token()),
-      pairingCode: active && this.pairing && this.pairing.until > this.now() ? this.pairing.code : null, ...(active ? this.engine.state() : { connected: false, tree: [], scripts: 0, pending: 0, conflicts: [], activity: [] }) };
+    const engine = this.engines.get(projectId);
+    const code = [...this.pairings].find(([, p]) => p.projectId === projectId && p.until > this.now())?.[0] || null;
+    return { active: Boolean(engine), projectId, port: this.port, pluginVersion: PLUGIN_VERSION, paired: this.bindings().some(b => b.projectId === projectId), syncing: this.activeIds().length,
+      pairingCode: engine ? code : null, ...(engine ? engine.state() : { connected: false, tree: [], scripts: 0, pending: 0, conflicts: [], activity: [] }) };
   }
   installPlugin(folder) { this.license.require('studioSync'); return installPlugin(folder); }
 
@@ -85,15 +111,15 @@ export class StudioSync {
     for await (const chunk of req) { size += chunk.length; if (size > BODY_LIMIT) throw new Error('Request too large.'); chunks.push(chunk); }
     try { return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw new Error('Invalid JSON.'); }
   }
-  binding() { try { const c = this.vault.getConnection('studio-sync'); return { place: c.place || null, projectId: c.projectId || null }; } catch { return {}; } }
-  async snapshot(body) {
-    const prefer = ['studio', 'files'].includes(body.prefer) ? body.prefer : this.engine.nextPrefer || null; this.engine.nextPrefer = null;
-    try { return await this.engine.snapshot(Array.isArray(body.scripts) ? body.scripts.filter(valid) : [], { prefer }); }
-    catch (error) { if (error.code === 'wrong-place') { this.engine.problem = error.message; this.emit({ type: 'studio-sync', projectId: this.engine.project.id }); return { refused: error.message }; } throw error; }
+  async snapshot(engine, body) {
+    const prefer = ['studio', 'files'].includes(body.prefer) ? body.prefer : engine.nextPrefer || null; engine.nextPrefer = null;
+    try { return await engine.snapshot(Array.isArray(body.scripts) ? body.scripts.filter(valid) : [], { prefer }); }
+    catch (error) { if (error.code === 'wrong-place') { engine.problem = error.message; this.emit({ type: 'studio-sync', projectId: engine.project.id }); return { refused: error.message }; } throw error; }
   }
-  authorized(req) {
-    const token = this.token(); const given = String(req.headers['x-deylan-token'] || '');
-    return Boolean(token) && given.length === token.length && timingSafeEqual(Buffer.from(given), Buffer.from(token));
+  /** The pairing a request's token belongs to (compared in constant time), or null. */
+  bindingFor(req) {
+    const given = Buffer.from(String(req.headers['x-deylan-token'] || ''));
+    return this.bindings().find(b => { const token = Buffer.from(String(b.token)); return token.length === given.length && timingSafeEqual(token, given); }) || null;
   }
   async handle(req, res) {
     // Browsers send Origin; the Studio plugin does not. Nothing here is for web pages.
@@ -101,27 +127,31 @@ export class StudioSync {
     const url = new URL(req.url, 'http://localhost'); const route = url.pathname.replace(/^\/deylan\//, '');
     if (req.method === 'GET' && route === 'hello') return this.send(res, 200, { app: 'Deylan', version: PLUGIN_VERSION });
     if (!this.license.active) return this.send(res, 402, { error: 'Deylan Sync needs Deylan Pro.' });
-    if (!this.engine) return this.send(res, 409, { error: 'Turn on Studio Sync for a project in Deylan.' });
     if (req.method === 'POST' && route === 'pair') {
       const { code, place } = await this.body(req);
       if (typeof place !== 'string' || !/^[\w{}-]{6,80}$/.test(place)) return this.send(res, 400, { error: 'Update the Deylan Sync plugin.' });
-      if (!this.pairing || this.pairing.until < this.now() || String(code) !== this.pairing.code) return this.send(res, 403, { error: 'That code is wrong or expired. Get a new one in Deylan.' });
-      const token = randomBytes(24).toString('hex'); this.vault.setConnection('studio-sync', { headers: { token }, place, projectId: this.engine.project.id }); this.pairing = null;
-      this.emit({ type: 'studio-sync', projectId: this.engine.project.id });
-      return this.send(res, 200, { token, project: this.engine.project.name });
+      const pairing = this.pairings.get(String(code)); const engine = pairing && this.engines.get(pairing.projectId);
+      if (!pairing || pairing.until < this.now() || !engine) return this.send(res, 403, { error: 'That code is wrong or expired. Get a new one in Deylan.' });
+      this.pairings.delete(String(code));
+      // One pairing per place: pairing a place again replaces its old pairing.
+      const token = randomBytes(24).toString('hex');
+      this.saveBindings([...this.bindings().filter(b => b.place !== place), { token, place, projectId: pairing.projectId }].slice(-50));
+      this.emit({ type: 'studio-sync', projectId: pairing.projectId });
+      return this.send(res, 200, { token, project: engine.project.name });
     }
-    if (!this.authorized(req)) return this.send(res, 401, { error: 'Pair again: the token is not valid.' });
+    const bound = this.bindingFor(req);
+    if (!bound) return this.send(res, 401, { error: 'Pair again: the token is not valid.' });
     // A token belongs to one place and one project: another place (or another Studio window) cannot touch these files.
-    const bound = this.binding();
-    if (bound.projectId !== this.engine.project.id) return this.send(res, 409, { error: 'Studio is paired with another project. Get a new code in Deylan to pair this one.' });
     if (String(req.headers['x-deylan-place'] || '') !== bound.place) return this.send(res, 409, { error: 'This place is not the one paired with the project. Open the paired place, or pair this one with a new code.' });
-    if (req.method === 'GET' && route === 'pull') return this.send(res, 200, await this.engine.pull(Number(url.searchParams.get('cursor')) || 0, Math.min(Number(url.searchParams.get('wait') ?? 20000), 25000)));
+    const engine = this.engines.get(bound.projectId);
+    if (!engine) return this.send(res, 409, { error: `Studio Sync is off for ${this.store.data.projects.find(p => p.id === bound.projectId)?.name || 'this project'}. Turn it on in Deylan.` });
+    if (req.method === 'GET' && route === 'pull') return this.send(res, 200, await engine.pull(Number(url.searchParams.get('cursor')) || 0, Math.min(Number(url.searchParams.get('wait') ?? 20000), 25000)));
     if (req.method !== 'POST') return this.send(res, 404, { error: 'Unknown request.' });
     const body = await this.body(req);
-    if (route === 'snapshot') return this.send(res, 200, await this.snapshot(body));
-    if (route === 'push') { await this.engine.push(Array.isArray(body.changes) ? body.changes.filter(c => c && typeof c.path === 'string') : []); return this.send(res, 200, { ok: true }); }
-    if (route === 'ack') { await this.engine.ack(Array.isArray(body.applied) ? body.applied : []); return this.send(res, 200, { ok: true }); }
-    if (route === 'result') { this.engine.result(body.id, { output: String(body.output ?? '').slice(0, 200000), error: Boolean(body.error) }); return this.send(res, 200, { ok: true }); }
+    if (route === 'snapshot') return this.send(res, 200, await this.snapshot(engine, body));
+    if (route === 'push') { await engine.push(Array.isArray(body.changes) ? body.changes.filter(c => c && typeof c.path === 'string') : []); return this.send(res, 200, { ok: true }); }
+    if (route === 'ack') { await engine.ack(Array.isArray(body.applied) ? body.applied : []); return this.send(res, 200, { ok: true }); }
+    if (route === 'result') { engine.result(body.id, { output: String(body.output ?? '').slice(0, 200000), error: Boolean(body.error) }); return this.send(res, 200, { ok: true }); }
     return this.send(res, 404, { error: 'Unknown request.' });
   }
 }

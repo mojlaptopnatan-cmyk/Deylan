@@ -116,11 +116,11 @@ export async function teamRPC(service, method, p) {
     }
     case 'studioSyncState': return service.studioSync.state(p.projectId || null);
     case 'studioSyncStart': return service.studioSync.start(p.projectId);
-    case 'studioSyncStop': return service.studioSync.stop();
+    case 'studioSyncStop': return service.studioSync.stop(p.projectId || null);
     case 'studioSyncInstallPlugin': return service.studioSync.installPlugin();
-    case 'studioSyncPrefer': { service.license.require('studioSync'); if (!service.studioSync.engine || !['studio', 'files'].includes(p.prefer)) throw new Error('Choose Studio or the files.'); service.studioSync.engine.nextPrefer = p.prefer; service.studioSync.engine.problem = null; service.studioSync.engine.changed(); return { ok: true }; }
-    case 'studioSyncResolve': { service.license.require('studioSync'); await service.studioSync.engine?.resolve(p.path, p.keep); return service.studioSync.state(); }
-    case 'studioSyncConflict': { const c = service.studioSync.engine?.conflict(p.path); if (!c) throw new Error('That conflict is already settled.'); return c; }
+    case 'studioSyncPrefer': { service.license.require('studioSync'); const engine = service.studioSync.engineFor(p.projectId); if (!engine || !['studio', 'files'].includes(p.prefer)) throw new Error('Choose Studio or the files.'); engine.nextPrefer = p.prefer; engine.problem = null; engine.changed(); return { ok: true }; }
+    case 'studioSyncResolve': { service.license.require('studioSync'); const engine = service.studioSync.engineFor(p.projectId); if (!engine) throw new Error('Studio Sync is off for this project.'); await engine.resolve(p.path, p.keep); return service.studioSync.state(p.projectId); }
+    case 'studioSyncConflict': { const c = service.studioSync.engineFor(p.projectId)?.conflict(p.path); if (!c) throw new Error('That conflict is already settled.'); return c; }
     case 'studioSyncFile': {
       const project = service.store.project(p.projectId);
       if (typeof p.file !== 'string' || !/^[\w ./-]+\.luau?$/.test(p.file) || p.file.includes('..')) throw new Error('Unknown file.');

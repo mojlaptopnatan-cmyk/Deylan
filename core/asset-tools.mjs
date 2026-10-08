@@ -66,7 +66,7 @@ export async function runAssetTool(tools, name, args, { project, signal }) {
     // Searching is read-only (Creator Store search runs a fixed script in Studio).
     const { robloxIconSearch } = await import('./asset-rpc.mjs');
     const service = { license: tools.license, icons: tools.icons, mcp: tools.mcp, providers: tools.providers, robloxIconCache: tools.robloxIconCache ||= {} };
-    const found = await robloxIconSearch(service, { source: args.source || 'ready', query: args.query });
+    const found = await robloxIconSearch(service, { source: args.source || 'ready', query: args.query, projectId: project?.id || null });
     const items = found.items.slice(0, 24);
     return { total: found.total, source: args.source || 'ready', results: items.map(i => ({ id: i.id, name: i.name, ...(i.image ? { use: iconSnippet(i) } : { decalId: i.decalId, use: 'Creator Store decal: insert it with its decal ID in Studio, or load it with InsertService:LoadAsset to read its image ID.' }) })),
       ...(args.source === 'builtin' ? { note: 'Built-in rbxasset:// images can change in Roblox updates.' } : {}),
@@ -74,7 +74,7 @@ export async function runAssetTool(tools, name, args, { project, signal }) {
   }
   if (name === 'publish_check') {
     tools.license?.require('publishCheck');
-    const studio = robloxClient(tools.mcp); const client = studio && codeRunner(studio) ? studio : null;
+    const studio = robloxClient(tools.mcp, project?.id); const client = studio && codeRunner(studio) ? studio : null;
     if (client) await tools.permissions.request(project?.id, 'external_tool', { server: client.config.name, tool: 'Publish check (scan the place, run tests, short playtest)' }, signal);
     const report = await publishCheck({ client, project, tests: client && project ? await tools.savedTests(project, null, signal).catch(() => []) : [], signal });
     if (project) { project.lastPublishCheck = report; tools.store.save(); }
@@ -84,7 +84,7 @@ export async function runAssetTool(tools, name, args, { project, signal }) {
     tools.license?.require('kits');
     const kit = KITS.find(k => k.id === args.kit); if (!kit) throw new Error('Unknown starter kit.');
     if (args.target === 'studio') {
-      const studio = robloxClient(tools.mcp); if (!studio) throw new Error('Roblox Studio is not connected.');
+      const studio = robloxClient(tools.mcp, project?.id); if (!studio) throw new Error('Roblox Studio is not connected.');
       await tools.permissions.request(project?.id, 'external_tool', { server: studio.config.name, tool: `Install the ${kit.name} starter kit`, arguments: { scripts: kit.files.length + kit.uses.length } }, signal);
       const result = await installInStudio(studio, kit, signal);
       return { ...result, tests: project ? await writeKitTests(project.folder, kit) : [], next: kit.next };
@@ -102,7 +102,7 @@ export async function runAssetTool(tools, name, args, { project, signal }) {
     const file = await tools.file(project, args.path, signal); const png = await fs.readFile(file);
     await tools.permissions.request(project.id, 'publish', { tool: 'Upload an image to Roblox', path: args.path, name: args.name }, signal);
     const uploaded = await tools.openCloud.uploadImage({ png, name: args.name, description: `Uploaded from ${project.name} with Deylan`, signal });
-    const studio = robloxClient(tools.mcp); const imageId = studio ? await imageIdFor(studio, uploaded.decalId, signal) : null;
+    const studio = robloxClient(tools.mcp, project?.id); const imageId = studio ? await imageIdFor(studio, uploaded.decalId, signal) : null;
     return { ...uploaded, imageId, use: imageId ? `ImageLabel.Image = "rbxassetid://${imageId}"` : `Decal ID ${uploaded.decalId}: paste it into an Image property in Studio and Studio converts it to the image ID.` };
   }
   if (name === 'opencloud_publish_place') {

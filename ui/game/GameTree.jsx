@@ -100,9 +100,9 @@ function StudioSyncPanel({ close }) {
   if (!project) return <Modal title="Deylan Sync" onClose={close}><p>Open a project first.</p></Modal>;
   const install = () => safely(action('studioSyncInstallPlugin').then(setInstalled));
   const newCode = () => safely(action('studioSyncStart', { projectId: project.id }).then(() => syncEvents.dispatchEvent(new Event('changed'))));
-  const resolve = (path, keep) => safely(action('studioSyncResolve', { path, keep }).then(() => syncEvents.dispatchEvent(new Event('changed'))));
-  const prefer = side => safely(action('studioSyncPrefer', { prefer: side }, side === 'studio' ? 'Studio\'s scripts will be used' : 'The files will be sent to Studio').then(() => syncEvents.dispatchEvent(new Event('changed'))));
-  const stop = () => safely(action('studioSyncStop', {}, 'Studio Sync is off').then(() => { syncEvents.dispatchEvent(new Event('changed')); close(); }));
+  const resolve = (path, keep) => safely(action('studioSyncResolve', { projectId: project.id, path, keep }).then(() => syncEvents.dispatchEvent(new Event('changed'))));
+  const prefer = side => safely(action('studioSyncPrefer', { projectId: project.id, prefer: side }, side === 'studio' ? 'Studio\'s scripts will be used' : 'The files will be sent to Studio').then(() => syncEvents.dispatchEvent(new Event('changed'))));
+  const stop = () => safely(action('studioSyncStop', { projectId: project.id }, 'Studio Sync is off').then(() => { syncEvents.dispatchEvent(new Event('changed')); close(); }));
   return <Modal title="Deylan Sync" size="lg" onClose={close} className="deylan-studio-sync" footer={<><Button variant="outline-danger" onClick={stop}>Turn off sync</Button><Button onClick={close}>Done</Button></>}>
     <p className="lead">{project.name}'s scripts live as files in <code>{project.folder}</code> (Rojo layout) and stay in step with Roblox Studio both ways. Your team edits the files; Studio updates within a second.</p>
     <ol className="sync-steps">
@@ -131,12 +131,12 @@ export function ScriptView() {
   const sync = useStudioSync(project?.id);
   const isConflict = sync?.conflicts?.some(c => c.path === nav.scriptPath);
   useEffect(() => { setFile(null); if (project && nav.scriptFile) api.call('studioSyncFile', { projectId: project.id, file: nav.scriptFile }).then(setFile, () => setFile({ source: '' })); }, [nav.scriptFile, sync?.activity?.[0]?.at]);
-  useEffect(() => { if (isConflict) api.call('studioSyncConflict', { path: nav.scriptPath }).then(setConflict, () => {}); else setConflict(null); }, [isConflict, nav.scriptPath]);
+  useEffect(() => { if (isConflict) api.call('studioSyncConflict', { projectId: project.id, path: nav.scriptPath }).then(setConflict, () => {}); else setConflict(null); }, [isConflict, nav.scriptPath]);
   const mention = () => {
     const chat = state.chats.find(c => c.projectId === project.id);
     navigate({ area: 'project', chatId: chat?.id || null }); setDraft(d => `${d.trim() ? d.replace(/\s*$/, ' ') : ''}@${nav.scriptFile} `); setTimeout(() => composer.current?.focus(), 0);
   };
-  const resolve = keep => safely(action('studioSyncResolve', { path: nav.scriptPath, keep }).then(() => syncEvents.dispatchEvent(new Event('changed'))));
+  const resolve = keep => safely(action('studioSyncResolve', { projectId: project.id, path: nav.scriptPath, keep }).then(() => syncEvents.dispatchEvent(new Event('changed'))));
   const lines = (file?.source || '').split('\n');
   return <section className="deylan-chat-view deylan-script-view" aria-label={`Script ${nav.scriptPath}`}>
     <header className="deylan-chat-header" data-deylan-region="header"><Icon name={CLASS_ICON[nav.scriptClass] || 'code'} size={22}/><h1>{nav.scriptPath?.split('/').at(-1)}</h1><Badge tone="subtle">{CLASS_LABEL[nav.scriptClass]}</Badge>

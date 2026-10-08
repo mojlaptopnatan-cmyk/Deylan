@@ -65,11 +65,12 @@ export class Tools {
     // Image generation needs a Gemini or OpenAI API key.
     if (this.providers && this.vault?.status && imageProvider(this.vault)) tools.push(IMAGE_TOOL);
     // The playtest loop is offered while Roblox Studio is connected.
-    const studio = robloxClient(this.mcp); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) { tools.push(PLAYTEST_TOOL); if (codeRunner(studio)) tools.push(SEARCH_TOOL, INSERT_TOOL); if (project && studio.tools.some(t => t.name === 'run_script_in_play_mode')) tools.push(RUN_TESTS_TOOL); }
+    const studio = robloxClient(this.mcp, project?.id); if (studio && (project?.mcpIds?.includes(studio.config.id) || studio.config.enabledGlobally)) { tools.push(PLAYTEST_TOOL); if (codeRunner(studio)) tools.push(SEARCH_TOOL, INSERT_TOOL); if (project && studio.tools.some(t => t.name === 'run_script_in_play_mode')) tools.push(RUN_TESTS_TOOL); }
     const blender = blenderClient(this.mcp); if (blender && (project?.mcpIds?.includes(blender.config.id) || blender.config.enabledGlobally)) tools.push(RENDER_TOOL);
     this.routes = new Map();
     for(const[id,client]of this.mcp){
       if(!(project?.mcpIds?.includes(id)||client.config.enabledGlobally)||client.status!=='connected'||client.healthReady===false)continue;
+      if(client.config.syncProjectId&&client.config.syncProjectId!==project?.id)continue; // Another project's Studio.
       for(const tool of client.tools){
         const name=`mcp_${id.replaceAll('-','').slice(0,12)}_${createHash('sha256').update(tool.name).digest('hex').slice(0,8)}`;
         this.routes.set(name,{id,client,tool});let inputSchema=tool.inputSchema||schema({},[]);
@@ -132,7 +133,7 @@ export class Tools {
     }
     if (name === SEARCH_TOOL.name || name === INSERT_TOOL.name) {
       validateArguments(args, name === SEARCH_TOOL.name ? SEARCH_TOOL.schema : INSERT_TOOL.schema);
-      const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+      const client = robloxClient(this.mcp, project?.id); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
       // Searching runs a fixed, read-only script; inserting changes the place, so it is approved first.
       if (name === SEARCH_TOOL.name) return searchMarketplace(client, args, { signal, fetchFn: this.providers?.fetch || fetch });
       await this.permissions.request(project?.id, 'external_tool', { server: client.config.name, tool: 'Insert a Creator Store model', arguments: { assetId: args.assetId, ...(args.name ? { name: args.name } : {}), scripts: args.allowScripts ? 'keep running' : 'disabled' } }, signal);
@@ -159,7 +160,7 @@ export class Tools {
     if (name === RUN_TESTS_TOOL.name) {
       validateArguments(args, RUN_TESTS_TOOL.schema);
       if (!project) throw new Error('Select a project: tests live in its folder.');
-      const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+      const client = robloxClient(this.mcp, project?.id); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
       this.testRuns ||= new WeakMap(); const round = (signal && this.testRuns.get(signal) || 0) + 1;
       if (round > PLAYTEST_ROUNDS) throw new Error(`The test limit (${PLAYTEST_ROUNDS} runs per task) is reached. Report the remaining failures to the user.`);
       const tests = await this.savedTests(project, args.names, signal);
@@ -169,7 +170,7 @@ export class Tools {
     }
     if (name === PLAYTEST_TOOL.name) {
       validateArguments(args, PLAYTEST_TOOL.schema);
-      const client = robloxClient(this.mcp); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
+      const client = robloxClient(this.mcp, project?.id); if (!client) throw new Error('Roblox Studio is not connected. Connect it in Connections.');
       this.playtests ||= new WeakMap(); const round = (signal && this.playtests.get(signal) || 0) + 1;
       if (round > PLAYTEST_ROUNDS) throw new Error(`The playtest limit (${PLAYTEST_ROUNDS} per task) is reached. Report the remaining errors to the user.`);
       await this.permissions.request(project?.id, 'external_tool', { server: client.config.name, tool: 'Playtest in Roblox Studio', arguments: { mode: args.mode || 'start_play', seconds: args.seconds || 10, ...(args.check ? { check: args.check } : {}) }, round: `${round} of ${PLAYTEST_ROUNDS}` }, signal);

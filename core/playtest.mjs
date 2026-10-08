@@ -29,11 +29,14 @@ export function readOutput(output) {
   return { errors: [...new Set(errors)].slice(0, 40), warnings: [...new Set(warnings)].slice(0, 20), lines: lines.length };
 }
 
-/** The connected Roblox Studio MCP client with its tool names, or null. */
-export function robloxClient(mcp) {
-  // Deylan Sync's own plugin comes first when it is connected.
-  const sync = mcp.get?.('deylan-sync'); if (sync?.status === 'connected') return sync;
-  for (const client of mcp.values()) if (client.config?.integration === 'roblox' && client.status === 'connected' && client.healthReady !== false) return client;
+/**
+ * The connected Roblox Studio for a project, or null. The project's own
+ * Deylan Sync Studio comes first; another project's synced Studio is never
+ * used, so several Studios can work side by side.
+ */
+export function robloxClient(mcp, projectId = null) {
+  const sync = projectId ? mcp.get?.(`deylan-sync:${projectId}`) : null; if (sync?.status === 'connected') return sync;
+  for (const client of mcp.values()) if (client.config?.integration === 'roblox' && !client.config.syncProjectId && client.status === 'connected' && client.healthReady !== false) return client;
   return null;
 }
 
