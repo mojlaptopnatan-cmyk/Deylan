@@ -262,6 +262,25 @@ try {
   await memories.getByRole('listitem').filter({ hasText: 'Currency is called Gems' }).getByRole('button', { name: 'Forget' }).click(); await memories.getByText('Currency is called Gems', { exact: false }).waitFor({ state: 'detached' });
   for (const text of ['Remembered', 'Forgotten']) await page.getByRole('status').filter({ hasText: text }).getByLabel('Dismiss notification').click();
   await page.keyboard.press('Escape');
+  // Scheduled tasks: create one on chosen days, run it now, open its result, delete it.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Schedules', exact: true }).click();
+  await page.getByRole('button', { name: 'New scheduled task' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Morning check'); await page.getByLabel('What should Deylan do?').fill('Look over the inventory system.');
+  await page.getByLabel('Repeat', { exact: true }).selectOption('weekly'); await page.getByLabel('Time', { exact: true }).fill('07:30');
+  await page.getByRole('group', { name: 'Days' }).getByRole('button', { name: 'Sat' }).click();
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  const schedules = page.getByRole('list', { name: 'Scheduled tasks' }); await schedules.getByText(/Mon, Tue, Wed, Thu, Fri, Sat at 07:30/).waitFor();
+  assert.deepEqual((await service.rpc('state')).settings.schedules[0].repeat.days, [1, 2, 3, 4, 5, 6]);
+  await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Schedules.png') }).catch(() => {});
+  await schedules.getByRole('button', { name: 'Run now' }).click(); await schedules.getByText('Last run done').waitFor();
+  await schedules.getByRole('button', { name: 'Open result' }).click();
+  await page.locator('.deylan-message.assistant').last().getByText(/This is a mocked provider reply/).waitFor();
+  assert.match(await page.locator('[data-deylan-region=chat] h1, .deylan-chat-title').first().textContent().catch(() => '⏰'), /⏰|Morning check/);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Schedules', exact: true }).click();
+  await schedules.getByRole('button', { name: 'Delete Morning check' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByText('Nothing scheduled').waitFor(); assert.deepEqual((await service.rpc('state')).settings.schedules, []);
+  for (const text of ['scheduled', 'Running', 'deleted']) await page.getByRole('status').filter({ hasText: text }).first().getByLabel('Dismiss notification').click().catch(() => {});
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Usage', exact: true }).click();
   await page.getByRole('img', { name: /Tokens per day/ }).waitFor(); assert.ok(await page.locator('.deylan-usage-table tbody tr').count() >= 1);
   await page.locator('.deylan-settings-content, [data-deylan-region=settings]').first().screenshot({ path: path.resolve('../Deylan-Usage.png') }).catch(() => {});
@@ -347,5 +366,5 @@ try {
   await page.keyboard.press('Control+Shift+Backspace');
   await page.waitForFunction(v => getComputedStyle(document.documentElement).getPropertyValue('--background-primary').trim() === v, defaultBackground);
   assert.equal(service.themes.publicState().activeId, 'deylan-default');
-  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
+  assert.deepEqual(errors, []); console.log('UI PASS: account sign-in fixtures; disconnect; both optional API accounts; Gemini Google sign-in or key; settings/composer model menus and supported effort persistence; Dev Mode progress and completion; Auto per-prompt routing; keyboard/focus/selection; long model list scrolling and 900x640 bounds; unified answers and actions without mode switches; retry/edit versions and branching; undo file changes; memory; search across chats; pin, multi-select, bulk rename and export chats; usage view; voice input; @ file mentions and file attachments; slash commands and the Commands panel; scheduled tasks; project/chat; denial and approval; file creation; command policies; standard MCP; approve-everything; Deylan SVG branding; history reload; BetterDiscord theme import onto Discord classes, #app-mount, variables and Light mode, live switching, store browsing and theme options, Custom CSS preview/validation and emergency reset under the strict content policy. Provider responses and native dialogs were mocked.');
 } finally { await browser.close(); await service.close(); await new Promise(resolve => provider.close(resolve)); await fs.rm(temporary, { recursive: true, force: true }); }

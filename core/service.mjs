@@ -19,6 +19,7 @@ import { undoChange } from './undo.mjs';
 import { insertAsset } from './marketplace.mjs';
 import { robloxClient } from './playtest.mjs';
 import { cleanCommand } from './commands.mjs';
+import { Scheduler } from './scheduler.mjs';
 import { projectFiles, cleanFiles } from './attachments.mjs';
 import { enumerate } from './context.mjs';
 import { chatToMarkdown, exportFileName, renamePattern } from './export.mjs';
@@ -33,7 +34,7 @@ import { checkForUpdate, downloadUpdate } from './updater.mjs';
 import path from 'node:path';
 
 export class AppService extends EventEmitter {
-  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, updates = null }) {
+  constructor({ directory, crypto, desktop, providersOptions, subscriptionsOptions, integrationsDirectory, connectionsOptions, themesOptions, schedulerOptions = {}, updates = null }) {
     super(); this.updates = updates && { fetchFn: fetch, ...updates, directory: path.join(directory, 'updates') }; this.update = { status: 'idle', current: updates?.current || null }; this.integrationsDirectory = integrationsDirectory; this.closed = false; this.accountTasks = new Set();
     this.store = new Store(directory); this.vault = new Vault(directory, crypto);
     let migratedPolicies=false; for(const scope of [this.store.data.settings,...this.store.data.projects]) for(const category of ['roblox_read','roblox_write','blender_read','blender_write']) if(scope.policies&&Object.hasOwn(scope.policies,category)){delete scope.policies[category];migratedPolicies=true;} if(migratedPolicies)this.store.save();
@@ -59,12 +60,14 @@ export class AppService extends EventEmitter {
     this.connections = new Connections({store:this.store,vault:this.vault,mcp:this.mcp,permissions:this.permissions,emit:this.emitEvent,...connectionsOptions}); this.servers = new Servers(this.emitEvent);
     this.tools = new Tools({ store: this.store, permissions: this.permissions, mcp: this.mcp, desktop, servers: this.servers, index: this.index, semantic: this.semantic, vault: this.vault, providers: this.providers });
     this.agent = new Agent({ store: this.store, providers: this.providers, vault: this.vault, tools: this.tools, permissions: this.permissions, index: this.index, semantic: this.semantic, emit: this.emitEvent });
+    this.scheduler = new Scheduler({ store: this.store, agent: this.agent, emit: this.emitEvent, ...schedulerOptions });
     // Themes are untrusted CSS; the manager never sees secrets and the renderer only receives CSS text.
     this.themes = new ThemeManager({ directory, emit: this.emitEvent, ...themesOptions }); this.themeStore = new ThemeStore(this.themes);
   }
   async start() {
     await this.themes.start();
     this.restoreTask = this.subscriptions.restore().catch(() => {});
+    this.scheduler.start();
     // Look for a new release shortly after start and every six hours; a failed check stays quiet.
     if (this.updates?.auto) {
       const check = () => { if (this.store.data.settings.autoUpdateCheck !== false) this.checkUpdate().catch(() => {}); };
@@ -156,6 +159,7 @@ export class AppService extends EventEmitter {
         this.store.data.projects = this.store.data.projects.filter(x => x.id !== p.id);
         for (const chat of this.store.data.chats) if (chat.projectId === p.id) { chat.projectId = null; chat.categoryId = null; }
         this.store.data.chatCategories = this.store.data.chatCategories.filter(c => c.projectId !== p.id);
+        for (const schedule of this.scheduler.list()) if (schedule.projectId === p.id) Object.assign(schedule, { enabled: false, nextRun: null, lastError: 'Its project was removed.' });
         this.index.indexes.delete(p.id); this.store.save(); return { removed: true };
       }
       case 'createChat': return this.store.addChat(p.projectId || null, p.categoryId || null);
@@ -241,6 +245,18 @@ export class AppService extends EventEmitter {
         if (list.some((c, i) => c.name === command.name && i !== index)) throw new Error(`/${command.name} already exists.`);
         if (index >= 0) list[index] = command; else { if (list.length >= 100) throw new Error('You can save up to 100 commands.'); list.push(command); }
         this.store.save(); return command;
+      }
+      case 'saveSchedule': {
+        if (!p.schedule || typeof p.schedule !== 'object') throw new Error('Invalid schedule.');
+        if (p.schedule.model && p.schedule.model !== 'AUTO') validateModel(p.schedule.model);
+        return this.scheduler.save(p.schedule);
+      }
+      case 'removeSchedule': return this.scheduler.remove(p.id);
+      case 'runSchedule': {
+        const schedule = this.scheduler.list().find(s => s.id === p.id); if (!schedule) throw new Error('That scheduled task no longer exists.');
+        if (this.scheduler.running.has(schedule.id)) throw new Error('This task is already running.');
+        const run = this.scheduler.run(schedule, { manual: true }); run.catch(error => this.emitEvent({ type: 'error', text: `${schedule.name}: ${error.message}` }));
+        return { started: true };
       }
       case 'removeCommand': { const list = this.store.data.settings.commands || []; const index = list.findIndex(c => c.name === p.name); if (index < 0) throw new Error('That command no longer exists.'); list.splice(index, 1); this.store.save(); return { removed: true }; }
       case 'robloxInsertAsset': {
@@ -380,7 +396,7 @@ export class AppService extends EventEmitter {
       default: throw new Error('This operation is not supported.');
     }
   }
-  async close() { this.closed = true; for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
+  async close() { this.closed = true; this.scheduler.stop(); for (const timer of this.updateTimers || []) clearTimeout(timer); this.agent.close(); const subscriptionsClosed = this.subscriptions.close(); this.permissions.close(); await this.restoreTask; await Promise.allSettled([...this.accountTasks]); await subscriptionsClosed; await this.connections.close(); await this.servers.close(); try { this.store.flush(); } catch { /* The next start reads the last write. */ } }
 }
 function validateModel(model) { if (typeof model !== 'string' || model.length > 250 || (model !== 'AUTO' && !(PROVIDERS.includes(model.slice(0, model.indexOf(':'))) && /^[a-z]+:[^\s]+$/.test(model)))) throw new Error('Invalid model selection.'); }
 function validatePolicies(policies) {

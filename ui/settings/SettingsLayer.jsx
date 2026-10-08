@@ -15,12 +15,13 @@ import { AdvancedSection } from './AdvancedSection.jsx';
 import { UsageSection } from './UsageSection.jsx';
 import { MemorySection } from './MemorySection.jsx';
 import { CommandsSection } from './CommandsSection.jsx';
+import { SchedulesSection } from './SchedulesSection.jsx';
 import { dc } from '../theme/discord.js';
 import { anySignedIn } from '../lib/api.js';
 
 const GROUPS = [
   ['User settings', [['Accounts', AccountsSection]]],
-  ['App settings', [['Appearance', AppearanceSection], ['Themes', ThemesSection], ['Models', ModelsSection], ['Usage', UsageSection], ['Memory', MemorySection], ['Commands', CommandsSection], ['Dev Mode', AutoModeSection], ['Permissions', PermissionsSection], ['Connections', ConnectionsSection], ['Projects', ProjectsSection]]],
+  ['App settings', [['Appearance', AppearanceSection], ['Themes', ThemesSection], ['Models', ModelsSection], ['Usage', UsageSection], ['Memory', MemorySection], ['Commands', CommandsSection], ['Schedules', SchedulesSection], ['Dev Mode', AutoModeSection], ['Permissions', PermissionsSection], ['Connections', ConnectionsSection], ['Projects', ProjectsSection]]],
   ['Advanced', [['Advanced', AdvancedSection]]],
 ];
 const SECTIONS = Object.fromEntries(GROUPS.flatMap(([, items]) => items));

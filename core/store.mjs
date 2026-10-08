@@ -12,7 +12,7 @@ export const defaultSettings = () => ({
   ollama: { enabled: false, url: 'http://127.0.0.1:11434', auto: true },
   accountMethods: {}, routing: [], autoFallback: 'openai', maxSteps: 16, maxOutputTokens: 4096,
   modelEfforts: {}, autoMaxCalls: 48, autoMaxAgents: 8, autoMaxRevisions: 2, autoParallel: 3,
-  contextChars: 48000, teamBudget: 1, policies: {}, mcp: [], appearance: 'dark', semanticSearch: false, notifications: true, autoJudge: true, autoLearning: {}, commands: [], dailyTokenLimit: 0, embeddingModel: 'text-embedding-3-small',
+  contextChars: 48000, teamBudget: 1, policies: {}, mcp: [], appearance: 'dark', semanticSearch: false, notifications: true, autoJudge: true, autoLearning: {}, commands: [], schedules: [], dailyTokenLimit: 0, embeddingModel: 'text-embedding-3-small',
   usageCredits: {}, creditLocked: {},
 });
 export class Store {

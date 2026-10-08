@@ -26,6 +26,7 @@ export const BUILTIN_COMMANDS = [
   { name: 'undo', kind: 'action', group: 'Chat', description: 'Undo the file changes of the last reply.', example: '/undo' },
   { name: 'export', kind: 'action', group: 'Chat', description: 'Export this chat as a Markdown file.', example: '/export' },
   { name: 'search', kind: 'action', group: 'Chat', input: 'words to find', description: 'Search all chats.', example: '/search inventory' },
+  { name: 'schedule', kind: 'action', group: 'Chat', description: 'Run a prompt by itself every day, on chosen days, every few hours or once.', example: '/schedule' },
   { name: 'help', kind: 'action', group: 'Chat', description: 'Show all commands and what they do.', example: '/help' },
 ];
 

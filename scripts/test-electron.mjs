@@ -28,6 +28,9 @@ try {
   await assert.rejects(page.evaluate(() => window.myai.call('arbitrary-execution', {})), /not supported/);
   assert.equal(await page.evaluate(() => typeof require), 'undefined');
   await page.screenshot({ path: path.resolve('../MyAI-Electron-Smoke.png') });
-  assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'data/workspace.json'), 'utf8')).projects[0].name, 'Native IPC project');
+  // Saves are batched for a moment, so wait for the write to land.
+  const saved = async () => JSON.parse(await fs.readFile(path.join(directory, 'data/workspace.json'), 'utf8').catch(() => '{}')).projects?.[0]?.name;
+  for (let i = 0; i < 50 && await saved() !== 'Native IPC project'; i++) await new Promise(r => setTimeout(r, 50));
+  assert.equal(await saved(), 'Native IPC project');
   console.log('ELECTRON PASS: real window opens, sandboxed preload/IPC work, unknown operations are rejected, projects/chats persist. Tested on Linux, not Windows.');
 } finally { await application.close(); await fs.rm(directory, { recursive: true, force: true }); }

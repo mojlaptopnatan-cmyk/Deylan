@@ -15,10 +15,11 @@ export class RunNotifier {
       if (started === undefined || !this.enabled() || this.focused()) return;
       const chat = this.store.data.chats.find(c => c.id === event.chatId); if (!chat) return;
       const team = Boolean(chat.orchestration && chat.orchestration.startedAt >= started);
-      if (this.now() - started < LONG_RUN && !team) return;
+      // Scheduled tasks always report back; they ran without anyone watching.
+      if (this.now() - started < LONG_RUN && !team && !chat.scheduleId) return;
       const last = chat.messages.at(-1);
       const failed = last?.role === 'notice';
-      this.show({ title: `${failed ? 'Task stopped' : team ? 'Dev Mode finished' : 'Reply ready'} · ${chat.title}`, body: excerpt(last?.text) || (failed ? 'The task did not finish.' : 'Deylan finished the task.'), chatId: chat.id });
+      this.show({ title: `${failed ? 'Task stopped' : chat.scheduleId ? 'Scheduled task done' : team ? 'Dev Mode finished' : 'Reply ready'} · ${chat.title}`, body: excerpt(last?.text) || (failed ? 'The task did not finish.' : 'Deylan finished the task.'), chatId: chat.id });
     }
     if (event.type === 'permission' && this.enabled() && !this.focused()) {
       const chat = this.store.data.chats.find(c => this.started.has(c.id) && (c.projectId || null) === (event.projectId || null));
