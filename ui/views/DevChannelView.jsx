@@ -3,6 +3,7 @@ import { Avatar, Badge, EmptyState, Presence } from '../components/Display.jsx';
 import { Button, IconButton } from '../components/Button.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { ScrollArea } from '../components/Navigation.jsx';
+import { useConfirm } from '../components/Modal.jsx';
 import { useApp } from '../AppContext.js';
 import { api } from '../lib/api.js';
 import { Blocks, parseBlocks } from '../lib/markdown.jsx';
@@ -119,7 +120,7 @@ function Details({ run, now }) {
 export function DevChannelView() {
   const { state, chat, nav, navigate, safely, action, toast } = useApp();
   const [panel, setPanel] = useState(() => { try { return localStorage.getItem('deylan.devPanel') || 'members'; } catch { return 'members'; } });
-  const [prefill, setPrefill] = useState(null);
+  const [prefill, setPrefill] = useState(null); const deleteChannel = useDeleteDevChannel();
   const bottom = useRef(); const scroller = useRef(); const stick = useRef(true); const [unseen, setUnseen] = useState(0);
   const runs = chat ? [chat.orchestration, ...[...(chat.runs || [])].reverse()].filter(Boolean) : [];
   const run = runs.find(r => r.id === nav.runId) || runs[0];
@@ -193,6 +194,7 @@ export function DevChannelView() {
         <div className={dc('headerToolbar') + ' deylan-header-toolbar'} role="toolbar" aria-label="Channel tools">
           {runs.length > 1 && <select className="dch-run-select" aria-label="Run" value={run.id} onChange={e => navigate({ runId: e.target.value })}>{runs.map((r, i) => <option key={r.id} value={r.id}>{i === 0 ? 'Latest run' : `${new Date(r.startedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}`} · {r.status}</option>)}</select>}
           {live && <Button size="sm" variant="danger" icon="stop" onClick={() => safely(action('stop', { chatId: chat.id }))}>Stop</Button>}
+          {!busy && <IconButton icon="trash" danger label="Delete this channel" side="bottom" onClick={() => deleteChannel(chat)}/>}
           <IconButton icon="chat" label="Back to the chat" side="bottom" onClick={() => navigate({ area: chat.projectId ? 'project' : 'home', projectId: chat.projectId || undefined, chatId: chat.id })}/>
           <IconButton icon="sliders" label={panel === 'details' ? 'Hide run details' : 'Show run details'} side="bottom" aria-pressed={panel === 'details'} onClick={() => choosePanel('details')}/>
           <IconButton icon="users" label={panel === 'members' ? 'Hide member list' : 'Show member list'} side="bottom" aria-pressed={panel === 'members'} onClick={() => choosePanel('members')}/>
@@ -256,4 +258,19 @@ export function DevRunLink({ run, chat }) {
       <Button size="sm" onClick={open}>Open channel</Button>
     </dl>
   </div>;
+}
+
+/** Deleting a Dev Mode channel: its team conversation and runs go; the chat stays unless you choose otherwise. */
+export function useDeleteDevChannel() {
+  const { safely, action, navigate, nav } = useApp(); const confirm = useConfirm();
+  return async (chat, { withChat = false } = {}) => {
+    const name = channelName(chat);
+    const ok = await confirm(withChat
+      ? { title: `Delete #${name} and its chat?`, body: `The team conversation, every run and the chat “${chat.title}” with all its messages are deleted. Files the team changed stay as they are (undo them from History first if you want them back).`, confirmLabel: 'Delete channel and chat', danger: true }
+      : { title: `Delete #${name}?`, body: `The team conversation and every run in it are deleted. The chat “${chat.title}” and its messages stay, and files the team changed stay as they are. Sending in Dev Mode again starts a fresh channel.`, confirmLabel: 'Delete channel', danger: true });
+    if (!ok) return;
+    await safely(action('deleteDevChannel', { chatId: chat.id, withChat }, withChat ? 'Channel and chat deleted' : `#${name} deleted`).then(() => {
+      if (nav.area === 'devteam' && nav.chatId === chat.id) navigate(withChat ? { area: chat.projectId ? 'project' : 'home', chatId: null, runId: null } : { area: chat.projectId ? 'project' : 'home', projectId: chat.projectId || undefined, chatId: chat.id, runId: null });
+    }));
+  };
 }

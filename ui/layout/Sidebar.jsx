@@ -1,4 +1,4 @@
-import { channelName } from '../views/DevChannelView.jsx';
+import { channelName, useDeleteDevChannel } from '../views/DevChannelView.jsx';
 import { GameSection } from '../game/GameTree.jsx';
 import { useIconSets, setsEvents } from '../views/AssetsView.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -221,14 +221,22 @@ function ProjectSidebar() {
 
 /** Dev Mode runs as their own text channels, newest first. */
 function DevChannels({ chats, dm = false }) {
-  const { nav, navigate, state } = useApp();
+  const { nav, navigate, state } = useApp(); const menu = useMenu(); const deleteChannel = useDeleteDevChannel();
   const runs = chats.filter(c => c.orchestration).sort((a, b) => (b.orchestration.startedAt || 0) - (a.orchestration.startedAt || 0)).slice(0, 6);
   if (!runs.length) return null;
   return <>
     <Category dm={dm} label="Dev team"/>
     {runs.map(c => { const live = state.running.includes(c.id); const o = c.orchestration;
       return <SidebarItem key={c.id} compact icon="hash" label={channelName(c)} detail={live ? `${o.status} · working` : o.status} selected={nav.area === 'devteam' && nav.chatId === c.id} unread={live}
-        onClick={() => navigate({ area: 'devteam', chatId: c.id, projectId: c.projectId || undefined, runId: null })} trailing={<Presence status={live ? 'working' : agentPresence(o.status)}/>}/>; })}
+        onClick={() => navigate({ area: 'devteam', chatId: c.id, projectId: c.projectId || undefined, runId: null })} trailing={<Presence status={live ? 'working' : agentPresence(o.status)}/>}
+        actions={!live && <IconButton icon="trash" size="sm" danger label={`Delete #${channelName(c)}`} onClick={e => { e.stopPropagation(); deleteChannel(c); }}/>}
+        onContextMenu={e => { e.preventDefault(); menu.open(e.currentTarget, [
+          { label: 'Open channel', icon: 'hash', onSelect: () => navigate({ area: 'devteam', chatId: c.id, projectId: c.projectId || undefined, runId: null }) },
+          { label: 'Open chat', icon: 'chat', onSelect: () => navigate({ area: c.projectId ? 'project' : 'home', projectId: c.projectId || undefined, chatId: c.id }) },
+          { separator: true },
+          { label: 'Delete channel', icon: 'trash', danger: true, disabled: live, onSelect: () => deleteChannel(c) },
+          { label: 'Delete channel and chat', icon: 'trash', danger: true, disabled: live, onSelect: () => deleteChannel(c, { withChat: true }) },
+        ], { label: `#${channelName(c)}` }); }}/>; })}
   </>;
 }
 

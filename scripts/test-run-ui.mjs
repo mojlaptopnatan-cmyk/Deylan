@@ -213,8 +213,16 @@ try {
     await service.rpc('setTheme', { id: 'deylan-default' });
     await page.waitForFunction(() => document.documentElement.dataset.deylanTheme === 'deylan-default');
   }
+  // Deleting the channel: the runs go, the chat and its messages stay.
+  await page.locator('.deylan-sidebar').getByRole('button', { name: /^dev-/ }).first().click();
+  await page.locator('section[aria-label="Dev team channel"]').getByRole('button', { name: 'Delete this channel' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Delete #dev-/ }); await dialog.getByText('The chat “').waitFor();
+  await dialog.getByRole('button', { name: 'Delete channel' }).click();
+  await page.locator('section[aria-label="Dev team channel"]').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.deylan-sidebar').getByRole('button', { name: /^dev-/ }).count(), 0, 'the channel is gone from the sidebar');
+  assert.equal(service.store.data.chats[0].orchestration, undefined); assert.ok(service.store.data.chats[0].messages.length > 0, 'the chat keeps its messages');
   assert.deepEqual(errors, []);
-  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs in their own #dev- text channel (pinned stats while scrolling, members, details, Continue, sidebar and in-chat link, themed by a translucent theme) and the #dev-team chat (mentions, replies, actions, members), team cards, flow, review feedback, open items, earlier runs and Continue.');
+  console.log('RUN UI PASS: account button order and outline contrast; theme cards, usage, Assets and Agents; live elapsed time, provider wait, response counts, history and errors; partly complete runs in their own #dev- text channel (pinned stats while scrolling, members, details, Continue, sidebar and in-chat link, themed by a translucent theme, deletable) and the #dev-team chat (mentions, replies, actions, members), team cards, flow, review feedback, open items, earlier runs and Continue.');
 } finally {
   await browser?.close(); await service.close(); await fs.rm(directory, { recursive: true, force: true });
 }

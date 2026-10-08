@@ -273,6 +273,13 @@ export class AppService extends EventEmitter {
       case 'projectFiles': { const project = this.store.project(p.id); return projectFiles(project, enumerate, this.store.directory); }
       case 'chatMarkdown': { const chat = this.store.chat(p.id); return { markdown: chatToMarkdown(chat, { projectName: chat.projectId ? this.store.data.projects.find(x => x.id === chat.projectId)?.name : null }), fileName: exportFileName(chat.title) }; }
       case 'removeChat': { if (this.agent.runs.has(p.id)) throw new Error('Stop the task before deleting the chat.'); this.store.chat(p.id); this.store.data.chats = this.store.data.chats.filter(c => c.id !== p.id); if (this.store.data.usage?.chats) delete this.store.data.usage.chats[p.id]; this.store.save(); return { removed: true }; }
+      case 'deleteDevChannel': {
+        // The Dev Mode channel is the chat's runs: deleting it removes the team conversation and run history; the chat stays unless asked.
+        const chat = this.store.chat(p.chatId); if (this.agent.runs.has(chat.id)) throw new Error('Stop the team before deleting the channel.');
+        if (p.withChat === true) { this.store.data.chats = this.store.data.chats.filter(c => c.id !== chat.id); if (this.store.data.usage?.chats) delete this.store.data.usage.chats[chat.id]; this.store.save(); return { deleted: 'chat' }; }
+        delete chat.orchestration; delete chat.runs; delete chat.pendingNotes;
+        chat.updatedAt = Date.now(); this.store.save(); this.agent.changed(chat); return { deleted: 'channel' };
+      }
       case 'send': {
         // Return promptly; errors and completion arrive as events.
         if (this.agent.runs.has(p.chatId)) throw new Error('This chat is busy.');

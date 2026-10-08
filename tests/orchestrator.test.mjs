@@ -342,3 +342,16 @@ test('after a stop, a message continues the same work with what the team said', 
   assert.equal(planData.previousRun.status, 'Stopped'); assert.ok(planData.previousRun.teamChat.some(line => /Plan:/.test(line)), 'the director sees what the team said');
   assert.equal(chat.orchestration.complete, true);
 });
+test('a Dev Mode channel can be deleted: runs go, the chat stays (or goes too when asked)', async t => {
+  const { s, chat } = await setup(t);
+  s.providers.complete = async o => { const p = phase(o.system); if (p === 'PLAN') return json(plan([task('worker')])); if (p === 'REVIEW' || p === 'FINAL_REVIEW') return json({ passed: true, issues: [] }); if (p === 'INTEGRATION') return json({ text: 'Done.' }); return { text: 'Worked', calls: [] }; };
+  await s.agent.send(chat.id, 'First'); await s.agent.send(chat.id, 'Second');
+  assert.ok(chat.orchestration && chat.runs.length === 1);
+  const messages = chat.messages.length;
+  assert.deepEqual(await s.rpc('deleteDevChannel', { chatId: chat.id }), { deleted: 'channel' });
+  assert.equal(chat.orchestration, undefined); assert.equal(chat.runs, undefined); assert.equal(chat.messages.length, messages, 'the chat keeps its messages');
+  assert.ok(!s.state().chats.find(c => c.id === chat.id).orchestration, 'the channel is gone from the sidebar');
+  await s.agent.send(chat.id, 'Third'); assert.ok(chat.orchestration); assert.equal(chat.runs, undefined, 'a fresh channel starts');
+  await s.rpc('deleteDevChannel', { chatId: chat.id, withChat: true });
+  assert.ok(!s.store.data.chats.some(c => c.id === chat.id));
+});
